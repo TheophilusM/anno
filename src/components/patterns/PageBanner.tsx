@@ -2,13 +2,17 @@
 
 /*
  * Module: PageBanner, PageHero
- * Purpose: the navy header the portals open every page with.
+ * Purpose: the band every page opens with.
  * Author: Theophilus Muganhu
  * Implemented: 2026-12-16
  *
- * Banner is for a page that loads something and so earns a refresh button.
- * Hero is the same gradient for a page with nothing to re-fetch. No other
- * buttons belong up here - actions live in the toolbar below.
+ * One line of height more than the words need, and everything on it sits on
+ * the same centre line. It used to carry a headline figure as well, which was
+ * the same number the KPI row repeats two inches below - so it went.
+ *
+ * Banner is for a page that loads something and so earns a refresh. Hero is
+ * the same band for a page with nothing to re-fetch. No other buttons belong
+ * up here; actions live in the toolbar below.
  */
 
 import type { LucideIcon } from "lucide-react";
@@ -19,7 +23,7 @@ function Waves() {
   return (
     <svg
       aria-hidden
-      className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.13]"
+      className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.12]"
       preserveAspectRatio="none"
       viewBox="0 0 800 200"
     >
@@ -30,13 +34,46 @@ function Waves() {
 }
 
 const SHELL =
-  "relative overflow-hidden rounded-[12px] bg-gradient-to-br from-[#1A2E5A] via-[#1F3668] to-[#142448] px-6 py-6 text-white shadow-sm sm:px-8 sm:py-7";
+  "relative overflow-hidden rounded-xl bg-gradient-to-r from-[#1b2b55] via-primary to-[#2a53c9] px-5 py-4 text-white shadow-sm sm:px-6";
+
+function Head({
+  title,
+  description,
+  icon: Icon,
+  children,
+  right,
+}: {
+  title: string;
+  description?: string;
+  icon?: LucideIcon;
+  children?: React.ReactNode;
+  right?: React.ReactNode;
+}) {
+  return (
+    <div className="relative flex items-center gap-4">
+      {Icon && (
+        <div className="hidden shrink-0 rounded-lg bg-white/10 p-2.5 sm:block">
+          <Icon size={20} className="text-white/85" />
+        </div>
+      )}
+      <div className="min-w-0 flex-1">
+        <h1 className="text-[18px] font-bold tracking-tight sm:text-[20px]">{title}</h1>
+        {description && (
+          <p className="mt-0.5 max-w-[78ch] text-[12.5px] leading-snug text-white/65">
+            {description}
+          </p>
+        )}
+        {children}
+      </div>
+      {right}
+    </div>
+  );
+}
 
 export function PageBanner({
   title,
   description,
-  icon: Icon,
-  stats,
+  icon,
   onRefresh,
   isSyncing,
   className,
@@ -44,7 +81,6 @@ export function PageBanner({
   title: string;
   description?: string;
   icon?: LucideIcon;
-  stats?: { label: string; value: string };
   onRefresh?: () => void;
   isSyncing?: boolean;
   className?: string;
@@ -52,42 +88,23 @@ export function PageBanner({
   return (
     <div className={cn(SHELL, className)}>
       <Waves />
-      <div className="relative flex items-start gap-5">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-[22px] font-bold tracking-tight sm:text-[26px]">{title}</h1>
-          {description && (
-            <p className="mt-1.5 max-w-[62ch] text-[13px] leading-relaxed text-white/70">
-              {description}
-            </p>
-          )}
-        </div>
-
-        {stats && (
-          <div className="hidden shrink-0 text-right sm:block">
-            <div className="text-[11px] font-semibold uppercase tracking-widest text-white/55">
-              {stats.label}
-            </div>
-            <div className="mt-1 text-[26px] font-bold tabular-nums">{stats.value}</div>
-          </div>
-        )}
-
-        {Icon && (
-          <div className="hidden shrink-0 rounded-2xl bg-white/10 p-3.5 transition-transform duration-300 hover:-rotate-6 sm:block">
-            <Icon size={26} className="text-white/85" />
-          </div>
-        )}
-
-        {onRefresh && (
-          <button
-            type="button"
-            onClick={onRefresh}
-            aria-label="Refresh"
-            className="shrink-0 rounded-full bg-white/10 p-2.5 transition-colors hover:bg-white/20"
-          >
-            <RefreshCw size={16} className={cn(isSyncing && "animate-spin")} />
-          </button>
-        )}
-      </div>
+      <Head
+        title={title}
+        description={description}
+        icon={icon}
+        right={
+          onRefresh && (
+            <button
+              type="button"
+              onClick={onRefresh}
+              aria-label="Refresh"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/10 transition-colors hover:bg-white/20"
+            >
+              <RefreshCw size={15} className={cn(isSyncing && "animate-spin")} />
+            </button>
+          )
+        }
+      />
     </div>
   );
 }
@@ -95,7 +112,7 @@ export function PageBanner({
 export function PageHero({
   title,
   description,
-  icon: Icon,
+  icon,
   children,
   className,
 }: {
@@ -108,22 +125,9 @@ export function PageHero({
   return (
     <div className={cn(SHELL, className)}>
       <Waves />
-      <div className="relative flex items-start gap-5">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-[22px] font-bold tracking-tight sm:text-[26px]">{title}</h1>
-          {description && (
-            <p className="mt-1.5 max-w-[62ch] text-[13px] leading-relaxed text-white/70">
-              {description}
-            </p>
-          )}
-          {children}
-        </div>
-        {Icon && (
-          <div className="hidden shrink-0 rounded-2xl bg-white/10 p-3.5 sm:block">
-            <Icon size={26} className="text-white/85" />
-          </div>
-        )}
-      </div>
+      <Head title={title} description={description} icon={icon}>
+        {children}
+      </Head>
     </div>
   );
 }

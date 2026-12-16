@@ -64,7 +64,7 @@ export function SignInGate() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#1A2E5A] via-[#1F3668] to-[#0F1D3A]">
+    <div className="min-h-screen bg-gradient-to-br from-primary via-[#1F3668] to-[#0F1D3A]">
       <div className="mx-auto grid min-h-screen max-w-[1100px] items-center gap-10 px-6 py-14 lg:grid-cols-[1.05fr_1fr] lg:gap-16">
         <div className="text-white">
           <div className="flex items-center gap-2.5">
@@ -86,7 +86,8 @@ export function SignInGate() {
           <div className="mt-10 space-y-5">
             {POINTS.map(({ icon: Icon, title, body }) => (
               <div key={title} className="flex gap-3.5">
-                <div className="mt-0.5 shrink-0 rounded-lg bg-white/10 p-2">
+                {/* self-start, or the tile stretches to the height of the paragraph beside it. */}
+                <div className="grid h-9 w-9 shrink-0 self-start place-items-center rounded-lg bg-white/10">
                   <Icon size={16} className="text-white/80" />
                 </div>
                 <div>
@@ -100,9 +101,9 @@ export function SignInGate() {
           </div>
         </div>
 
-        <div className="rounded-[14px] border border-white/15 bg-white p-7 shadow-2xl sm:p-9">
-          <h2 className="text-[19px] font-bold tracking-tight text-slate-900">Get started</h2>
-          <p className="mt-1.5 text-[13px] leading-relaxed text-slate-500">
+        <div className="rounded-[14px] border border-white/15 bg-card p-7 shadow-2xl sm:p-9">
+          <h2 className="text-[19px] font-bold tracking-tight text-foreground">Get started</h2>
+          <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
             Sign in with the Google account whose Drive should hold your plans. New here or
             coming back, it is the same button.
           </p>
@@ -111,7 +112,7 @@ export function SignInGate() {
             type="button"
             onClick={() => void go()}
             disabled={busy || !googleConfigured}
-            className="mt-7 flex h-12 w-full items-center justify-center gap-2.5 rounded-lg border border-slate-300 bg-white text-[14px] font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+            className="mt-7 flex h-12 w-full items-center justify-center gap-2.5 rounded-lg border border-border bg-card text-[14px] font-semibold text-foreground/85 shadow-sm transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
           >
             <GoogleMark />
             {busy ? "Waiting for Google" : "Continue with Google"}
@@ -131,20 +132,20 @@ export function SignInGate() {
             </p>
           )}
 
-          <div className="my-7 flex items-center gap-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            <span className="h-px flex-1 bg-slate-200" />
+          <div className="my-7 flex items-center gap-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/75">
+            <span className="h-px flex-1 bg-border" />
             or
-            <span className="h-px flex-1 bg-slate-200" />
+            <span className="h-px flex-1 bg-border" />
           </div>
 
           <button
             type="button"
             onClick={startDemo}
-            className="flex h-11 w-full items-center justify-center rounded-lg border border-primary/20 bg-slate-50 text-[13px] font-semibold text-[#1A2E5A] transition-colors hover:bg-slate-100"
+            className="flex h-11 w-full items-center justify-center rounded-lg border border-primary/20 bg-muted text-[13px] font-semibold text-primary transition-colors hover:bg-muted"
           >
             Look around with a worked year
           </button>
-          <p className="mt-2.5 text-[12px] leading-relaxed text-slate-400">
+          <p className="mt-2.5 text-[12px] leading-relaxed text-muted-foreground/75">
             Everything works, nothing leaves this browser, and you can sign in properly later
             without losing the look.
           </p>
