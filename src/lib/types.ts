@@ -30,6 +30,10 @@ export const KIND_KEYS = Object.keys(KINDS) as Kind[];
  */
 export const CATEGORIES = {
   event: { label: "Event", hint: "It happens on a day whether you act or not." },
+  appointment: {
+    label: "Appointment",
+    hint: "A slot with a time, and usually somebody on the other side of it.",
+  },
   task: { label: "Task", hint: "Something to get done." },
   project: { label: "Project", hint: "Runs over weeks and has parts." },
   goal: { label: "Goal", hint: "Something to reach by a date." },
@@ -76,6 +80,15 @@ export type Item = {
   /** ISO date for anything that runs over a window. Null for a single day. */
   end: string | null;
   where: string | null;
+
+  /*
+   * An appointment has a clock time; most of a year does not. Absent means the
+   * item is a whole day, which is what a birthday or a deadline actually is,
+   * and is also what decides whether the calendar gets a timed event.
+   */
+  time?: string | null;
+  minutes?: number | null;
+
   category: Category;
   weight: Weight;
   budget: number;
@@ -90,6 +103,52 @@ export type Item = {
 
   /** Set while the item is on the shared calendar. Absent means nobody sees it. */
   sharedEventId?: string;
+
+  /*
+   * Other items this one is tied to - the trip the flight belongs to, the
+   * birthday the cake is for. Written on one side only and read from both, so
+   * the two directions cannot disagree with each other.
+   */
+  related?: string[];
+  createdAt: string;
+  updatedAt: string;
+};
+
+/*
+ * A budget is a plan for money over a period, and the period is either the
+ * whole year or one month of it. Anything shorter than a month is a shopping
+ * list, and anything longer than a year is somebody else's app.
+ *
+ * A line either stands on its own - rent, airtime, Netflix - or points at an
+ * item, in which case the item owns the figures and the line only reports
+ * them. That direction matters: you update the trip's spend on the trip, where
+ * you are already looking, and the budget follows. The other way round you
+ * would be keeping the same number in two places.
+ */
+export type BudgetLine = {
+  id: string;
+  label: string;
+  planned: number;
+  actual: number;
+  done: boolean;
+  itemId?: string;
+};
+
+export type IncomeLine = {
+  id: string;
+  label: string;
+  expected: number;
+  received: number;
+};
+
+export type Budget = {
+  id: string;
+  name: string;
+  /** null for the whole year, otherwise 1 to 12. */
+  month: number | null;
+  income: IncomeLine[];
+  lines: BudgetLine[];
+  note: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -98,6 +157,7 @@ export type YearPlan = {
   schemaVersion: 1;
   year: number;
   items: Item[];
+  budgets?: Budget[];
   updatedAt: string;
 };
 
@@ -116,6 +176,7 @@ export function emptyYear(year: number): YearPlan {
     schemaVersion: 1,
     year,
     items: [],
+    budgets: [],
     updatedAt: new Date().toISOString(),
   };
 }
@@ -132,6 +193,7 @@ export function newId(prefix = "i"): string {
 export function hydrate(plan: YearPlan): YearPlan {
   return {
     ...plan,
+    budgets: plan.budgets ?? [],
     items: plan.items.map((raw) => {
       const item = raw as Item;
       return {
@@ -141,6 +203,7 @@ export function hydrate(plan: YearPlan): YearPlan {
         checklist: item.checklist ?? [],
         links: item.links ?? [],
         people: item.people ?? [],
+        related: item.related ?? [],
       };
     }),
   };

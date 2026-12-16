@@ -22,6 +22,7 @@ import {
   LayoutDashboard,
   ListTree,
   Users,
+  Wallet,
   LogOut,
   RefreshCw,
 } from "lucide-react";
@@ -31,11 +32,13 @@ import { cn } from "@/lib/utils";
 import { Select } from "@/components/ui/primitives";
 import { AnnoMark } from "@/components/AnnoMark";
 import { Assistant } from "@/components/Assistant";
+import { Reminders } from "@/components/patterns/NotifyCard";
 
 const NAV = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
   { href: "/year", label: "The year", icon: Grid2x2 },
   { href: "/all", label: "Everything", icon: ListTree },
+  { href: "/money", label: "Money", icon: Wallet },
   { href: "/shared", label: "Sharing", icon: Users },
   { href: "/storage", label: "Storage", icon: HardDriveDownload },
 ];
@@ -193,6 +196,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <Assistant />
+      <Reminders />
 
       {/* mobile tab bar */}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">

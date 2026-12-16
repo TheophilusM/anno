@@ -29,11 +29,15 @@ import * as auth from "./google-auth";
 import * as drive from "./drive";
 import * as calendar from "./calendar";
 import * as share from "./share";
+import * as budgetLib from "./budget";
 import { seedYear } from "./seed";
 import { applyImport as foldIn, type ItemExport } from "./item-json";
 import {
   emptyYear,
   hydrate,
+  type Budget,
+  type BudgetLine,
+  type IncomeLine,
   KIND_CATEGORY,
   newId,
   type Account,
@@ -81,6 +85,19 @@ type Store = {
   adoptFromCalendar: (picked: calendar.Candidate[]) => number;
   pushToCalendar: (itemId: string) => Promise<void>;
   syncYearToCalendar: () => Promise<void>;
+
+  budgets: Budget[];
+  addBudget: (month: number | null) => Budget;
+  patchBudget: (id: string, patch: Partial<Budget>) => void;
+  removeBudget: (id: string) => void;
+  addLine: (budgetId: string, line: BudgetLine) => void;
+  patchLine: (budgetId: string, lineId: string, patch: Partial<BudgetLine>) => void;
+  removeLine: (budgetId: string, lineId: string) => void;
+  addIncome: (budgetId: string, line: IncomeLine) => void;
+  patchIncome: (budgetId: string, lineId: string, patch: Partial<IncomeLine>) => void;
+  removeIncome: (budgetId: string, lineId: string) => void;
+  relate: (a: string, b: string) => void;
+  unrelate: (a: string, b: string) => void;
 
   loadSharing: () => Promise<void>;
   addPerson: (email: string) => Promise<void>;
@@ -140,6 +157,22 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       setPlan(next);
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => void flush(next), 900);
+    },
+    [flush],
+  );
+
+  const mutateBudgets = useCallback(
+    (fn: (budgets: Budget[]) => Budget[]) => {
+      setPlan((current) => {
+        const next: YearPlan = {
+          ...current,
+          budgets: fn(current.budgets ?? []),
+          updatedAt: new Date().toISOString(),
+        };
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = setTimeout(() => void flush(next), 900);
+        return next;
+      });
     },
     [flush],
   );
@@ -407,6 +440,129 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     }
   }, [mutate, plan.items]);
 
+  /* ---- budgets ---- */
+
+  const touch = (b: Budget): Budget => ({ ...b, updatedAt: new Date().toISOString() });
+
+  const addBudget = useCallback(
+    (month: number | null) => {
+      const made = budgetLib.newBudget(month, year);
+      mutateBudgets((bs) => [...bs, made]);
+      return made;
+    },
+    [mutateBudgets, year],
+  );
+
+  const patchBudget = useCallback(
+    (id: string, patch: Partial<Budget>) =>
+      mutateBudgets((bs) => bs.map((b) => (b.id === id ? touch({ ...b, ...patch }) : b))),
+    [mutateBudgets],
+  );
+
+  const removeBudget = useCallback(
+    (id: string) => mutateBudgets((bs) => bs.filter((b) => b.id !== id)),
+    [mutateBudgets],
+  );
+
+  const addLine = useCallback(
+    (budgetId: string, line: BudgetLine) =>
+      mutateBudgets((bs) =>
+        bs.map((b) => (b.id === budgetId ? touch({ ...b, lines: [...b.lines, line] }) : b)),
+      ),
+    [mutateBudgets],
+  );
+
+  const patchLine = useCallback(
+    (budgetId: string, lineId: string, patch: Partial<BudgetLine>) =>
+      mutateBudgets((bs) =>
+        bs.map((b) =>
+          b.id === budgetId
+            ? touch({
+                ...b,
+                lines: b.lines.map((l) => (l.id === lineId ? { ...l, ...patch } : l)),
+              })
+            : b,
+        ),
+      ),
+    [mutateBudgets],
+  );
+
+  const removeLine = useCallback(
+    (budgetId: string, lineId: string) =>
+      mutateBudgets((bs) =>
+        bs.map((b) =>
+          b.id === budgetId ? touch({ ...b, lines: b.lines.filter((l) => l.id !== lineId) }) : b,
+        ),
+      ),
+    [mutateBudgets],
+  );
+
+  const addIncome = useCallback(
+    (budgetId: string, line: IncomeLine) =>
+      mutateBudgets((bs) =>
+        bs.map((b) => (b.id === budgetId ? touch({ ...b, income: [...b.income, line] }) : b)),
+      ),
+    [mutateBudgets],
+  );
+
+  const patchIncome = useCallback(
+    (budgetId: string, lineId: string, patch: Partial<IncomeLine>) =>
+      mutateBudgets((bs) =>
+        bs.map((b) =>
+          b.id === budgetId
+            ? touch({
+                ...b,
+                income: b.income.map((l) => (l.id === lineId ? { ...l, ...patch } : l)),
+              })
+            : b,
+        ),
+      ),
+    [mutateBudgets],
+  );
+
+  const removeIncome = useCallback(
+    (budgetId: string, lineId: string) =>
+      mutateBudgets((bs) =>
+        bs.map((b) =>
+          b.id === budgetId ? touch({ ...b, income: b.income.filter((l) => l.id !== lineId) }) : b,
+        ),
+      ),
+    [mutateBudgets],
+  );
+
+  /*
+   * Written on one side only. Reading both directions is a filter and costs
+   * nothing; keeping two lists in step costs a bug the first time a delete
+   * misses one of them.
+   */
+  const relate = useCallback(
+    (a: string, b: string) =>
+      mutate((items) =>
+        items.map((i) =>
+          i.id === a && !(i.related ?? []).includes(b)
+            ? { ...i, related: [...(i.related ?? []), b], updatedAt: new Date().toISOString() }
+            : i,
+        ),
+      ),
+    [mutate],
+  );
+
+  const unrelate = useCallback(
+    (a: string, b: string) =>
+      mutate((items) =>
+        items.map((i) =>
+          i.id === a || i.id === b
+            ? {
+                ...i,
+                related: (i.related ?? []).filter((x) => x !== (i.id === a ? b : a)),
+                updatedAt: new Date().toISOString(),
+              }
+            : i,
+        ),
+      ),
+    [mutate],
+  );
+
   /* ---- sharing ---- */
 
   const loadSharing = useCallback(async () => {
@@ -545,6 +701,18 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       adoptFromCalendar,
       pushToCalendar,
       syncYearToCalendar,
+      budgets: plan.budgets ?? [],
+      addBudget,
+      patchBudget,
+      removeBudget,
+      addLine,
+      patchLine,
+      removeLine,
+      addIncome,
+      patchIncome,
+      removeIncome,
+      relate,
+      unrelate,
       loadSharing,
       addPerson,
       removePerson,
@@ -557,6 +725,8 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       signIn, startDemo, signOut, openYear, refresh,
       addItem, patchItem, removeItem, toggleCheck, addCheck, removeCheck, loadExamples, importItems, adoptFromCalendar,
       pushToCalendar, syncYearToCalendar,
+      plan.budgets, addBudget, patchBudget, removeBudget, addLine, patchLine, removeLine,
+      addIncome, patchIncome, removeIncome, relate, unrelate,
       loadSharing, addPerson, removePerson, setShared, copyShared,
     ],
   );
