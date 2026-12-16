@@ -16,7 +16,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  CalendarDays,
   CloudOff,
   Grid2x2,
   HardDriveDownload,
@@ -29,6 +28,8 @@ import { usePlan } from "@/lib/plan-store";
 import { initials } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Select } from "@/components/ui/primitives";
+import { AnnoMark } from "@/components/AnnoMark";
+import { Assistant } from "@/components/Assistant";
 
 const NAV = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
@@ -78,9 +79,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* sidebar */}
       <aside className="hidden w-60 shrink-0 flex-col bg-[#1A2E5A] lg:flex">
         <div className="flex h-16 items-center gap-2.5 px-5">
-          <div className="grid h-8 w-8 place-items-center rounded-lg bg-white/10">
-            <CalendarDays size={17} className="text-white" />
-          </div>
+          <span className="text-white"><AnnoMark size={28} plate={false} /></span>
           <span className="text-[15px] font-bold tracking-tight text-white">Anno</span>
         </div>
 
@@ -142,9 +141,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 shrink-0 items-center gap-3 bg-[#1A2E5A] px-4 lg:bg-white lg:px-6 lg:shadow-sm">
           <div className="flex items-center gap-2.5 lg:hidden">
-            <div className="grid h-8 w-8 place-items-center rounded-lg bg-white/10">
-              <CalendarDays size={17} className="text-white" />
-            </div>
+            <span className="text-white"><AnnoMark size={26} plate={false} /></span>
             <span className="text-[15px] font-bold tracking-tight text-white">Anno</span>
           </div>
 
@@ -192,6 +189,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="mx-auto max-w-[1180px] space-y-5 p-4 sm:p-6">{children}</div>
         </main>
       </div>
+
+      <Assistant />
 
       {/* mobile tab bar */}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">

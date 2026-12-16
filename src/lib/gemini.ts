@@ -1,0 +1,268 @@
+/*
+ * Module: gemini
+ * Purpose: talk to Gemini on the user's own API key, with tools that edit the year.
+ * Author: Theophilus Muganhu
+ * Implemented: 2026-12-16
+ *
+ * The user's key, the user's quota, the user's data. The call goes straight
+ * from the browser to Google, which keeps the arrangement the same as the rest
+ * of the app: nothing of theirs passes through anything of ours, because there
+ * is no ours.
+ *
+ * Function calling rather than asking for JSON back. A model that is told to
+ * emit JSON will eventually wrap it in prose, and then the planner is parsing
+ * English. Tools make the contract the model's problem instead of ours.
+ *
+ * The year goes into the system instruction as a compact list, so "move the
+ * Cape Town trip to March" resolves to an id without a lookup round trip. It is
+ * capped, because a long year would otherwise grow the prompt without bound.
+ */
+
+import { KIND_KEYS, type Item } from "./types";
+
+const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
+export const DEFAULT_MODEL = "gemini-2.5-flash";
+
+export type ToolName = "create_item" | "update_item" | "delete_item";
+
+export type ToolCall = { name: ToolName; args: Record<string, unknown> };
+
+export type Turn =
+  | { role: "user"; text: string }
+  | { role: "model"; text: string; calls?: ToolCall[] };
+
+const ITEM_FIELDS = {
+  kind: {
+    type: "STRING",
+    enum: KIND_KEYS as unknown as string[],
+    description: "What sort of thing it is.",
+  },
+  title: { type: "STRING", description: "Short name, as the person would say it." },
+  date: { type: "STRING", description: "The day it happens or starts, as yyyy-mm-dd." },
+  end: { type: "STRING", description: "Last day, yyyy-mm-dd, only for something spanning days." },
+  where: { type: "STRING", description: "Place, if one was mentioned." },
+  budget: { type: "NUMBER", description: "What it is expected to cost." },
+  spent: { type: "NUMBER", description: "What has already been spent on it." },
+  people: { type: "ARRAY", items: { type: "STRING" }, description: "Who is involved." },
+  note: {
+    type: "STRING",
+    description:
+      "Why it matters and what has been decided, in the person's own words. Never a restatement of the other fields.",
+  },
+  remind: {
+    type: "STRING",
+    description: "none, On the day, 1 week before, 2 weeks before, 1 month before, 3 months before.",
+  },
+  checklist: {
+    type: "ARRAY",
+    items: { type: "STRING" },
+    description: "Tasks that have to happen for this, if any were mentioned.",
+  },
+} as const;
+
+const TOOLS = [
+  {
+    functionDeclarations: [
+      {
+        name: "create_item",
+        description:
+          "Put something new into the year. Use this once per distinct thing; two trips are two calls.",
+        parameters: {
+          type: "OBJECT",
+          properties: ITEM_FIELDS,
+          required: ["kind", "title", "date"],
+        },
+      },
+      {
+        name: "update_item",
+        description:
+          "Change something already in the year. Send only the fields that change, plus the id.",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            id: { type: "STRING", description: "The id from the year listing." },
+            ...ITEM_FIELDS,
+          },
+          required: ["id"],
+        },
+      },
+      {
+        name: "delete_item",
+        description: "Take something out of the year. Only when the person clearly asked to remove it.",
+        parameters: {
+          type: "OBJECT",
+          properties: { id: { type: "STRING" } },
+          required: ["id"],
+        },
+      },
+    ],
+  },
+];
+
+function snapshot(items: Item[], limit = 60): string {
+  if (!items.length) return "The year is empty.";
+  const lines = items
+    .slice()
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(0, limit)
+    .map((i) => `${i.id} | ${i.date}${i.end ? ".." + i.end : ""} | ${i.kind} | ${i.title}`);
+  const tail = items.length > limit ? `\n(+${items.length - limit} more, not listed)` : "";
+  return lines.join("\n") + tail;
+}
+
+function systemInstruction(year: number, items: Item[], today: string): string {
+  return [
+    `You keep someone's ${year} plan in an app called Anno. You are talking to the owner, often by voice while they are doing something else, so be brief and do not read things back at length.`,
+    "",
+    `Today is ${today}.`,
+    "",
+    "Rules that matter:",
+    `- Dates are yyyy-mm-dd. A bare month or day means ${year} unless they clearly say otherwise.`,
+    "- Act on what they said. Do not ask a clarifying question for something you can reasonably assume, and never ask for a budget, a place or a reminder they did not raise.",
+    "- Ask only when acting wrongly would be worse than waiting, such as which of two items they mean.",
+    "- Never invent a budget, a person or a note. An empty field is honest; a plausible guess is not.",
+    "- Use the ids below for update and delete. Never guess an id.",
+    "- One tool call per distinct thing. Say what you did in one short sentence afterwards.",
+    "- Delete only on a clear instruction to remove something.",
+    "",
+    `What is in ${year} now:`,
+    snapshot(items),
+  ].join("\n");
+}
+
+type Part =
+  | { text: string }
+  | { functionCall: { name: string; args: Record<string, unknown> } }
+  | { functionResponse: { name: string; response: Record<string, unknown> } };
+
+type Content = { role: "user" | "model"; parts: Part[] };
+
+function toContents(history: Turn[]): Content[] {
+  const out: Content[] = [];
+  for (const turn of history) {
+    if (turn.role === "user") {
+      out.push({ role: "user", parts: [{ text: turn.text }] });
+    } else {
+      const parts: Part[] = [];
+      if (turn.text) parts.push({ text: turn.text });
+      for (const c of turn.calls ?? []) parts.push({ functionCall: { name: c.name, args: c.args } });
+      if (parts.length) out.push({ role: "model", parts });
+    }
+  }
+  return out;
+}
+
+export class GeminiError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message);
+  }
+}
+
+async function post(apiKey: string, model: string, payload: unknown) {
+  const res = await fetch(`${ENDPOINT}/${model}:generateContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+    body: JSON.stringify(payload),
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    let detail = text.slice(0, 200);
+    try {
+      detail = JSON.parse(text)?.error?.message ?? detail;
+    } catch {
+      /* the raw body will do */
+    }
+    if (res.status === 400 && /API key/i.test(detail)) {
+      throw new GeminiError("That API key was refused. Check it in AI Studio.", res.status);
+    }
+    if (res.status === 429) {
+      throw new GeminiError("Your Gemini quota is used up for now. It resets.", res.status);
+    }
+    throw new GeminiError(detail || `Gemini said ${res.status}.`, res.status);
+  }
+  return res.json();
+}
+
+export type Outcome = { say: string; calls: ToolCall[] };
+
+/**
+ * One exchange: send what they said, run whatever tools come back through
+ * `run`, and give the model the results so it can report in words.
+ *
+ * `run` is the caller's: this module never touches the plan itself, which is
+ * what keeps the model unable to do anything the app would not let a person do.
+ */
+export async function ask(
+  opts: {
+    apiKey: string;
+    model?: string;
+    year: number;
+    items: Item[];
+    history: Turn[];
+    said: string;
+  },
+  run: (call: ToolCall) => { ok: true; detail: string } | { ok: false; detail: string },
+): Promise<Outcome> {
+  const model = opts.model ?? DEFAULT_MODEL;
+  const today = new Date().toISOString().slice(0, 10);
+
+  const contents = toContents([...opts.history, { role: "user", text: opts.said }]);
+  const base = {
+    systemInstruction: {
+      parts: [{ text: systemInstruction(opts.year, opts.items, today) }],
+    },
+    tools: TOOLS,
+    generationConfig: { temperature: 0.2, maxOutputTokens: 900 },
+  };
+
+  let body = await post(opts.apiKey, model, { ...base, contents });
+  const made: ToolCall[] = [];
+
+  // Two rounds is enough for "add these three things" and stops a loop dead.
+  for (let round = 0; round < 2; round++) {
+    const parts: Part[] = body?.candidates?.[0]?.content?.parts ?? [];
+    const calls = parts
+      .filter((p): p is Extract<Part, { functionCall: unknown }> => "functionCall" in p)
+      .map((p) => ({
+        name: p.functionCall.name as ToolName,
+        args: p.functionCall.args ?? {},
+      }));
+
+    if (!calls.length) break;
+
+    const responses: Part[] = calls.map((call) => {
+      const result = run(call);
+      made.push(call);
+      return {
+        functionResponse: {
+          name: call.name,
+          response: { ok: result.ok, detail: result.detail },
+        },
+      };
+    });
+
+    contents.push({ role: "model", parts: calls.map((c) => ({ functionCall: { name: c.name, args: c.args } })) });
+    contents.push({ role: "user", parts: responses });
+    body = await post(opts.apiKey, model, { ...base, contents });
+  }
+
+  const say = ((body?.candidates?.[0]?.content?.parts ?? []) as Part[])
+    .filter((p): p is { text: string } => "text" in p)
+    .map((p) => p.text)
+    .join("")
+    .trim();
+
+  return { say: say || (made.length ? "Done." : "I did not catch that."), calls: made };
+}
+
+/** A cheap call that proves a key works before it is saved. */
+export async function verifyKey(apiKey: string, model = DEFAULT_MODEL): Promise<void> {
+  await post(apiKey, model, {
+    contents: [{ role: "user", parts: [{ text: "Reply with the word ok." }] }],
+    generationConfig: { maxOutputTokens: 5 },
+  });
+}

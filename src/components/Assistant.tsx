@@ -1,0 +1,433 @@
+"use client";
+
+/*
+ * Module: Assistant
+ * Purpose: say what you want done to the year and have it done.
+ * Author: Theophilus Muganhu
+ * Implemented: 2026-12-16
+ *
+ * The case this is built for is a phone in a cradle: hold the mic, say "my
+ * sister's wedding is on the fourteenth of June in Bulawayo", let go, carry on
+ * driving. Everything else about it follows from that - short answers, spoken
+ * back, and no dialog to fill in.
+ *
+ * It runs on the user's own Gemini key against their own quota, and the model
+ * never touches the plan directly. It asks for a tool, the app decides whether
+ * that is a thing a person could have done, and only then does it happen.
+ */
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowUp,
+  Loader2,
+  Lock,
+  Mic,
+  Settings2,
+  Sparkles,
+  Square,
+  Volume2,
+  VolumeX,
+  X,
+} from "lucide-react";
+import { usePlan } from "@/lib/plan-store";
+import { ask, type ToolCall, type Turn } from "@/lib/gemini";
+import { getSecret, recallFromSession, rememberForSession, secretState } from "@/lib/vault";
+import { dictationAvailable, hush, listen, say, speechOutAvailable, type Dictation } from "@/lib/speech";
+import { KIND_KEYS, newId, type Item, type Kind } from "@/lib/types";
+import { cn } from "@/lib/utils";
+import { Button, Input } from "@/components/ui/primitives";
+
+type Said = { who: "you" | "anno"; text: string; calls?: ToolCall[] };
+
+const PROMPTS = [
+  "My sister's wedding is on 14 June in Bulawayo",
+  "Move the Cape Town trip to the first week of March",
+  "School fees of 1600 due on the ninth of January",
+  "Add buy party bags to Tendai's birthday",
+];
+
+function asStrings(v: unknown): string[] {
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+}
+
+export function Assistant() {
+  const { plan, year, account, addItem, patchItem, removeItem } = usePlan();
+  const [open, setOpen] = useState(false);
+  const [said, setSaid] = useState<Said[]>([]);
+  const [draft, setDraft] = useState("");
+  const [thinking, setThinking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [heard, setHeard] = useState("");
+  const [passphrase, setPassphrase] = useState("");
+  const [needsPass, setNeedsPass] = useState(false);
+  const [aloud, setAloud] = useState(false);
+  const dictation = useRef<Dictation | null>(null);
+  const tail = useRef<HTMLDivElement>(null);
+
+  const sub = account?.sub ?? null;
+  const vault = secretState(sub, "gemini");
+
+  useEffect(() => {
+    tail.current?.scrollIntoView({ behavior: "smooth" });
+  }, [said, thinking]);
+
+  useEffect(() => {
+    if (!open) {
+      dictation.current?.stop();
+      dictation.current = null;
+      hush();
+    }
+  }, [open]);
+
+  /* ---- the tools, executed here and not by the model ---- */
+
+  const runTool = useCallback(
+    (call: ToolCall): { ok: true; detail: string } | { ok: false; detail: string } => {
+      const a = call.args as Record<string, unknown>;
+
+      if (call.name === "create_item") {
+        const kind = String(a.kind ?? "") as Kind;
+        if (!KIND_KEYS.includes(kind)) return { ok: false, detail: `Unknown kind ${a.kind}.` };
+        if (typeof a.title !== "string" || !a.title.trim())
+          return { ok: false, detail: "A title is required." };
+        if (typeof a.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(a.date))
+          return { ok: false, detail: "A date as yyyy-mm-dd is required." };
+
+        const made = addItem({
+          kind,
+          title: a.title.trim(),
+          date: a.date,
+          end: typeof a.end === "string" && a.end ? a.end : null,
+          where: typeof a.where === "string" && a.where.trim() ? a.where.trim() : null,
+          budget: typeof a.budget === "number" ? a.budget : 0,
+          spent: typeof a.spent === "number" ? a.spent : 0,
+          people: asStrings(a.people),
+          note: typeof a.note === "string" ? a.note : "",
+          checklist: asStrings(a.checklist).map((text) => ({ id: newId("c"), text, done: false })),
+          links: [],
+          remind: typeof a.remind === "string" && a.remind ? a.remind : "none",
+        });
+        return { ok: true, detail: `Created ${made.title} on ${made.date}, id ${made.id}.` };
+      }
+
+      if (call.name === "update_item") {
+        const id = String(a.id ?? "");
+        const existing = plan.items.find((i) => i.id === id);
+        if (!existing) return { ok: false, detail: `No item with id ${id}.` };
+
+        const patch: Partial<Item> = {};
+        if (typeof a.kind === "string" && KIND_KEYS.includes(a.kind as Kind)) patch.kind = a.kind as Kind;
+        if (typeof a.title === "string" && a.title.trim()) patch.title = a.title.trim();
+        if (typeof a.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(a.date)) patch.date = a.date;
+        if (typeof a.end === "string") patch.end = a.end || null;
+        if (typeof a.where === "string") patch.where = a.where.trim() || null;
+        if (typeof a.budget === "number") patch.budget = a.budget;
+        if (typeof a.spent === "number") patch.spent = a.spent;
+        if (Array.isArray(a.people)) patch.people = asStrings(a.people);
+        if (typeof a.note === "string") patch.note = a.note;
+        if (typeof a.remind === "string" && a.remind) patch.remind = a.remind;
+        if (Array.isArray(a.checklist)) {
+          // Added, never replaced. A model that rewrites the list wipes what is
+          // already ticked, and the person loses work they did by hand.
+          const have = new Set(existing.checklist.map((c) => c.text.toLowerCase()));
+          const extra = asStrings(a.checklist)
+            .filter((t) => !have.has(t.toLowerCase()))
+            .map((text) => ({ id: newId("c"), text, done: false }));
+          if (extra.length) patch.checklist = [...existing.checklist, ...extra];
+        }
+
+        if (!Object.keys(patch).length) return { ok: false, detail: "Nothing to change." };
+        patchItem(id, patch);
+        return { ok: true, detail: `Updated ${existing.title}.` };
+      }
+
+      const id = String(a.id ?? "");
+      const existing = plan.items.find((i) => i.id === id);
+      if (!existing) return { ok: false, detail: `No item with id ${id}.` };
+      removeItem(id);
+      return { ok: true, detail: `Deleted ${existing.title}.` };
+    },
+    [addItem, patchItem, removeItem, plan.items],
+  );
+
+  /* ---- sending ---- */
+
+  const send = useCallback(
+    async (text: string) => {
+      const message = text.trim();
+      if (!message || thinking) return;
+
+      setDraft("");
+      setHeard("");
+      setError(null);
+      setSaid((s) => [...s, { who: "you", text: message }]);
+      setThinking(true);
+
+      try {
+        const pass = recallFromSession(sub, "gemini") ?? undefined;
+        const apiKey = await getSecret(sub, "gemini", pass);
+        if (!apiKey) throw new Error("No Gemini key is connected.");
+
+        const history: Turn[] = said.map((s) =>
+          s.who === "you"
+            ? { role: "user" as const, text: s.text }
+            : { role: "model" as const, text: s.text, calls: s.calls },
+        );
+
+        const out = await ask(
+          { apiKey, year, items: plan.items, history, said: message },
+          runTool,
+        );
+
+        setSaid((s) => [...s, { who: "anno", text: out.say, calls: out.calls }]);
+        if (aloud) say(out.say);
+      } catch (e) {
+        const message = e instanceof Error ? e.message : "That did not work.";
+        if (message === "locked") setNeedsPass(true);
+        else setError(message);
+      } finally {
+        setThinking(false);
+      }
+    },
+    [thinking, sub, said, year, plan.items, runTool, aloud],
+  );
+
+  /* ---- the microphone ---- */
+
+  function toggleMic() {
+    if (dictation.current) {
+      dictation.current.stop();
+      dictation.current = null;
+      return;
+    }
+    setError(null);
+    const d = listen({
+      onText: ({ transcript, final }) => {
+        if (final) setDraft((v) => (v ? `${v} ${transcript}`.trim() : transcript.trim()));
+        else setHeard(transcript);
+      },
+      onError: (m) => setError(m),
+      onEnd: () => {
+        dictation.current = null;
+        setHeard("");
+      },
+    });
+    if (!d) setError("This browser cannot do dictation. Chrome, Edge and Safari can.");
+    dictation.current = d;
+  }
+
+  const listening = dictation.current !== null;
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label="Ask Anno"
+        className="fixed bottom-20 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[#1A2E5A] text-white shadow-xl transition-transform hover:scale-105 lg:bottom-6 lg:right-6"
+      >
+        <Sparkles size={22} />
+      </button>
+    );
+  }
+
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-50 flex justify-end p-0 sm:inset-auto sm:bottom-6 sm:right-6">
+      <div className="flex h-[78vh] w-full flex-col overflow-hidden rounded-t-[16px] border border-primary/20 bg-white shadow-2xl sm:h-[560px] sm:w-[400px] sm:rounded-[14px]">
+        <div className="flex items-center justify-between border-b border-primary/10 px-4 py-3">
+          <div className="flex items-center gap-2.5">
+            <div className="rounded-lg bg-[#1A2E5A]/10 p-1.5 text-[#1A2E5A]">
+              <Sparkles size={15} />
+            </div>
+            <div>
+              <h2 className="text-[14px] font-bold tracking-tight text-slate-900">Ask Anno</h2>
+              <p className="text-[11px] text-slate-500">Gemini, on your key, editing {year}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1">
+            {speechOutAvailable() && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAloud(!aloud);
+                  hush();
+                }}
+                aria-label={aloud ? "Stop reading answers aloud" : "Read answers aloud"}
+                className={cn(
+                  "rounded-lg p-1.5 transition-colors",
+                  aloud ? "bg-[#1A2E5A]/10 text-[#1A2E5A]" : "text-slate-400 hover:bg-slate-100",
+                )}
+              >
+                {aloud ? <Volume2 size={16} /> : <VolumeX size={16} />}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              aria-label="Close"
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            >
+              <X size={17} />
+            </button>
+          </div>
+        </div>
+
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
+          {!vault.present ? (
+            <div className="py-10 text-center">
+              <Lock size={28} className="mx-auto text-slate-300" />
+              <div className="mt-3 text-[13.5px] font-semibold text-slate-800">
+                No Gemini key connected
+              </div>
+              <p className="mx-auto mt-1.5 max-w-[34ch] text-[12.5px] leading-relaxed text-slate-500">
+                Anno uses your own key and your own free quota, so nothing you say here is
+                billed to anyone else or passes through a server of ours.
+              </p>
+              <Link href="/storage" onClick={() => setOpen(false)}>
+                <Button variant="primary" className="mt-4">
+                  <Settings2 size={15} /> Connect Gemini
+                </Button>
+              </Link>
+            </div>
+          ) : needsPass ? (
+            <div className="py-10">
+              <Lock size={26} className="mx-auto text-slate-300" />
+              <p className="mx-auto mt-3 max-w-[34ch] text-center text-[12.5px] leading-relaxed text-slate-500">
+                Your key is sealed with a passphrase. It is needed once per session.
+              </p>
+              <form
+                className="mx-auto mt-4 flex max-w-[280px] gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!passphrase) return;
+                  rememberForSession(sub, "gemini", passphrase);
+                  setPassphrase("");
+                  setNeedsPass(false);
+                }}
+              >
+                <Input
+                  type="password"
+                  autoFocus
+                  value={passphrase}
+                  onChange={(e) => setPassphrase(e.target.value)}
+                  placeholder="Passphrase"
+                />
+                <Button type="submit" variant="primary">
+                  Unlock
+                </Button>
+              </form>
+            </div>
+          ) : said.length === 0 ? (
+            <div className="py-6">
+              <p className="text-center text-[12.5px] leading-relaxed text-slate-500">
+                Say what you want done. It will be done, not described.
+              </p>
+              <div className="mt-4 space-y-1.5">
+                {PROMPTS.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => void send(p)}
+                    className="w-full rounded-lg border border-primary/15 bg-slate-50/60 px-3 py-2 text-left text-[12.5px] text-slate-600 transition-colors hover:border-primary/30 hover:bg-white"
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            said.map((s, i) => (
+              <div
+                key={i}
+                className={cn("flex", s.who === "you" ? "justify-end" : "justify-start")}
+              >
+                <div
+                  className={cn(
+                    "max-w-[85%] rounded-2xl px-3.5 py-2 text-[13px] leading-relaxed",
+                    s.who === "you"
+                      ? "bg-[#1A2E5A] text-white"
+                      : "border border-primary/15 bg-slate-50 text-slate-700",
+                  )}
+                >
+                  {s.text}
+                  {s.calls && s.calls.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {s.calls.map((c, k) => (
+                        <span
+                          key={k}
+                          className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-emerald-800"
+                        >
+                          {c.name.replace("_item", "")}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+
+          {thinking && (
+            <div className="flex items-center gap-2 text-[12.5px] text-slate-400">
+              <Loader2 size={14} className="animate-spin" /> Thinking
+            </div>
+          )}
+          {error && (
+            <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12.5px] leading-relaxed text-rose-700">
+              {error}
+            </p>
+          )}
+          <div ref={tail} />
+        </div>
+
+        {vault.present && !needsPass && (
+          <form
+            className="border-t border-primary/10 px-3 py-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void send(draft);
+            }}
+          >
+            {listening && (
+              <p className="mb-2 px-1 text-[12px] italic text-slate-400">
+                {heard || "Listening"}
+              </p>
+            )}
+            <div className="flex items-end gap-2">
+              {dictationAvailable() && (
+                <button
+                  type="button"
+                  onClick={toggleMic}
+                  aria-label={listening ? "Stop the microphone" : "Speak"}
+                  className={cn(
+                    "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-colors",
+                    listening
+                      ? "bg-rose-500 text-white"
+                      : "border border-primary/20 bg-white text-[#1A2E5A] hover:bg-slate-50",
+                  )}
+                >
+                  {listening ? <Square size={15} /> : <Mic size={17} />}
+                </button>
+              )}
+              <Input
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                placeholder="Say what should change"
+                disabled={thinking}
+              />
+              <button
+                type="submit"
+                disabled={!draft.trim() || thinking}
+                aria-label="Send"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#1A2E5A] text-white transition-opacity disabled:opacity-40"
+              >
+                <ArrowUp size={17} />
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
