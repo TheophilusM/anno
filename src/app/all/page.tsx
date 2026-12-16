@@ -1,0 +1,226 @@
+"use client";
+
+/*
+ * Module: Everything page
+ * Purpose: one list of the year, cut whichever way you want it.
+ * Author: Theophilus Muganhu
+ * Implemented: 2026-12-16
+ *
+ * The figures and the toolbar follow the active tab but stay above the tab bar,
+ * which is the house layout order. Ten rows a page; the pager hides itself when
+ * everything fits.
+ */
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  CalendarDays,
+  Download,
+  ListChecks,
+  ListTree,
+  Plane,
+  Plus,
+  Search,
+  Users,
+  Wallet,
+} from "lucide-react";
+import { usePlan } from "@/lib/plan-store";
+import { KINDS, KIND_KEYS, type Item } from "@/lib/types";
+import { money, nights, progress } from "@/lib/format";
+import { Button, Card, Input, Select } from "@/components/ui/primitives";
+import { PageBanner } from "@/components/patterns/PageBanner";
+import { KPICard, KPIRow } from "@/components/patterns/KPICard";
+import { Filter, PageActions } from "@/components/patterns/PageActions";
+import { EmptyState, ItemRow } from "@/components/patterns/ItemRow";
+import { ItemDialog } from "@/components/patterns/ItemDialog";
+import { TabNavigation, type Tab } from "@/components/ui/TabNavigation";
+import { PAGE_SIZE, Pager } from "@/components/ui/Pager";
+
+const TAB_FILTER: Record<string, (i: Item) => boolean> = {
+  all: () => true,
+  money: (i) => i.budget > 0,
+  travel: (i) => i.kind === "trip",
+  people: (i) => i.people.length > 0,
+  open: (i) => i.checklist.some((c) => !c.done),
+};
+
+function toCsv(items: Item[]): string {
+  const head = ["Date", "Ends", "Kind", "Title", "Where", "Budget", "Spent", "People", "Done", "Total", "Notes"];
+  const rows = items.map((i) => {
+    const p = progress(i);
+    return [
+      i.date, i.end ?? "", KINDS[i.kind].label, i.title, i.where ?? "",
+      String(i.budget), String(i.spent), i.people.join("; "),
+      String(p?.done ?? 0), String(p?.total ?? 0), i.note.replace(/\s+/g, " "),
+    ];
+  });
+  return [head, ...rows]
+    .map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(","))
+    .join("\r\n");
+}
+
+export default function EverythingPage() {
+  const { plan, year, sync, refresh } = usePlan();
+  const [tab, setTab] = useState("all");
+  const [query, setQuery] = useState("");
+  const [kind, setKind] = useState("all");
+  const [page, setPage] = useState(0);
+  const [adding, setAdding] = useState(false);
+
+  const inTab = useMemo(
+    () =>
+      [...plan.items]
+        .filter(TAB_FILTER[tab] ?? TAB_FILTER.all!)
+        .sort((a, b) => a.date.localeCompare(b.date)),
+    [plan.items, tab],
+  );
+
+  const shown = useMemo(
+    () =>
+      inTab.filter((i) => {
+        if (kind !== "all" && i.kind !== kind) return false;
+        if (!query) return true;
+        const hay = `${i.title} ${i.where ?? ""} ${i.note} ${i.people.join(" ")}`;
+        return hay.toLowerCase().includes(query.toLowerCase());
+      }),
+    [inTab, kind, query],
+  );
+
+  useEffect(() => setPage(0), [tab, query, kind]);
+
+  const totals = useMemo(() => {
+    const budget = shown.reduce((s, i) => s + i.budget, 0);
+    const spent = shown.reduce((s, i) => s + i.spent, 0);
+    const open = shown.reduce((s, i) => s + i.checklist.filter((c) => !c.done).length, 0);
+    const away = shown.filter((i) => i.kind === "trip").reduce((s, i) => s + nights(i), 0);
+    const heads = new Set(shown.flatMap((i) => i.people)).size;
+    return { budget, spent, open, away, heads };
+  }, [shown]);
+
+  const tabs: Tab[] = [
+    { id: "all", label: "Everything", icon: ListTree, count: plan.items.length },
+    { id: "money", label: "Money", icon: Wallet, count: plan.items.filter(TAB_FILTER.money!).length },
+    { id: "travel", label: "Travel", icon: Plane, count: plan.items.filter(TAB_FILTER.travel!).length },
+    { id: "people", label: "With people", icon: Users, count: plan.items.filter(TAB_FILTER.people!).length },
+    { id: "open", label: "Outstanding", icon: ListChecks, count: plan.items.filter(TAB_FILTER.open!).length },
+  ];
+
+  const filtersOn = (kind !== "all" ? 1 : 0) + (query ? 1 : 0);
+  const paged = shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+
+  function download() {
+    const blob = new Blob([toCsv(shown)], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `anno-${year}-${tab}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <>
+      <PageBanner
+        title="Everything"
+        description="The whole year as one list. The tabs cut it; the figures above follow whichever cut you are looking at."
+        icon={ListTree}
+        stats={{ label: "In view", value: String(shown.length) }}
+        onRefresh={() => void refresh()}
+        isSyncing={sync === "saving"}
+      />
+
+      <KPIRow>
+        <KPICard index={0} title="Items" value={shown.length} subtitle={`of ${plan.items.length} in ${year}`} icon={CalendarDays} />
+        <KPICard index={1} title="Committed" value={money(totals.budget)} subtitle={`${money(totals.spent)} spent`} icon={Wallet} />
+        <KPICard index={2} title="Open tasks" value={totals.open} subtitle="across these items" icon={ListChecks} />
+        <KPICard
+          index={3}
+          title={tab === "travel" ? "Nights away" : "People"}
+          value={tab === "travel" ? totals.away : totals.heads}
+          subtitle={tab === "travel" ? "booked in these trips" : "named across these items"}
+          icon={tab === "travel" ? Plane : Users}
+        />
+      </KPIRow>
+
+      <PageActions
+        search={
+          <div className="space-y-1.5">
+            <label
+              htmlFor="all-search"
+              className="block text-[11px] font-semibold uppercase tracking-wider text-[#69839B]"
+            >
+              Search
+            </label>
+            <div className="relative">
+              <Search
+                size={15}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+              <Input
+                id="all-search"
+                className="pl-9"
+                placeholder="Title, place, people, notes"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </div>
+          </div>
+        }
+      >
+        <Filter label="Kind" htmlFor="all-kind">
+          <Select id="all-kind" value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="all">All kinds</option>
+            {KIND_KEYS.map((k) => (
+              <option key={k} value={k}>
+                {KINDS[k].label}
+              </option>
+            ))}
+          </Select>
+        </Filter>
+        {filtersOn > 0 && (
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setQuery("");
+              setKind("all");
+            }}
+          >
+            Clear {filtersOn}
+          </Button>
+        )}
+        <Button onClick={download} disabled={shown.length === 0}>
+          <Download size={15} /> Export {shown.length}
+        </Button>
+        <Button variant="primary" onClick={() => setAdding(true)}>
+          <Plus size={15} /> Add to the year
+        </Button>
+      </PageActions>
+
+      <TabNavigation tabs={tabs} activeTab={tab} onTabChange={setTab} />
+
+      <Card>
+        {paged.length ? (
+          paged.map((item) => <ItemRow key={item.id} item={item} />)
+        ) : (
+          <EmptyState
+            title="Nothing in this view"
+            body={
+              plan.items.length
+                ? "Clear the filters, or try another tab."
+                : "Add the first thing you already know is happening."
+            }
+            action={
+              plan.items.length ? undefined : (
+                <Button variant="primary" onClick={() => setAdding(true)}>
+                  <Plus size={15} /> Add the first thing
+                </Button>
+              )
+            }
+          />
+        )}
+        <Pager page={page} total={shown.length} onPage={setPage} noun="items" />
+      </Card>
+
+      <ItemDialog open={adding} editing={null} onClose={() => setAdding(false)} />
+    </>
+  );
+}

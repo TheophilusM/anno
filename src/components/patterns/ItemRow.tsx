@@ -1,0 +1,99 @@
+"use client";
+
+/*
+ * Module: ItemRow, KindChip
+ * Purpose: one line of the year, used on every list in the app.
+ * Author: Theophilus Muganhu
+ * Implemented: 2026-12-16
+ */
+
+import Link from "next/link";
+import { format } from "date-fns";
+import { KINDS, type Item } from "@/lib/types";
+import { KIND_COLOR } from "@/lib/colors";
+import { day, money, progress, whenLabel, itemStatus } from "@/lib/format";
+import { StatusPill } from "@/components/ui/StatusPill";
+
+export function KindChip({ kind }: { kind: Item["kind"] }) {
+  const hex = KIND_COLOR[kind]!;
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold"
+      style={{ color: hex, backgroundColor: `${hex}0D`, borderColor: `${hex}33` }}
+    >
+      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: hex }} />
+      {KINDS[kind].label}
+    </span>
+  );
+}
+
+export function ItemRow({ item }: { item: Item }) {
+  const start = day(item.date);
+  const p = progress(item);
+  const hex = KIND_COLOR[item.kind]!;
+
+  return (
+    <Link
+      href={`/item?id=${item.id}`}
+      className="flex items-start gap-3.5 border-b border-primary/5 px-4 py-3.5 transition-colors last:border-b-0 hover:bg-slate-50 sm:px-5"
+    >
+      <div
+        className="w-[52px] shrink-0 rounded-lg border py-1.5 text-center"
+        style={{ borderColor: `${hex}33`, backgroundColor: `${hex}0A` }}
+      >
+        <div className="text-[17px] font-bold leading-none tabular-nums text-slate-900">
+          {format(start, "d")}
+        </div>
+        <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#69839B]">
+          {format(start, "MMM")}
+        </div>
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-[14px] font-semibold tracking-tight text-slate-900">
+          {item.title}
+        </div>
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[12px] text-slate-500">
+          <KindChip kind={item.kind} />
+          {item.where && <span className="truncate">{item.where}</span>}
+          {item.end && <span className="tabular-nums">{whenLabel(item)}</span>}
+          {p && (
+            <span className="tabular-nums">
+              {p.done} of {p.total} done
+            </span>
+          )}
+          {item.people.length > 0 && <span>{item.people.join(", ")}</span>}
+        </div>
+      </div>
+
+      <div className="shrink-0 text-right">
+        <div className="text-[13px] font-bold tabular-nums text-slate-800">
+          {money(item.budget)}
+        </div>
+        <div className="mt-1.5 hidden sm:block">
+          <StatusPill status={itemStatus(item)} />
+        </div>
+      </div>
+    </Link>
+  );
+}
+
+export function EmptyState({
+  title,
+  body,
+  action,
+}: {
+  title: string;
+  body: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <div className="px-6 py-14 text-center">
+      <div className="text-[14px] font-semibold text-slate-700">{title}</div>
+      <p className="mx-auto mt-1.5 max-w-[44ch] text-[13px] leading-relaxed text-slate-500">
+        {body}
+      </p>
+      {action && <div className="mt-5 flex justify-center">{action}</div>}
+    </div>
+  );
+}

@@ -1,0 +1,444 @@
+"use client";
+
+/*
+ * Module: Item page
+ * Purpose: one thing in the year, and everything it still needs.
+ * Author: Theophilus Muganhu
+ * Implemented: 2026-12-16
+ *
+ * A search param rather than a dynamic segment, so the route stays static and
+ * the whole app can be served without a server rendering anything.
+ */
+
+import { Suspense, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { addDays, differenceInCalendarDays, format } from "date-fns";
+import {
+  ArrowLeft,
+  CalendarPlus,
+  CheckCircle2,
+  Circle,
+  ListChecks,
+  MapPin,
+  Pencil,
+  Plus,
+  Timer,
+  Trash2,
+  Wallet,
+  X,
+} from "lucide-react";
+import { usePlan } from "@/lib/plan-store";
+import { KINDS, type Item } from "@/lib/types";
+import { KIND_COLOR } from "@/lib/colors";
+import { day, itemStatus, money, progress, whenLabel } from "@/lib/format";
+import { Button, Card, CardHead, Input } from "@/components/ui/primitives";
+import { KPICard, KPIRow } from "@/components/patterns/KPICard";
+import { PageActions } from "@/components/patterns/PageActions";
+import { StatusPill } from "@/components/ui/StatusPill";
+import { KindChip } from "@/components/patterns/ItemRow";
+import { ItemDialog } from "@/components/patterns/ItemDialog";
+import { folderUrl } from "@/lib/drive";
+import { calendarUrl } from "@/lib/calendar";
+
+export default function ItemPageOuter() {
+  return (
+    <Suspense fallback={<div className="py-20 text-center text-[13px] text-slate-400">Opening</div>}>
+      <ItemPage />
+    </Suspense>
+  );
+}
+
+function stamp(d: Date) {
+  return format(d, "yyyyMMdd");
+}
+
+/** A calendar file, so the dates end up where the person already looks. */
+function downloadIcs(item: Item) {
+  const start = day(item.date);
+  const end = addDays(item.end ? day(item.end) : start, 1);
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Anno//EN",
+    "BEGIN:VEVENT",
+    `UID:${item.id}@anno`,
+    `DTSTAMP:${format(new Date(), "yyyyMMdd'T'HHmmss'Z'")}`,
+    `DTSTART;VALUE=DATE:${stamp(start)}`,
+    `DTEND;VALUE=DATE:${stamp(end)}`,
+    `SUMMARY:${item.title}`,
+    item.where ? `LOCATION:${item.where}` : "",
+    `DESCRIPTION:${item.note.replace(/\r?\n/g, "\\n")}`,
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ].filter(Boolean);
+
+  const blob = new Blob([lines.join("\r\n")], { type: "text/calendar;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${item.title.replace(/[^\w]+/g, "-").toLowerCase()}.ics`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function ItemPage() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const id = params.get("id");
+  const { plan, year, mode, toggleCheck, addCheck, removeCheck, removeItem, pushToCalendar, calendarBusy, calendarNote } = usePlan();
+  const [editing, setEditing] = useState(false);
+  const [task, setTask] = useState("");
+  const [confirming, setConfirming] = useState(false);
+
+  const item = useMemo(() => plan.items.find((i) => i.id === id) ?? null, [plan.items, id]);
+
+  if (!item) {
+    return (
+      <Card>
+        <div className="px-6 py-16 text-center">
+          <div className="text-[14px] font-semibold text-slate-700">That is not here</div>
+          <p className="mt-1.5 text-[13px] text-slate-500">
+            It may have been deleted, or it belongs to another year.
+          </p>
+          <div className="mt-5 flex justify-center">
+            <Link href="/year">
+              <Button variant="primary">Back to {year}</Button>
+            </Link>
+          </div>
+        </div>
+      </Card>
+    );
+  }
+
+  const p = progress(item);
+  const hex = KIND_COLOR[item.kind]!;
+  const daysAway = differenceInCalendarDays(day(item.date), new Date());
+  const pctSpent = item.budget ? Math.min(100, Math.round((item.spent / item.budget) * 100)) : 0;
+  const drive = folderUrl();
+
+  return (
+    <>
+      {/* breadcrumb row: back on the left, status on the right */}
+      <div className="flex items-center justify-between">
+        <Link
+          href="/year"
+          className="inline-flex h-9 items-center gap-1 text-[13px] font-medium text-[#69839B] transition-colors hover:text-[#1A2E5A]"
+        >
+          <ArrowLeft size={17} />
+          Back to {year}
+        </Link>
+        <StatusPill status={itemStatus(item)} />
+      </div>
+
+      {/* page header */}
+      <div
+        className="relative overflow-hidden rounded-[12px] border border-primary/20 bg-white px-5 py-5 shadow-sm sm:px-6"
+        style={{ borderLeftColor: hex, borderLeftWidth: 4 }}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <KindChip kind={item.kind} />
+              <span className="text-[12px] font-semibold tabular-nums text-slate-500">
+                {whenLabel(item)}
+              </span>
+            </div>
+            <h1 className="mt-2.5 text-[22px] font-bold tracking-tight text-slate-900 sm:text-[26px]">
+              {item.title}
+            </h1>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-slate-500">
+              {item.where && (
+                <span className="inline-flex items-center gap-1.5">
+                  <MapPin size={14} /> {item.where}
+                </span>
+              )}
+              {item.people.length > 0 && <span>{item.people.join(", ")}</span>}
+            </div>
+          </div>
+          <span className="text-[30px] leading-none">{KINDS[item.kind].emoji}</span>
+        </div>
+      </div>
+
+      <KPIRow>
+        <KPICard
+          index={0}
+          title={daysAway >= 0 ? "Days away" : "Days since"}
+          value={Math.abs(daysAway)}
+          subtitle={format(day(item.date), "EEEE d MMMM")}
+          icon={Timer}
+        />
+        <KPICard index={1} title="Budget" value={money(item.budget)} subtitle={`${pctSpent}% used`} icon={Wallet} />
+        <KPICard index={2} title="Spent" value={money(item.spent)} subtitle={money(Math.max(0, item.budget - item.spent)) + " left"} icon={Wallet} />
+        <KPICard
+          index={3}
+          title="Tasks"
+          value={p ? `${p.done}/${p.total}` : "0"}
+          subtitle={p ? `${p.pct}% done` : "no checklist yet"}
+          icon={ListChecks}
+        />
+      </KPIRow>
+
+      <PageActions>
+        <Button
+          onClick={() => (mode === "drive" ? void pushToCalendar(item.id) : downloadIcs(item))}
+          disabled={calendarBusy}
+        >
+          <CalendarPlus size={15} />
+          {mode === "drive"
+            ? item.calendarEventId
+              ? "Update in Calendar"
+              : "Add to Google Calendar"
+            : "Download calendar file"}
+        </Button>
+        <Button
+          variant="danger"
+          onClick={() => setConfirming(true)}
+        >
+          <Trash2 size={15} /> Delete
+        </Button>
+        <Button variant="primary" onClick={() => setEditing(true)}>
+          <Pencil size={15} /> Edit
+        </Button>
+      </PageActions>
+
+      {calendarNote && (
+        <p className="rounded-lg border border-primary/15 bg-white px-4 py-2.5 text-[12.5px] text-slate-600">
+          {calendarNote}
+        </p>
+      )}
+
+      <div className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
+        <div className="space-y-5">
+          <Card>
+            <CardHead title="What this is" />
+            <div className="px-5 py-4">
+              {item.note ? (
+                <p className="whitespace-pre-line text-[13.5px] leading-[1.7] text-slate-600">
+                  {item.note}
+                </p>
+              ) : (
+                <p className="text-[13px] text-slate-400">
+                  Nothing written down yet. The note is where the decision lives - what you
+                  settled on and why, so you are not re-deciding it in six months.
+                </p>
+              )}
+            </div>
+          </Card>
+
+          <Card>
+            <CardHead
+              title="Checklist"
+              subtitle={p ? `${p.done} of ${p.total} done` : "Nothing on it yet"}
+              right={
+                p ? (
+                  <div className="hidden w-28 sm:block">
+                    <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className="h-full rounded-full transition-all"
+                        style={{ width: `${p.pct}%`, backgroundColor: hex }}
+                      />
+                    </div>
+                  </div>
+                ) : undefined
+              }
+            />
+            <div className="px-5 py-2">
+              {item.checklist.map((c) => (
+                <div
+                  key={c.id}
+                  className="group flex items-center gap-3 border-b border-primary/5 py-2.5 last:border-b-0"
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleCheck(item.id, c.id)}
+                    aria-label={c.done ? "Mark as not done" : "Mark as done"}
+                    className="shrink-0"
+                  >
+                    {c.done ? (
+                      <CheckCircle2 size={18} style={{ color: hex }} />
+                    ) : (
+                      <Circle size={18} className="text-slate-300 hover:text-slate-400" />
+                    )}
+                  </button>
+                  <span
+                    className={
+                      c.done
+                        ? "flex-1 text-[13.5px] text-slate-400 line-through"
+                        : "flex-1 text-[13.5px] text-slate-700"
+                    }
+                  >
+                    {c.text}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => removeCheck(item.id, c.id)}
+                    aria-label="Remove"
+                    className="shrink-0 rounded p-1 text-slate-300 opacity-0 transition-opacity hover:text-rose-500 group-hover:opacity-100"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              ))}
+
+              <form
+                className="flex items-center gap-2 py-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!task.trim()) return;
+                  addCheck(item.id, task.trim());
+                  setTask("");
+                }}
+              >
+                <Input
+                  value={task}
+                  onChange={(e) => setTask(e.target.value)}
+                  placeholder="Add a task"
+                  className="h-9"
+                />
+                <Button type="submit" size="sm" variant="outline" disabled={!task.trim()}>
+                  <Plus size={15} />
+                </Button>
+              </form>
+            </div>
+          </Card>
+
+          <Card>
+            <CardHead title="Linked" subtitle="Bookings, quotes and anything else filed against this" />
+            <div className="px-5 py-2">
+              {item.links.length ? (
+                item.links.map((l) => (
+                  <div
+                    key={l.id}
+                    className="flex items-center gap-3 border-b border-primary/5 py-2.5 text-[13.5px] last:border-b-0"
+                  >
+                    <span className="truncate text-slate-700">{l.title}</span>
+                    <span className="ml-auto shrink-0 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-500">
+                      {l.source}
+                    </span>
+                  </div>
+                ))
+              ) : (
+                <p className="py-4 text-[13px] leading-relaxed text-slate-400">
+                  Nothing linked yet. Connecting Gmail is what fills this in by itself -
+                  the confirmation and the quote land here instead of in a search.
+                </p>
+              )}
+            </div>
+          </Card>
+        </div>
+
+        <div className="space-y-5">
+          <Card>
+            <CardHead title="Detail" />
+            <dl className="grid grid-cols-[108px_1fr] gap-x-4 gap-y-3 px-5 py-4 text-[13.5px]">
+              <dt className="text-[#69839B]">When</dt>
+              <dd className="text-slate-800 tabular-nums">{whenLabel(item)}</dd>
+              <dt className="text-[#69839B]">Where</dt>
+              <dd className="text-slate-800">{item.where ?? "-"}</dd>
+              <dt className="text-[#69839B]">Budget</dt>
+              <dd className="text-slate-800 tabular-nums">{money(item.budget)}</dd>
+              <dt className="text-[#69839B]">Spent</dt>
+              <dd className="text-slate-800 tabular-nums">{money(item.spent)}</dd>
+              <dt className="text-[#69839B]">People</dt>
+              <dd className="text-slate-800">{item.people.length ? item.people.join(", ") : "-"}</dd>
+              <dt className="text-[#69839B]">Reminder</dt>
+              <dd className="text-slate-800">{item.remind}</dd>
+              <dt className="text-[#69839B]">Calendar</dt>
+              <dd className="text-slate-800">
+                {item.calendarEventId ? (
+                  <a
+                    href={calendarUrl()}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-semibold text-[#3185D9] hover:underline"
+                  >
+                    In your Anno calendar
+                  </a>
+                ) : (
+                  "not written yet"
+                )}
+              </dd>
+            </dl>
+            {item.budget > 0 && (
+              <div className="border-t border-primary/5 px-5 py-4">
+                <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className="h-full rounded-full"
+                    style={{ width: `${pctSpent}%`, backgroundColor: pctSpent > 90 ? "#E11D48" : hex }}
+                  />
+                </div>
+                <p className="mt-2 text-[12px] text-slate-500">
+                  {pctSpent}% of the budget used, {money(Math.max(0, item.budget - item.spent))} left.
+                </p>
+              </div>
+            )}
+          </Card>
+
+          <Card>
+            <CardHead title="Where this lives" />
+            <div className="px-5 py-4">
+              {mode === "drive" ? (
+                <>
+                  <p className="text-[13px] leading-relaxed text-slate-600">
+                    In <span className="font-semibold">anno-{year}.json</span>, in the
+                    Anno folder of your own Google Drive. This device keeps a copy so the
+                    page opens offline and writes back when you are connected.
+                  </p>
+                  {drive && (
+                    <a
+                      href={drive}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-3 inline-block text-[13px] font-semibold text-[#3185D9] hover:underline"
+                    >
+                      Open the folder in Drive
+                    </a>
+                  )}
+                </>
+              ) : (
+                <p className="text-[13px] leading-relaxed text-slate-600">
+                  In this browser only, because you are looking around rather than signed in.
+                  Sign in with Google and it moves to a file in your own Drive.
+                </p>
+              )}
+            </div>
+          </Card>
+        </div>
+      </div>
+
+      <ItemDialog open={editing} editing={item} onClose={() => setEditing(false)} />
+
+      {confirming && (
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-5 backdrop-blur-sm"
+          onMouseDown={(e) => e.target === e.currentTarget && setConfirming(false)}
+        >
+          <div className="yp-rise w-full max-w-[400px] rounded-[14px] border border-primary/20 bg-white p-6 shadow-2xl">
+            <h2 className="text-[16px] font-bold tracking-tight text-slate-900">
+              Delete this?
+            </h2>
+            <p className="mt-2 text-[13px] leading-relaxed text-slate-500">
+              {item.title} goes out of {year}, with its checklist and notes. This cannot be
+              undone from here.
+            </p>
+            <div className="mt-6 flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setConfirming(false)}>
+                Keep it
+              </Button>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  removeItem(item.id);
+                  router.push("/year");
+                }}
+              >
+                <Trash2 size={15} /> Delete
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
