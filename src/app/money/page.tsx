@@ -79,8 +79,6 @@ export default function MoneyPage() {
     addIncome,
     patchIncome,
     removeIncome,
-    refresh,
-    sync,
   } = usePlan();
 
   const [chosen, setChosen] = useState<string | null>(null);
@@ -172,8 +170,6 @@ export default function MoneyPage() {
         title="Money"
         description={showPlans ? "See what your plans cost. Start a budget to add income and everyday expenses." : budgetLabel(budget!, year)}
         icon={Wallet}
-        onRefresh={() => void refresh()}
-        isSyncing={sync === "saving"}
       />
 
       {showPlans ? (

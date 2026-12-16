@@ -10,13 +10,14 @@
  * the same centre line. It used to carry a headline figure as well, which was
  * the same number the KPI row repeats two inches below - so it went.
  *
- * Banner is for a page that loads something and so earns a refresh. Hero is
- * the same band for a page with nothing to re-fetch. No other buttons belong
- * up here; actions live in the toolbar below.
+ * It carries no buttons at all. It used to take a refresh, and so does the
+ * top bar, so every page was showing two of the same icon doing the same
+ * thing. The top bar keeps it - it is always on screen, including once you
+ * have scrolled. Anything page-specific belongs in the toolbar below, where
+ * it can have a label saying what it actually reloads.
  */
 
 import type { LucideIcon } from "lucide-react";
-import { RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 function Waves() {
@@ -74,16 +75,12 @@ export function PageBanner({
   title,
   description,
   icon,
-  onRefresh,
-  isSyncing,
   children,
   className,
 }: {
   title: string;
   description?: string;
   icon?: LucideIcon;
-  onRefresh?: () => void;
-  isSyncing?: boolean;
   children?: React.ReactNode;
   className?: string;
 }) {
@@ -94,18 +91,6 @@ export function PageBanner({
         title={title}
         description={description}
         icon={icon}
-        right={
-          onRefresh && (
-            <button
-              type="button"
-              onClick={onRefresh}
-              aria-label="Refresh"
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/10 transition-colors hover:bg-white/20"
-            >
-              <RefreshCw size={15} className={cn(isSyncing && "animate-spin")} />
-            </button>
-          )
-        }
       >
         {children}
       </Head>
@@ -113,9 +98,5 @@ export function PageBanner({
   );
 }
 
-/*
- * PageHero was a second banner with no refresh on it, which is why Money,
- * Sharing and Storage were the three pages you could not refresh. Kept as a
- * name so nothing breaks, but it is the same component now.
- */
+/* Both names survive from when these were two components. Same band now. */
 export const PageHero = PageBanner;

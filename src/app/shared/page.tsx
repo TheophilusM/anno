@@ -161,8 +161,6 @@ export default function SharingPage() {
         title="Sharing"
         description="Everyone invited sees the same shared calendar, across all years. You choose what goes on it."
         icon={Users}
-        onRefresh={() => { if (!shareBusy) void loadSharing().then(setReady); }}
-        isSyncing={shareBusy}
       />
 
       <KPIRow>
@@ -197,6 +195,18 @@ export default function SharingPage() {
           </div>
         }
       >
+        {/*
+          * This reloads the people and the shared calendar, which is not what
+          * the refresh in the top bar does. Two identical icons doing two
+          * different things is worse than one button that says which.
+          */}
+        <Button
+          onClick={() => { if (!shareBusy) void loadSharing().then(setReady); }}
+          disabled={shareBusy}
+        >
+          <RefreshCw size={14} className={shareBusy ? "animate-spin" : undefined} />
+          Reload sharing
+        </Button>
         {tab === "mine" && (
           <>
             <Filter label="Showing" htmlFor="sh-only">

@@ -71,7 +71,7 @@ function toCsv(items: Item[]): string {
 }
 
 export default function EverythingPage() {
-  const { plan, year, sync, refresh } = usePlan();
+  const { plan, year } = usePlan();
   const [tab, setTab] = useState("all");
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState("all");
@@ -144,8 +144,6 @@ export default function EverythingPage() {
         title="Everything"
         description="The whole year as one list. The tabs cut it; the figures above follow whichever cut you are looking at."
         icon={ListTree}
-        onRefresh={() => void refresh()}
-        isSyncing={sync === "saving"}
       />
 
       <KPIRow>

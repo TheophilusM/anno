@@ -43,7 +43,7 @@ import { CalendarPullDialog } from "@/components/patterns/CalendarPullDialog";
 export default function StoragePage() {
   const {
     plan, year, years, mode, account, lastSaved, sync,
-    signOut, syncYearToCalendar, calendarBusy, calendarNote, refresh,
+    signOut, syncYearToCalendar, calendarBusy, calendarNote,
   } = usePlan();
   const [copied, setCopied] = useState(false);
   const [pulling, setPulling] = useState(false);
@@ -109,8 +109,6 @@ export default function StoragePage() {
         title="Your Google account"
         description="Anno has no database and no server of its own. Everything it knows lives in your account, in files and a calendar you can open yourself."
         icon={ShieldCheck}
-        onRefresh={() => void refresh()}
-        isSyncing={sync === "saving"}
       />
 
       <KPIRow>
