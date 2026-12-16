@@ -74,6 +74,7 @@ type Store = {
   signOut: () => void;
   openYear: (year: number) => Promise<void>;
   refresh: () => Promise<void>;
+  saveNow: () => Promise<void>;
 
   addItem: (draft: Omit<Item, "id" | "createdAt" | "updatedAt">) => Item;
   addItemForDate: (draft: Omit<Item, "id" | "createdAt" | "updatedAt">) => Promise<Item>;
@@ -143,6 +144,8 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   );
 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /* Whatever the debounced save is holding, so it can be forced out early. */
+  const waiting = useRef<YearPlan | null>(null);
   const modeRef = useRef<StorageMode>("local");
   modeRef.current = mode;
 
@@ -156,6 +159,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       } else {
         localStorage.setItem(`${DEMO_KEY}.${next.year}`, JSON.stringify(next));
       }
+      waiting.current = null;
       setSync("saved");
       setLastSaved(new Date());
       setError(null);
@@ -168,6 +172,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   const commit = useCallback(
     (next: YearPlan) => {
       setPlan(next);
+      waiting.current = next;
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => void flush(next), 900);
     },
@@ -182,6 +187,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
           budgets: fn(current.budgets ?? []),
           updatedAt: new Date().toISOString(),
         };
+        waiting.current = next;
         if (timer.current) clearTimeout(timer.current);
         timer.current = setTimeout(() => void flush(next), 900);
         return next;
@@ -198,6 +204,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
           items: fn(current.items),
           updatedAt: new Date().toISOString(),
         };
+        waiting.current = next;
         if (timer.current) clearTimeout(timer.current);
         timer.current = setTimeout(() => void flush(next), 900);
         return next;
@@ -205,6 +212,20 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     },
     [flush],
   );
+
+  /**
+   * Push out whatever the debounce is still holding. Called before the app
+   * reloads itself onto a new build, so the last nine hundred milliseconds of
+   * typing do not go with it.
+   */
+  const saveNow = useCallback(async () => {
+    if (timer.current) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
+    const held = waiting.current;
+    if (held) await flush(held);
+  }, [flush]);
 
   /* ---- loading ---- */
 
@@ -796,6 +817,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       signOut,
       openYear,
       refresh,
+      saveNow,
       addItem,
       addItemForDate,
       patchItem,
@@ -829,7 +851,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     [
       status, mode, account, year, years, plan, sync, lastSaved, error,
       calendarBusy, calendarNote, people, sharedWithMe, shareBusy, shareNote,
-      signIn, startDemo, signOut, openYear, refresh,
+      signIn, startDemo, signOut, openYear, refresh, saveNow,
       addItem, addItemForDate, patchItem, removeItem, toggleCheck, addCheck, removeCheck, loadExamples, importItems, adoptFromCalendar,
       pushToCalendar, syncYearToCalendar,
       plan.budgets, addBudget, patchBudget, removeBudget, addLine, patchLine, removeLine,

@@ -25,6 +25,7 @@ import {
   CloudOff,
   Grid2x2,
   HardDriveDownload,
+  HelpCircle,
   LayoutDashboard,
   ListTree,
   Moon,
@@ -45,6 +46,7 @@ import { AnnoMark } from "@/components/AnnoMark";
 import { Assistant } from "@/components/Assistant";
 import { Reminders } from "@/components/patterns/NotifyCard";
 import { InstallPrompt } from "@/components/patterns/InstallPrompt";
+import { UpdateGate } from "@/components/patterns/UpdateGate";
 
 const NAV = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
@@ -53,6 +55,7 @@ const NAV = [
   { href: "/money", label: "Money", icon: Wallet },
   { href: "/shared", label: "Sharing", icon: Users },
   { href: "/storage", label: "Storage", icon: HardDriveDownload },
+  { href: "/faq", label: "Questions", icon: HelpCircle },
 ];
 
 const RAIL_KEY = "anno.rail";
@@ -260,6 +263,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <Assistant />
       <Reminders />
+      <UpdateGate />
 
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
         <div className="flex">

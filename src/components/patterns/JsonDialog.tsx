@@ -164,6 +164,7 @@ export function JsonDialog({
 
   return (
     <div
+      data-modal-open
       className="fixed inset-0 z-50 flex items-end justify-center bg-[#0b0e14]/60 p-0 backdrop-blur-sm sm:items-center sm:p-5"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
