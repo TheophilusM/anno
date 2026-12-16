@@ -37,11 +37,25 @@ const SHARE_KEY = "anno.shareCalendarId";
  */
 const CHUNK = 900;
 
+/*
+ * Whatever the owner held back never leaves this function. Stripping it here,
+ * at the point the payload is built, rather than hiding it in the recipient's
+ * copy of the app, is the difference between a privacy setting and a polite
+ * request: a held-back figure is not on the calendar at all, so there is
+ * nothing for anyone to read back out of it.
+ */
 function sharedFields(item: Item) {
   const { kind, category, weight, title, date, end, time, minutes, where, budget, spent,
     people, note, checklist, links, remind, repeat, repeatUntil } = item;
-  return { kind, category, weight, title, date, end, time, minutes, where, budget, spent,
-    people, note, checklist, links, remind, repeat, repeatUntil };
+  const hides = item.shareHides ?? [];
+  return {
+    kind, category, weight, title, date, end, time, minutes, where,
+    budget: hides.includes("money") ? 0 : budget,
+    spent: hides.includes("money") ? 0 : spent,
+    people,
+    note: hides.includes("note") ? "" : note,
+    checklist, links, remind, repeat, repeatUntil,
+  };
 }
 
 function pack(item: Item, year: number): Record<string, string> {
@@ -154,7 +168,7 @@ export async function removePerson(ruleId: string): Promise<void> {
 function eventBody(item: Item, year: number) {
   return {
     summary: item.title,
-    description: item.note,
+    description: (item.shareHides ?? []).includes("note") ? "" : item.note,
     location: item.where ?? "",
     ...eventDates(item),
     transparency: "transparent",

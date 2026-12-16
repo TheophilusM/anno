@@ -215,3 +215,35 @@ test("device reminders record successful notifications once and allow retry afte
   assert.equal(await tell([today]), 0);
   assert.equal(attempt, 2);
 });
+
+test("what the owner keeps back never reaches Google", async () => {
+  google({ id: "evt" });
+  await share.shareItem(
+    { ...item, note: "Private: told her it is a surprise", budget: 4200, spent: 1800,
+      shareHides: ["money", "note"] },
+    2027,
+  );
+  const sent = requests.at(-1).body;
+  const payload = Object.entries(sent.extendedProperties.shared)
+    .filter(([k]) => k.startsWith("anno") && k !== "annoYear" && k !== "annoId")
+    .map(([, v]) => v)
+    .join("");
+
+  // Not merely hidden in the recipient's copy of the app: absent from the
+  // request, so there is nothing on the calendar to read it back out of.
+  assert.equal(sent.description, "");
+  assert.doesNotMatch(payload, /surprise/);
+  assert.doesNotMatch(payload, /4200/);
+  assert.doesNotMatch(payload, /1800/);
+  assert.match(payload, /Dentist/);
+});
+
+test("holding back the money still shares the note", async () => {
+  google({ id: "evt" });
+  await share.shareItem({ ...item, note: "Bring the X-rays", budget: 4200, shareHides: ["money"] }, 2027);
+  const sent = requests.at(-1).body;
+  assert.equal(sent.description, "Bring the X-rays");
+  const payload = Object.values(sent.extendedProperties.shared).join("");
+  assert.doesNotMatch(payload, /4200/);
+  assert.match(payload, /X-rays/);
+});

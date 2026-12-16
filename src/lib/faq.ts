@@ -176,6 +176,14 @@ export const FAQ: Section[] = [
         ],
       },
       {
+        q: "Can I share a plan without showing what it cost?",
+        a: [
+          "Yes. The confirmation before you share has a Keep back section, with what it costs and your notes as separate choices.",
+          "Anything you keep back is left out of the copy entirely rather than hidden at the other end, so there is nothing on the calendar for anyone to read it back out of - not the other person, not an app they have connected to their Google account.",
+          "It is recorded per plan, because \"they can see the trip but not what it cost\" is usually a decision about that one trip rather than about sharing in general.",
+        ],
+      },
+      {
         q: "Why does it ask for calendar access when I share?",
         a: [
           "Because sharing is built on Calendar. If you have not granted calendar access yet, the first share asks for it.",

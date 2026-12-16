@@ -59,6 +59,9 @@ export default function SharingPage() {
   const [only, setOnly] = useState("all");
   const [page, setPage] = useState(0);
   const [picked, setPicked] = useState<string[]>([]);
+  // Held back per share, not globally: "they can see the trip but not what it
+  // cost" is a decision about that trip.
+  const [hides, setHides] = useState<("money" | "note")[]>([]);
   const [email, setEmail] = useState("");
   const [ready, setReady] = useState(false);
   const [review, setReview] = useState<"invite" | "share" | null>(null);
@@ -127,7 +130,7 @@ export default function SharingPage() {
   async function apply(on: boolean) {
     const items = on ? selected : sharedSelection;
     if (!items.length) return;
-    await setShared(items.map((i) => i.id), on);
+    await setShared(items.map((i) => i.id), on, hides);
     setPicked([]);
     setPage(0);
   }
@@ -470,10 +473,45 @@ export default function SharingPage() {
             </p>
           )}
           <p className="mt-3 leading-relaxed text-muted-foreground">
-            Each copy includes dates, times, place, kind, category, size, budget, total spent,
-            people, notes, checklist, links, reminders and repeat settings. Anyone with access
-            can keep a copy.
+            Each copy includes dates, times, place, kind, category, size, people,
+            checklist, links, reminders and repeat settings
+            {hides.length === 2
+              ? ""
+              : hides.includes("money")
+                ? ", and your notes"
+                : hides.includes("note")
+                  ? ", what it costs and what you have spent"
+                  : ", what it costs, what you have spent and your notes"}
+            . Anyone with access can keep a copy.
           </p>
+
+          {review === "share" && (
+            <fieldset className="mt-4 space-y-2 rounded-lg border border-border px-3 py-3">
+              <legend className="px-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Keep back
+              </legend>
+              {([
+                ["money", "What it costs and what you have spent"],
+                ["note", "Your notes"],
+              ] as const).map(([key, label]) => (
+                <label key={key} className="flex cursor-pointer items-center gap-2.5 text-[13px]">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-[var(--primary)]"
+                    checked={hides.includes(key)}
+                    onChange={() =>
+                      setHides((h) => (h.includes(key) ? h.filter((x) => x !== key) : [...h, key]))
+                    }
+                  />
+                  {label}
+                </label>
+              ))}
+              <p className="pt-1 text-xs leading-relaxed text-muted-foreground">
+                Anything kept back is left out of the copy entirely, so there is
+                nothing on the calendar for anyone to read it from.
+              </p>
+            </fieldset>
+          )}
           <p className="mt-4 font-semibold">
             {review === "invite" ? `Already shared in ${year}` : `Selected in ${year}`} ({preview.length})
           </p>
