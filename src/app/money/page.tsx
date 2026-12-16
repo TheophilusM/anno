@@ -17,7 +17,9 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Banknote,
+  CalendarDays,
   Link2,
+  Pencil,
   Plus,
   Trash2,
   TrendingDown,
@@ -35,13 +37,14 @@ import {
   resolveLine,
   totals,
 } from "@/lib/budget";
-import { MONTHS_LONG, money } from "@/lib/format";
+import { MONTHS_LONG, money, whenLabel } from "@/lib/format";
 import { Button, Card, CardHead, Input } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/Select";
 import { PageBanner } from "@/components/patterns/PageBanner";
 import { KPICard, KPIRow } from "@/components/patterns/KPICard";
 import { Filter, PageActions } from "@/components/patterns/PageActions";
 import { EmptyState } from "@/components/patterns/ItemRow";
+import { ItemDialog } from "@/components/patterns/ItemDialog";
 import { TabNavigation, type Tab } from "@/components/ui/TabNavigation";
 import { Pager, PAGE_SIZE } from "@/components/ui/Pager";
 
@@ -56,7 +59,7 @@ function Figure({ value, tone }: { value: number; tone?: "good" | "bad" }) {
             : "tabular-nums font-semibold text-foreground"
       }
     >
-      {money(value)}
+      {money(value, true)}
     </span>
   );
 }
@@ -84,10 +87,22 @@ export default function MoneyPage() {
    * that has two lines and see nothing. */
   const [linePage, setLinePage] = useState(0);
   const [incomePage, setIncomePage] = useState(0);
+  const [planPage, setPlanPage] = useState(0);
+  const [editId, setEditId] = useState<string | null>(null);
   const [pullQuery, setPullQuery] = useState("");
-  const [tab, setTab] = useState("out");
+  const [tab, setTab] = useState("plans");
   const [newMonth, setNewMonth] = useState("year");
   const [picking, setPicking] = useState(false);
+  const [includePlans, setIncludePlans] = useState(true);
+  const month = newMonth === "year" ? null : Number(newMonth);
+  const plans = useMemo(() =>
+    offerable({ month, lines: [] }, plan.items, year).sort((a, b) => a.date.localeCompare(b.date)),
+    [month, plan.items, year],
+  );
+  const planned = plans.reduce((sum, i) => sum + Math.round(i.budget * 100), 0) / 100;
+  const spent = plans.reduce((sum, i) => sum + Math.round(i.spent * 100), 0) / 100;
+  const showPlans = tab === "plans" || !budgets.length;
+  const period = month ? `${MONTHS_LONG[month - 1]} ${year}` : `All of ${year}`;
 
   const budget = useMemo(
     () => budgets.find((b) => b.id === chosen) ?? budgets[0] ?? null,
@@ -102,7 +117,15 @@ export default function MoneyPage() {
   useEffect(() => {
     setLinePage(0);
     setIncomePage(0);
+    setPicking(false);
+    setPullQuery("");
   }, [budget?.id]);
+
+  useEffect(() => setPlanPage(0), [year, month]);
+
+  useEffect(() => {
+    setPlanPage((page) => Math.min(page, Math.max(0, Math.ceil(plans.length / PAGE_SIZE) - 1)));
+  }, [plans.length]);
 
   const lines = useMemo(
     () => (budget ? budget.lines.map((l) => resolveLine(l, plan.items)) : []),
@@ -119,112 +142,172 @@ export default function MoneyPage() {
   }, [canPull, pullQuery]);
 
   const tabs: Tab[] = [
-    { id: "out", label: "What goes out", icon: ArrowDownRight, count: budget?.lines.length ?? 0 },
-    { id: "in", label: "What comes in", icon: ArrowUpRight, count: budget?.income.length ?? 0 },
+    { id: "plans", label: "Plans", icon: CalendarDays, count: plans.length },
+    { id: "out", label: "Expenses", icon: ArrowDownRight, count: budget?.lines.length ?? 0 },
+    { id: "in", label: "Income", icon: ArrowUpRight, count: budget?.income.length ?? 0 },
   ];
 
   function create() {
-    const month = newMonth === "year" ? null : Number(newMonth);
     const made = addBudget(month);
+    if (includePlans && plans.length) patchBudget(made.id, { lines: plans.map(lineFromItem) });
     setChosen(made.id);
+    setTab("out");
   }
 
   return (
     <>
       <PageBanner
         title="Money"
-        description="A budget for the whole year, or one for a month at a time. Lines you type yourself, and lines pulled from the year that keep their own figures up to date."
+        description={showPlans ? "See what your plans cost. Start a budget to add income and everyday expenses." : budgetLabel(budget!, year)}
         icon={Wallet}
         onRefresh={() => void refresh()}
         isSyncing={sync === "saving"}
       />
 
-      <KPIRow>
-        <KPICard
-          index={0}
-          title="Coming in"
-          value={money(sums?.expected ?? 0)}
-          subtitle={`${money(sums?.received ?? 0)} received`}
-          icon={ArrowUpRight}
-        />
-        <KPICard
-          index={1}
-          title="Planned out"
-          value={money(sums?.planned ?? 0)}
-          subtitle={`${budget?.lines.length ?? 0} lines`}
-          icon={ArrowDownRight}
-        />
-        <KPICard
-          index={2}
-          title="Actually spent"
-          value={money(sums?.actual ?? 0)}
-          subtitle={
-            sums && sums.overspend > 0 ? `${money(sums.overspend)} over on some lines` : "within plan"
-          }
-          icon={TrendingDown}
-        />
-        <KPICard
-          index={3}
-          title="Left in hand"
-          value={money(sums?.inHand ?? 0)}
-          subtitle={sums ? `${sums.outstanding} still to settle` : "no budget yet"}
-          icon={Banknote}
-        />
-      </KPIRow>
+      {showPlans ? (
+        <KPIRow>
+          <KPICard index={0} title="Plans with costs" value={plans.length} subtitle={period} icon={CalendarDays} />
+          <KPICard index={1} title="Planned" value={money(planned, true)} subtitle="Across these plans" icon={Wallet} />
+          <KPICard index={2} title="Spent" value={money(spent, true)} subtitle="Recorded on plans" icon={Banknote} />
+          <KPICard
+            index={3}
+            title={spent > planned ? "Over plan" : "Remaining"}
+            value={money(Math.abs(planned - spent), true)}
+            subtitle="Against planned costs"
+            icon={TrendingDown}
+          />
+        </KPIRow>
+      ) : (
+        <KPIRow>
+          <KPICard
+            index={0}
+            title="Coming in"
+            value={money(sums?.expected, true)}
+            subtitle={`${money(sums?.received, true)} received`}
+            icon={ArrowUpRight}
+          />
+          <KPICard
+            index={1}
+            title="Planned out"
+            value={money(sums?.planned, true)}
+            subtitle={`${budget?.lines.length ?? 0} lines`}
+            icon={ArrowDownRight}
+          />
+          <KPICard
+            index={2}
+            title="Actually spent"
+            value={money(sums?.actual, true)}
+            subtitle={
+              sums && sums.overspend > 0 ? `${money(sums.overspend)} over on some lines` : "within plan"
+            }
+            icon={TrendingDown}
+          />
+          <KPICard
+            index={3}
+            title="Left in hand"
+            value={money(sums?.inHand, true)}
+            subtitle={sums ? `${sums.outstanding} still to settle` : "no budget yet"}
+            icon={Banknote}
+          />
+        </KPIRow>
+      )}
 
       <PageActions>
-        {budgets.length > 0 && (
-          <Filter label="Budget" htmlFor="m-budget">
-            <Select
-              id="m-budget"
-              value={budget?.id ?? ""}
-              onChange={setChosen}
-              className="w-48"
-              options={budgets.map((b) => ({ value: b.id, label: budgetLabel(b, year) }))}
-            />
-          </Filter>
+        {showPlans ? (
+          <>
+            {plans.length > 0 && (
+              <label className="flex min-h-10 items-center gap-2 text-[13px] text-foreground">
+                <input type="checkbox" className="h-4 w-4 accent-primary" checked={includePlans} onChange={(e) => setIncludePlans(e.target.checked)} />
+                Include these plans in the budget
+              </label>
+            )}
+            <Filter label="Period" htmlFor="m-new">
+              <Select
+                id="m-new"
+                value={newMonth}
+                onChange={setNewMonth}
+                className="w-full sm:w-44"
+                options={[
+                  { value: "year", label: `All of ${year}` },
+                  ...MONTHS_LONG.map((m, i) => ({ value: String(i + 1), label: `${m} ${year}` })),
+                ]}
+              />
+            </Filter>
+            <Button variant="primary" onClick={create}>
+              <Plus size={15} /> Create budget
+            </Button>
+          </>
+        ) : (
+          <>
+            <Filter label="Budget" htmlFor="m-budget">
+              <Select
+                id="m-budget"
+                value={budget?.id ?? ""}
+                onChange={setChosen}
+                className="w-full sm:w-56"
+                options={budgets.map((b) => ({ value: b.id, label: budgetLabel(b, year) }))}
+              />
+            </Filter>
+            {tab === "out" ? (
+              <>
+                <Button onClick={() => { setPicking(!picking); setPullQuery(""); }} disabled={!canPull.length}>
+                  <Link2 size={14} /> From the year
+                </Button>
+                <Button variant="primary" onClick={() => {
+                  setLinePage(Math.floor(lines.length / PAGE_SIZE));
+                  addLine(budget!.id, newLine());
+                }}>
+                  <Plus size={14} /> Add expense
+                </Button>
+              </>
+            ) : (
+              <Button variant="primary" onClick={() => {
+                setIncomePage(Math.floor(budget!.income.length / PAGE_SIZE));
+                addIncome(budget!.id, newIncome());
+              }}>
+                <Plus size={14} /> Add income
+              </Button>
+            )}
+          </>
         )}
-        <Filter label="New budget for" htmlFor="m-new">
-          <Select
-            id="m-new"
-            value={newMonth}
-            onChange={setNewMonth}
-            className="w-44"
-            options={[
-              { value: "year", label: `All of ${year}` },
-              ...MONTHS_LONG.map((m, i) => ({ value: String(i + 1), label: `${m} ${year}` })),
-            ]}
-          />
-        </Filter>
-        <Button variant="primary" onClick={create}>
-          <Plus size={15} /> Create it
-        </Button>
       </PageActions>
 
-      <TabNavigation tabs={tabs} activeTab={tab} onTabChange={setTab} />
+      {budget && <TabNavigation tabs={tabs} activeTab={tab} onTabChange={setTab} />}
 
-      {!budget ? (
+      {showPlans || !budget ? (
         <Card>
-          <EmptyState
-            title="No budget yet"
-            body="Start with the year if you want the whole shape of it, or with a single month if what you actually need is to know whether this month works."
-          />
+          <CardHead title={period} subtitle="Costs count once, in the month the plan starts." />
+          {!plans.length && (
+            <EmptyState
+              title="No costs in this period"
+              body="Add a budget or spending to a plan, or create a budget here for everyday expenses."
+              action={<Link href="/" className="text-sm font-semibold text-primary">View the year</Link>}
+            />
+          )}
+          {plans.slice(planPage * PAGE_SIZE, (planPage + 1) * PAGE_SIZE).map((i) => (
+            <div key={i.id} className="grid grid-cols-[1fr_auto] items-center gap-3 border-b border-border px-4 py-3 last:border-0 sm:grid-cols-[1fr_1.5fr_auto] sm:px-5">
+              <Link href={`/item?id=${i.id}&from=money`} className="min-w-0 hover:text-primary">
+                <div className="truncate text-sm font-semibold">{i.title}</div>
+                <div className="text-xs text-muted-foreground">{whenLabel(i)}</div>
+              </Link>
+              <div className="col-span-2 row-start-2 grid grid-cols-3 gap-2 text-right text-[13px] sm:col-span-1 sm:row-start-auto">
+                <div><span className="block text-xs text-muted-foreground">Planned</span><Figure value={i.budget} /></div>
+                <div><span className="block text-xs text-muted-foreground">Spent</span><Figure value={i.spent} /></div>
+                <div><span className="block text-xs text-muted-foreground">Left</span><Figure value={i.budget - i.spent} tone={i.spent > i.budget ? "bad" : undefined} /></div>
+              </div>
+              <Button size="icon" variant="ghost" aria-label={`Edit ${i.title}`} onClick={() => setEditId(i.id)}>
+                <Pencil size={15} />
+              </Button>
+            </div>
+          ))}
+          <Pager page={planPage} total={plans.length} onPage={setPlanPage} noun="plans" />
+          <ItemDialog open={!!editId} editing={plans.find((i) => i.id === editId) ?? null} onClose={() => setEditId(null)} />
         </Card>
       ) : tab === "out" ? (
         <Card>
           <CardHead
             title={periodLabel(budget, year)}
-            subtitle={`${sums!.settled} of ${budget.lines.length} settled`}
-            right={
-              <div className="flex items-center gap-2">
-                <Button size="sm" onClick={() => setPicking(!picking)} disabled={canPull.length === 0}>
-                  <Link2 size={14} /> From the year
-                </Button>
-                <Button size="sm" onClick={() => addLine(budget.id, newLine())}>
-                  <Plus size={14} /> Line
-                </Button>
-              </div>
-            }
+            subtitle={`${sums!.settled} of ${budget.lines.length} settled. Tick a line when paid. Open a linked plan to change the amounts.`}
           />
 
           {picking && (
@@ -258,12 +341,13 @@ export default function MoneyPage() {
                     key={i.id}
                     type="button"
                     onClick={() => {
+                      setLinePage(Math.floor(lines.length / PAGE_SIZE));
                       addLine(budget.id, lineFromItem(i));
                       setPicking(false);
                     }}
                     className="rounded-lg border border-primary/20 bg-card px-3 py-1.5 text-[12.5px] font-semibold text-foreground/85 transition-colors hover:border-primary/40 hover:bg-muted"
                   >
-                    {i.title} <span className="tabular-nums text-muted-foreground/75">{money(i.budget)}</span>
+                    {i.title} <span className="tabular-nums text-muted-foreground">{whenLabel(i)} / {money(i.budget, true)}</span>
                   </button>
                 ))}
               </div>
@@ -277,8 +361,8 @@ export default function MoneyPage() {
             />
           ) : (
             <>
-              <div className="hidden border-b border-primary/10 px-5 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground sm:grid sm:grid-cols-[28px_1fr_120px_120px_90px_32px] sm:gap-3">
-                <span />
+              <div className="hidden border-b border-primary/10 px-5 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground sm:grid sm:grid-cols-[32px_1fr_100px_100px_84px_32px] sm:gap-3">
+                <span>Paid</span>
                 <span>Line</span>
                 <span className="text-right">Planned</span>
                 <span className="text-right">Actual</span>
@@ -288,27 +372,29 @@ export default function MoneyPage() {
 
               {lines.slice(linePage * PAGE_SIZE, (linePage + 1) * PAGE_SIZE).map((l) => {
                 const left = l.planned - l.actual;
-                const linked = Boolean(l.itemId);
+                const linked = Boolean(l.item);
                 return (
                   <div
                     key={l.id}
-                    className="grid grid-cols-[28px_1fr] items-center gap-3 border-b border-primary/5 px-5 py-2.5 last:border-b-0 sm:grid-cols-[28px_1fr_120px_120px_90px_32px]"
+                    className="grid grid-cols-[32px_1fr_32px] items-center gap-2 border-b border-primary/5 px-4 py-3 last:border-b-0 sm:grid-cols-[32px_1fr_100px_100px_84px_32px] sm:gap-3 sm:px-5"
                   >
-                    <input
-                      type="checkbox"
-                      className="h-4 w-4 accent-[var(--primary)]"
-                      checked={l.done}
-                      disabled={linked && (l.item?.checklist.length ?? 0) > 0}
-                      onChange={(e) => patchLine(budget.id, l.id, { done: e.target.checked })}
-                      aria-label={`Settled: ${l.label}`}
-                    />
+                    <label className="flex flex-col items-center gap-0.5">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 accent-primary"
+                        checked={l.done}
+                        onChange={(e) => patchLine(budget.id, l.id, { done: e.target.checked })}
+                        aria-label={`Settled: ${l.label}`}
+                      />
+                      <span className="text-[11px] text-muted-foreground sm:hidden">Paid</span>
+                    </label>
 
                     {linked ? (
                       <Link
-                        href={`/item?id=${l.itemId}`}
+                        href={`/item?id=${l.itemId}&from=money`}
                         className="truncate text-[13.5px] font-semibold text-primary hover:underline"
                       >
-                        {l.label}
+                        {l.label} {l.item?.repeat && l.item.repeat !== "none" ? whenLabel(l.item) : ""}
                         <span className="ml-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/75">
                           linked
                         </span>
@@ -316,60 +402,74 @@ export default function MoneyPage() {
                     ) : (
                       <Input
                         value={l.label}
+                        aria-label="Expense name"
                         placeholder="What is it"
                         onChange={(e) => patchLine(budget.id, l.id, { label: e.target.value })}
                         className="h-9 border-transparent bg-transparent px-1 text-[13.5px] font-semibold hover:border-primary/15 focus:border-primary/30"
                       />
                     )}
 
-                    <div className="col-span-2 flex items-center gap-2 sm:col-span-1 sm:contents">
-                      {linked ? (
-                        <div className="text-right text-[13px] sm:col-start-3">
-                          <Figure value={l.planned} />
-                        </div>
-                      ) : (
-                        <Input
-                          type="number"
-                          inputMode="decimal"
-                          value={l.planned || ""}
-                          placeholder="0"
-                          onChange={(e) =>
-                            patchLine(budget.id, l.id, { planned: Number(e.target.value) || 0 })
-                          }
-                          className="h-9 px-2 text-right text-[13px] tabular-nums"
-                        />
-                      )}
-
-                      {linked ? (
-                        <div className="text-right text-[13px] sm:col-start-4">
-                          <Figure value={l.actual} />
-                        </div>
-                      ) : (
-                        <Input
-                          type="number"
-                          inputMode="decimal"
-                          value={l.actual || ""}
-                          placeholder="0"
-                          onChange={(e) =>
-                            patchLine(budget.id, l.id, { actual: Number(e.target.value) || 0 })
-                          }
-                          className="h-9 px-2 text-right text-[13px] tabular-nums"
-                        />
-                      )}
-
-                      <div className="ml-auto text-right text-[13px] sm:col-start-5">
-                        <Figure value={left} tone={left < 0 ? "bad" : left > 0 ? "good" : undefined} />
+                    <div className="col-span-3 row-start-2 grid grid-cols-3 items-center gap-2 text-right sm:contents">
+                      <div>
+                        <span className="block pb-1 text-xs text-muted-foreground sm:hidden">Planned</span>
+                        {linked ? (
+                          <div className="text-right text-[13px]">
+                            <Figure value={l.planned} />
+                          </div>
+                        ) : (
+                          <Input
+                            type="number"
+                            inputMode="decimal"
+                            aria-label={`Planned for ${l.label || "expense"}`}
+                            step="0.01"
+                            value={l.planned || ""}
+                            placeholder="0"
+                            onChange={(e) =>
+                              patchLine(budget.id, l.id, { planned: Number(e.target.value) || 0 })
+                            }
+                            className="h-9 px-2 text-right text-[13px] tabular-nums"
+                          />
+                        )}
+                      </div>
+                      <div>
+                        <span className="block pb-1 text-xs text-muted-foreground sm:hidden">Actual</span>
+                        {linked ? (
+                          <div className="text-right text-[13px]">
+                            <Figure value={l.actual} />
+                          </div>
+                        ) : (
+                          <Input
+                            type="number"
+                            inputMode="decimal"
+                            aria-label={`Spent on ${l.label || "expense"}`}
+                            step="0.01"
+                            value={l.actual || ""}
+                            placeholder="0"
+                            onChange={(e) =>
+                              patchLine(budget.id, l.id, { actual: Number(e.target.value) || 0 })
+                            }
+                            className="h-9 px-2 text-right text-[13px] tabular-nums"
+                          />
+                        )}
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => removeLine(budget.id, l.id)}
-                        aria-label={`Remove ${l.label}`}
-                        className="rounded p-1.5 text-muted-foreground/50 hover:bg-destructive/10 hover:text-destructive sm:col-start-6"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                      <div className="ml-auto text-right text-[13px]">
+                        <span className="block pb-1 text-xs text-muted-foreground sm:hidden">Left</span>
+                        <Figure value={left} tone={left < 0 ? "bad" : left > 0 ? "good" : undefined} />
+                      </div>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (linePage && lines.length === linePage * PAGE_SIZE + 1) setLinePage(linePage - 1);
+                        removeLine(budget.id, l.id);
+                      }}
+                      aria-label={`Remove ${l.label}`}
+                      className="rounded p-1.5 text-muted-foreground/50 hover:bg-destructive/10 hover:text-destructive sm:col-start-6"
+                    >
+                      <Trash2 size={14} />
+                    </button>
                   </div>
                 );
               })}
@@ -377,27 +477,30 @@ export default function MoneyPage() {
               <Pager page={linePage} total={lines.length} onPage={setLinePage} noun="lines" />
 
               {/* Totals are of the whole budget, never of the page on screen. */}
-              <div className="grid grid-cols-[28px_1fr_120px_120px_90px_32px] gap-3 border-t border-primary/15 bg-muted/60 px-5 py-3 text-[13px]">
-                <span />
-                <span className="font-bold text-foreground/85">Total</span>
+              <div className="grid grid-cols-3 gap-2 border-t border-primary/15 bg-muted/60 px-4 py-3 text-[13px] sm:grid-cols-[32px_1fr_100px_100px_84px_32px] sm:gap-3 sm:px-5">
+                <span className="hidden sm:block" />
+                <span className="col-span-3 font-bold text-foreground/85 sm:col-span-1">Total</span>
                 <span className="text-right">
+                  <span className="block text-xs text-muted-foreground sm:hidden">Planned</span>
                   <Figure value={sums!.planned} />
                 </span>
                 <span className="text-right">
+                  <span className="block text-xs text-muted-foreground sm:hidden">Actual</span>
                   <Figure value={sums!.actual} />
                 </span>
                 <span className="text-right">
+                  <span className="block text-xs text-muted-foreground sm:hidden">Left</span>
                   <Figure
                     value={sums!.planned - sums!.actual}
                     tone={sums!.planned - sums!.actual < 0 ? "bad" : undefined}
                   />
                 </span>
-                <span />
+                <span className="hidden sm:block" />
               </div>
             </>
           )}
 
-          <div className="flex items-center justify-between gap-3 border-t border-primary/10 px-5 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-primary/10 px-5 py-3">
             <Input
               value={budget.name}
               onChange={(e) => patchBudget(budget.id, { name: e.target.value })}
@@ -408,8 +511,10 @@ export default function MoneyPage() {
               variant="danger"
               size="sm"
               onClick={() => {
+                if (!window.confirm(`Delete "${budgetLabel(budget, year)}" and its lines? Your plans will stay in the year.`)) return;
                 removeBudget(budget.id);
                 setChosen(null);
+                if (budgets.length === 1) setTab("plans");
               }}
             >
               <Trash2 size={14} /> Delete this budget
@@ -420,12 +525,7 @@ export default function MoneyPage() {
         <Card>
           <CardHead
             title="What comes in"
-            subtitle={`${money(sums!.received)} of ${money(sums!.expected)} received`}
-            right={
-              <Button size="sm" onClick={() => addIncome(budget.id, newIncome())}>
-                <Plus size={14} /> Income
-              </Button>
-            }
+            subtitle={`${money(sums!.received, true)} of ${money(sums!.expected, true)} received`}
           />
           {budget.income.length === 0 ? (
             <EmptyState
@@ -449,34 +549,48 @@ export default function MoneyPage() {
                 >
                   <Input
                     value={l.label}
+                    aria-label="Source of income"
                     placeholder="Where from"
                     onChange={(e) => patchIncome(budget.id, l.id, { label: e.target.value })}
                     className="h-9 border-transparent bg-transparent px-1 text-[13.5px] font-semibold hover:border-primary/15 focus:border-primary/30"
                   />
-                  <div className="flex items-center gap-2 sm:contents">
-                    <Input
-                      type="number"
-                      inputMode="decimal"
-                      value={l.expected || ""}
-                      placeholder="0"
-                      onChange={(e) =>
-                        patchIncome(budget.id, l.id, { expected: Number(e.target.value) || 0 })
-                      }
-                      className="h-9 px-2 text-right text-[13px] tabular-nums"
-                    />
-                    <Input
-                      type="number"
-                      inputMode="decimal"
-                      value={l.received || ""}
-                      placeholder="0"
-                      onChange={(e) =>
-                        patchIncome(budget.id, l.id, { received: Number(e.target.value) || 0 })
-                      }
-                      className="h-9 px-2 text-right text-[13px] tabular-nums"
-                    />
+                  <div className="grid grid-cols-[1fr_1fr_32px] items-end gap-2 sm:contents">
+                    <label>
+                      <span className="block pb-1 text-xs text-muted-foreground sm:hidden">Expected</span>
+                      <Input
+                        type="number"
+                        inputMode="decimal"
+                        step="0.01"
+                        aria-label={`Expected from ${l.label || "income"}`}
+                        value={l.expected || ""}
+                        placeholder="0"
+                        onChange={(e) =>
+                          patchIncome(budget.id, l.id, { expected: Number(e.target.value) || 0 })
+                        }
+                        className="h-9 px-2 text-right text-[13px] tabular-nums"
+                      />
+                    </label>
+                    <label>
+                      <span className="block pb-1 text-xs text-muted-foreground sm:hidden">Received</span>
+                      <Input
+                        type="number"
+                        inputMode="decimal"
+                        step="0.01"
+                        aria-label={`Received from ${l.label || "income"}`}
+                        value={l.received || ""}
+                        placeholder="0"
+                        onChange={(e) =>
+                          patchIncome(budget.id, l.id, { received: Number(e.target.value) || 0 })
+                        }
+                        className="h-9 px-2 text-right text-[13px] tabular-nums"
+                      />
+                    </label>
                     <button
                       type="button"
-                      onClick={() => removeIncome(budget.id, l.id)}
+                      onClick={() => {
+                        if (incomePage && budget.income.length === incomePage * PAGE_SIZE + 1) setIncomePage(incomePage - 1);
+                        removeIncome(budget.id, l.id);
+                      }}
                       aria-label={`Remove ${l.label}`}
                       className="rounded p-1.5 text-muted-foreground/50 hover:bg-destructive/10 hover:text-destructive"
                     >
