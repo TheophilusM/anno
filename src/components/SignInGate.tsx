@@ -55,6 +55,16 @@ export function SignInGate() {
           <p className="mt-5 max-w-md text-base leading-relaxed text-white/80 sm:text-lg">
             See what is coming, what it will cost and what you need to do next.
           </p>
+          {/*
+            * People ask what the name means, so it should not be a thing you
+            * have to go and look up. Annus is a year; anno is the form that
+            * means in it, which is the whole idea in one word.
+            */}
+          <p className="mt-6 max-w-md border-l-2 border-warning/50 pl-4 text-sm leading-relaxed text-white/55">
+            <span className="font-semibold text-white/80">Anno</span> is Latin for
+            {" "}&quot;in the year&quot;. The same word sits inside anniversary and annals.
+            A year you are inside, not one you are looking at.
+          </p>
         </div>
         <div className="rounded-2xl bg-card p-6 text-foreground shadow-lg sm:p-8">
           <h2 className="text-xl font-semibold tracking-tight">Open your planner</h2>

@@ -18,75 +18,69 @@ export const FAQ: Section[] = [
   {
     id: "data",
     title: "Your data",
-    blurb: "The part that matters. Read this one if you read nothing else.",
+    blurb: "Where your plans live, how to back them up and who can see them.",
     items: [
       {
-        q: "Where is my plan actually stored?",
+        q: "Can I plan without a Google account?",
         a: [
-          "In your own Google Drive, in a folder called Anno, as one plain JSON file per year - anno-2027.json and so on.",
-          "Not a copy in your Drive. The only one. There is no database behind this app, so there is nowhere else it could be.",
-          "You can open the folder in Drive right now and read the file. It is not encoded or obfuscated. If Anno disappeared tomorrow your year would still be sitting there in a format any text editor can open.",
+          "Yes. Choose Plan on this device to start with an empty year. This browser keeps the plans. Closing the planner leaves them here for next time.",
+          "Clearing site data, changing browsers or losing the device can cost you that copy. Download a backup from Storage before you switch.",
+          "Explore a sample year opens a separate demo. You can edit the examples without changing your own plans.",
+        ],
+      },
+      {
+        q: "Where does Anno save my year if I sign in with Google?",
+        a: [
+          "Where Continue with Google is available, signing in opens a planner in your own Google Drive. Look for the Anno folder. Each year has a readable file, such as anno-2027.json.",
+          "Your browser keeps a draft while a save is pending. Device plans and the demo are separate. Signing in does not move them into Drive.",
         ],
       },
       {
         q: "Do you have a server that sees my plan?",
         a: [
-          "No, and this is structural rather than a promise. Anno is a static site - HTML, CSS and JavaScript on a CDN. There is no backend, no API of mine, no database.",
-          "Your browser talks to Google directly. The request for your file goes from your machine to googleapis.com and the answer comes back to your machine. Nothing of mine is in the middle, because there is no middle.",
-          "That is also why there is no account to create and no password to forget. There is nothing of yours for me to hold.",
+          "No. Vercel serves the app. Anno has no server or database for your plans. When you use Drive, Calendar or Gemini, your browser contacts Google directly.",
         ],
       },
       {
         q: "Is my data encrypted?",
         a: [
-          "The file in your Drive is not encrypted, and I want to be straight about why rather than claim something that sounds better.",
-          "Encrypting it would mean a key, and a key has to live somewhere. Derived from something public like your Google account id, it protects nobody - anyone holding the file could derive it too. Held on your device, you lose the whole year the day you lose the phone. Held by me, I am now a company with your keys, which is the thing this app exists to avoid.",
-          "What that file has instead is Google's own encryption at rest, Google's access controls, and the fact that it is in your Drive rather than a shared database. A plan that says `Cape Town, February, $4,200` is also not the kind of secret that a lost key is worth trading for.",
-          "The things that genuinely are secret - your Gemini API key, for one - are encrypted, and they never go to Drive at all. That is the next question.",
+          "Anno keeps plans, drafts and downloaded backups as readable text. Anyone who can open a backup can read the names, notes and figures in it. Keep those files somewhere private.",
+          "Your browser profile protects access to device plans. Your Google account controls access to files in Drive. The Gemini key has separate protection.",
         ],
       },
       {
-        q: "What about my Gemini API key and anything else sensitive?",
+        q: "Where is my Gemini API key kept?",
         a: [
-          "Sealed with AES-GCM and kept in your browser's own storage on that device. Never written to Drive, never sent anywhere except Google's Gemini endpoint when you ask the assistant something.",
-          "The key that seals it is generated in your browser, marked non-extractable, and stored in IndexedDB - meaning the browser will use it to decrypt but will not hand the raw key back to any code, including Anno's.",
-          "If you set a passphrase, the sealing key is derived from it with PBKDF2 at 310,000 iterations instead, and the passphrase is never stored. That means nobody with the device can read the key without it, and it also means that if you forget the passphrase the API key is gone and you paste a new one. That is the trade, and it is deliberate.",
-          "Because it is per device, connecting Gemini on your laptop does not connect it on your phone. You paste the key again there.",
+          "Anno encrypts the key in this browser and sends it to Google when you connect or use Gemini. The key stays out of your year files and backups. Connect it separately on each device.",
+          "You can add a passphrase. Anno remembers it in memory for the session. If you forget it, remove the key in Storage and connect it again.",
         ],
       },
       {
         q: "Can you read my plan? Can Vercel? Can Google?",
         a: [
-          "Me, no. I would need your Google credentials, and I never see them - the sign-in happens between you and Google.",
-          "Vercel hosts the files that make up the app. They see that a browser fetched the page, the same as any web host. They do not see what the page then does with your Drive, because that request never touches them.",
-          "Google, yes - it is their Drive. If that is not acceptable to you, then no app that stores in Drive is acceptable to you, which is a reasonable position; run your own fork against your own storage.",
+          "I do not receive a copy of your plans. Vercel handles page requests, including their web addresses. The contents of the year file go directly between your browser and Drive if you use it.",
+          "Google receives the data you send to Drive, Calendar and Gemini. To keep your plans in this browser, choose Plan on this device and leave those services disconnected.",
         ],
       },
       {
         q: "What permissions are you asking for, and why those?",
         a: [
-          "At sign-in, one that matters: `drive.file`. Plus your name and email address, so the app can say who is signed in.",
-          "`drive.file` is the narrow one. It only ever shows an app the files that app itself created. Anno can see the Anno folder and nothing else - not your documents, not your photos, not your tax returns. Even if the code were malicious it could not read them, because Google would not return them.",
-          "Calendar access is asked for separately, the first time you use a calendar feature, and never if you do not. It is wider, and I will not pretend otherwise: it can read and write your calendars. It is there so Anno can pull your existing events in without you retyping them, put your plans somewhere your phone already notifies you from, and share a plan with someone by sharing a calendar.",
-          "Anno writes only to calendars it made - `Anno` and `Anno shared` - and the pull explicitly skips those two so it never re-ingests its own output.",
-          "Say no to calendar and everything else still works. The calendar buttons are simply the ones you do not press.",
+          "Google sign-in asks for your basic profile and email address, plus drive.file so Anno can manage the files it creates.",
+          "Calendar is optional. Google asks separately for permission to read and write calendars. Anno reads the calendars you select for import and uses two dedicated calendars for publishing and sharing. You can decline and keep planning.",
         ],
       },
       {
         q: "How do I get my data out?",
         a: [
-          "Three ways, and none of them need me.",
-          "Open Drive and download the JSON file. That is everything, in a format that is readable by a person and parseable by anything.",
-          "Export a single item as JSON from the item screen, or the whole year from the JSON console.",
-          "Export a CSV from the Everything page. Exports always take the whole set, never just the page you are looking at.",
+          "For a full backup, open Storage and download the year. It includes the plans and budgets. Repeat for each year you want to keep. You can also download the file from Drive if you use Google.",
+          "For a spreadsheet, filter Everything and choose CSV. It includes all matching plans across every page. Use the JSON tool to exchange individual plans.",
         ],
       },
       {
         q: "How do I delete everything?",
         a: [
-          "Delete the Anno folder in your Drive, and remove Anno at myaccount.google.com/permissions. That is the whole of it - there is no account of mine to close, and no 'your data will be retained for 30 days'.",
-          "If you connected Gemini, clear the browser's site data for Anno on each device, or use the disconnect button on the Storage page.",
-          "Delete the `Anno` and `Anno shared` calendars too if you used those.",
+          "Close the planner, then clear Anno's site data in each browser you used. That removes device plans, the demo, drafts and stored keys. Delete any backups you downloaded separately.",
+          "If you used Google, also remove the Anno folder from Drive, the Anno and Anno shared calendars, and Anno's access in your Google account. Copies other people already made remain theirs.",
         ],
       },
     ],
@@ -94,66 +88,77 @@ export const FAQ: Section[] = [
   {
     id: "using",
     title: "Using it",
-    blurb: "What the thing actually does.",
+    blurb: "Dates, preparations, spending and changes to your plans.",
     items: [
+      {
+        q: "Where do I start?",
+        a: [
+          "The year is your home screen. Pick a month to see what you have planned. A trip from 27 February to 6 March appears in both months. Its cost counts once, in February.",
+          "Everything puts the same plans in a list. Search for a name, place or note, or filter the list to find a trip, a bill or a plan with work left to do.",
+        ],
+      },
       {
         q: "What is an item?",
         a: [
-          "One thing you intend to happen in a year. A birthday, a trip, an exam, a car service, a deadline.",
-          "It has a kind (what sort of thing it is), a category - event, appointment, task, project or goal - and a size: minor, normal or major. The size is there because 'get the car fixed' and 'write the certification exam' are not the same weight of thing, and a list that treats them the same is not telling you anything.",
-          "On top of that it can carry money, a checklist, people, links, notes, and relationships to other items.",
+          "One plan, such as a birthday, a trip or a bill. Give it a name and a date. Add a time for an appointment or an end date for a trip. You can fill in people, costs and notes later.",
+          "A checklist is for getting ready. Give each task its own deadline if it needs one. Without a deadline, Anno uses the plan's start date. You can finish booking the flights today and mark the trip itself done when you get back.",
         ],
       },
       {
         q: "What year does something land in?",
         a: [
-          "The year in its date. Add something dated 5 January 2028 while you are looking at 2027 and it goes into 2028, and Anno switches you to that year so you can see it.",
+          "Its start date decides. Add a plan for 5 January 2028 while looking at 2027 and Anno opens 2028. Each planner remembers the last year you opened in this browser.",
+          "You can move a single plan to another year by changing the date. Recurring plans and plans published or shared through Calendar have to stay in their original year while linked.",
         ],
       },
       {
         q: "How does a recurring item work?",
         a: [
-          "Set an item to repeat yearly or monthly and it carries into every later year.",
-          "A real system would run a job on New Year's Eve that writes next year's copies. There is no server here to run one, so the same work happens when you open a year: Anno reads the years that already exist, finds what repeats, and writes in whatever is missing.",
-          "They are real copies, not ghosts. Nothing is ticked, the spend is back at zero, and the calendar event does not come with it - last year's rent being paid says nothing about this year's. Edit next year's copy freely; it does not touch this year's.",
-          "Forwards only. Something added in 2027 does not appear in 2026, because nothing happened in 2026.",
+          "Monthly plans fill the remaining months of the year straight away. Monthly and yearly plans carry forward when you open a later year. A payment due on the 31st falls on the last day of shorter months.",
+          "Each copy starts with an open checklist and no spending, shared copy or Calendar event. You can change one occurrence or apply an edit from that point forward in the open year.",
+          "Delete one occurrence to skip it. To stop future repeats, open the last one you want to keep and choose End series here under More. Later copies with spending, edits or links stay as separate plans.",
         ],
       },
       {
         q: "How do budgets work?",
         a: [
-          "A budget belongs to a year, or to a month inside it. The yearly one is for the shape of the year; the monthly one is for rent, airtime and Netflix, where the point is ticking off what you managed.",
-          "A line can be typed in by hand or pulled from an item. Pulled from an item, it reports that item's own budget and spend rather than keeping a second copy - so when you record spending against the trip, the budget moves, and there is never a figure in two places disagreeing with itself.",
-          "Income is tracked separately so the month can tell you what actually came in against what you planned to spend.",
+          "Money shows what you planned to spend and how much you have spent. Choose a month or the whole year. You can see those totals before creating a budget.",
+          "Create a budget to add income and everyday expenses. Include the plans for that period or use From the year to bring them in later. A linked expense follows the plan, so entering the hotel deposit on a trip also updates the budget.",
+          "Left in hand is income received less actual spending. If you delete a linked plan, the budget keeps its last figures as a separate line.",
         ],
       },
       {
         q: "What is the JSON console for?",
         a: [
-          "Pasting. Describe something to any chatbot, ask for Anno's JSON shape, paste the answer in, and it creates or updates the item. The console shows you exactly what will change before you apply it.",
-          "It also exports, either one item or the whole year. It is the escape hatch that means you are never stuck inside the app's own forms.",
+          "Use JSON to copy a plan out or bring plans in. You can paste a list and review the proposed changes before applying them. To back up the whole year, including your budgets, use Storage.",
         ],
       },
       {
-        q: "Does the assistant cost me anything?",
+        q: "What does the assistant see and what can it change?",
         a: [
-          "It runs on your own Gemini API key, which you get free from Google AI Studio. The free tier is generous and a planner uses very little of it.",
-          "I do not have an API key in this app. There is no shared key, no pooled quota and no bill coming to me, which is also why there is no limit I need to impose on you.",
-          "You can talk to it rather than type, which is the point - adding something while driving should not need a form.",
+          "The assistant is optional. Connect your own Gemini API key in Storage. Usage counts against your Google quota and may cost money depending on your account.",
+          "When you send a message, Gemini receives the conversation and a list of up to 60 plans in date order, including their titles, dates, kinds and IDs. A plan marked private in Sharing can still appear in that list.",
+          "The assistant can add a plan to the open year. Anno asks before changing or deleting an existing plan, or adding one to another year. Check the proposed changes before confirming.",
         ],
       },
       {
         q: "Does it work offline?",
         a: [
-          "Partly. The app shell is cached so it opens, but reading and saving need Drive, so a year you have not loaded will not appear and changes will not save.",
-          "Treat it as 'survives a tunnel', not 'works on a plane'.",
+          "Device plans and the sample year can be edited offline while Anno is open. Reopening the app offline depends on what your browser has cached.",
+          "For an open Drive year, Anno tries to keep unsaved edits in this browser and retry when you reconnect. Opening another Drive file, using Calendar and asking Gemini need a connection.",
+        ],
+      },
+      {
+        q: "What if a save fails or another device changed my year?",
+        a: [
+          "Keep this tab open. Try Retry save when your connection is back. For a second copy of your edits, download a backup in Storage.",
+          "If the saved year changed elsewhere, choose Download edits and open latest. Anno downloads your edits before opening the latest version. Compare the two and bring over the changes you want to keep. They do not merge automatically.",
         ],
       },
       {
         q: "Why did the page reload itself?",
         a: [
-          "Because a newer version shipped. A tab left open on a planner stays open for weeks, and without this it would keep running whatever shipped the day you loaded it.",
-          "It saves whatever you have typed first, then reloads. It waits if you have a dialog open, and it tells you before it goes.",
+          "A new version was available. Anno shows a countdown and checks that the year is saved before reloading. The update waits while you have a form dialog open or a save problem to resolve.",
         ],
       },
     ],
@@ -214,7 +219,7 @@ export const FAQ: Section[] = [
       {
         q: "Can I install it like an app?",
         a: [
-          "Yes. There is an install option in the app and on the Storage page rather than only the one the browser hides in its address bar.",
+          "Yes. There is an install option in the app and under Settings rather than only the one the browser hides in its address bar.",
           "On iPhone, Safari's Share menu, then Add to Home Screen - Apple does not allow the in-page button there.",
         ],
       },
@@ -225,6 +230,14 @@ export const FAQ: Section[] = [
     title: "The project",
     blurb: "Who made it and what happens to it.",
     items: [
+      {
+        q: "What does Anno mean?",
+        a: [
+          "It is Latin for \"in the year\". Not an abbreviation and not a made-up startup word - it is the word sitting inside anno domini, annual, anniversary and annals, which are all about the same thing: a year, and the keeping of it.",
+          "The grammar is the part that made it the right name. Annus is a year. Anno is the form that means in it - a year you are inside rather than one you are looking at from outside. That is the whole idea of the app in one word.",
+          "It is also short, it is spelled the way it sounds in most languages, and it means roughly the same thing in all of them, which mattered because this was never meant to be an app for one country.",
+        ],
+      },
       {
         q: "Is this free? What is the catch?",
         a: [
