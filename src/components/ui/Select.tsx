@@ -107,15 +107,19 @@ export function Select({
   }
 
   /*
-   * Before paint, so the menu never shows in the wrong place first. The 8px
-   * is the breathing room a menu flush against the window edge looks like it
-   * is missing.
+   * Measured from where the menu would sit left-aligned, not from where it is
+   * sitting now. Reading its current position instead means that once it has
+   * flipped it measures as fitting, flips back, and overflows again on every
+   * other open. The 8px is the breathing room a menu flush against the window
+   * edge looks like it is missing.
    */
   useLayoutEffect(() => {
     if (!open) return;
     const el = menu.current;
-    if (!el) return;
-    setFlip(el.getBoundingClientRect().right > window.innerWidth - 8);
+    const anchor = box.current;
+    if (!el || !anchor) return;
+    const left = anchor.getBoundingClientRect().left;
+    setFlip(left + el.offsetWidth > window.innerWidth - 8);
   }, [open]);
 
   return (
