@@ -222,6 +222,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
+        <InstallPrompt />
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-card px-4 sm:px-6">
           <div className="flex items-center gap-2.5 lg:hidden">
             <span className="text-primary">
@@ -254,10 +255,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main className="min-w-0 flex-1 overflow-y-auto pb-20 lg:pb-0">
-          <div className="space-y-5 p-4 sm:p-6">
-            <InstallPrompt />
-            {children}
-          </div>
+          <div className="space-y-5 p-4 sm:p-6">{children}</div>
         </main>
       </div>
 

@@ -99,41 +99,48 @@ export function InstallPrompt() {
     setHidden(true);
   }
 
+  /*
+   * A strip across the top, the width of the window, sitting above the bar
+   * rather than inside the page. An offer to install is not news about your
+   * year, so it does not take a card's worth of space in the middle of it.
+   * The app's own background with a rule under it keeps it quiet; the amber
+   * is the only colour, and it is the same amber the status pills use.
+   */
   return (
-    <div className="flex items-center gap-3 rounded-[12px] border border-primary/20 bg-primary px-4 py-3 text-white shadow-sm sm:px-5">
-      <div className="hidden shrink-0 rounded-lg bg-card/10 p-2 sm:block">
-        <Download size={16} />
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="text-[13.5px] font-bold tracking-tight">Keep Anno on your screen</div>
-        <p className="mt-0.5 text-[12.5px] leading-relaxed text-white/70">
-          {apple ? (
-            <>
-              Tap <Share size={12} className="inline align-[-1px]" /> in Safari, then{" "}
-              <span className="font-semibold text-white">Add to Home Screen</span>. It opens
-              like any other app after that.
-            </>
-          ) : (
-            "Installs as its own app, opens without the browser around it, and still keeps everything in your own Drive."
-          )}
-        </p>
-      </div>
+    <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border bg-background px-3 text-[12.5px] sm:px-4">
+      <Download size={14} className="shrink-0 text-accent" />
+      <p className="min-w-0 flex-1 truncate text-muted-foreground">
+        {apple ? (
+          <>
+            <span className="font-semibold text-foreground">Keep Anno on your screen.</span>{" "}
+            Tap <Share size={12} className="inline align-[-1px]" /> in Safari, then Add to
+            Home Screen.
+          </>
+        ) : (
+          <>
+            <span className="font-semibold text-foreground">Keep Anno on your screen.</span>{" "}
+            <span className="hidden sm:inline">
+              It opens without the browser around it, and your year stays in your own Drive.
+            </span>
+          </>
+        )}
+      </p>
       {!apple && (
-        <Button
-          size="sm"
+        <button
+          type="button"
           onClick={() => void install()}
-          className="shrink-0 border-white/25 bg-card/10 text-white hover:bg-card/20"
+          className="shrink-0 rounded-md px-2 py-1 text-[12.5px] font-semibold text-accent transition-colors hover:bg-accent/10"
         >
           Install
-        </Button>
+        </button>
       )}
       <button
         type="button"
         onClick={dismiss}
         aria-label="Not now"
-        className="shrink-0 rounded-lg p-1.5 text-white/50 transition-colors hover:bg-card/10 hover:text-white"
+        className="shrink-0 rounded-md p-1 text-muted-foreground/60 transition-colors hover:bg-muted hover:text-foreground"
       >
-        <X size={16} />
+        <X size={14} />
       </button>
     </div>
   );
