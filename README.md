@@ -1,27 +1,49 @@
 # Anno
 
-A year is a shape, not a to-do list.
+**A year is a shape, not a to-do list.**
+
+[**Open Anno**](https://anno-planner.vercel.app) &middot; [Questions, answered](https://anno-planner.vercel.app/faq) &middot; MIT
 
 Birthdays, trips, the fees that land in January, the project you keep meaning to
-start. One place that holds what you have decided will happen, what it will cost,
-and what it still needs from you. Your data lives in your own Google Drive, in a
-folder you can open yourself.
+start. One place that holds what you have decided will happen, what it will
+cost, and what it still needs from you.
+
+Your year lives in your own Google Drive, as a JSON file you can open. There is
+no account to create, no subscription, and no server of mine that ever sees it.
+
+## Why "Anno"
+
+Latin for "in the year". Not an abbreviation and not an invented word: it is the
+one sitting inside *anno domini*, *annual*, *anniversary* and *annals*.
+
+The grammar is why it fits. *Annus* is a year; *anno* is the form that means
+**in** it - a year you are inside rather than one you are looking at from the
+outside. That is the whole idea of the app in a single word, and it reads the
+same way in most languages, which mattered because this was never meant to be an
+app for one country.
+
+## What makes it different
+
+Most planners are someone else's database with your life in it. This one is not
+a database at all.
+
+There is no backend. The whole app runs in your browser and talks to Google
+directly. That is what makes the ownership claim structural rather than a
+promise on a marketing page: no server of mine holds anyone's plans, because
+there is no server. If this project were abandoned tomorrow, your year would
+still be a readable file in a folder you control.
+
+The code is public for the same reason. Every claim on the
+[questions page](https://anno-planner.vercel.app/faq) about where your data goes
+is a claim about code you can read.
 
 ## How it is put together
 
-There is no backend. The whole app runs in the browser and talks to Google
-directly, which is what makes the ownership claim true rather than a slogan:
-no server of ours ever holds anyone's plans, because there is no server.
-
 - Next.js 16 (App Router) on React 19, every route static
 - Tailwind 4, theme in CSS, no config file
-- Google Identity Services for sign in, Drive and Calendar REST for everything else
+- Google Identity Services for sign in, Drive and Calendar REST for the rest
 - A service worker and a manifest, so it installs to a home screen
-
-The design follows the house system shared by the CBZ portals - navy `#1A2E5A`,
-Geist, `PageBanner`, `KPICard`, the actions toolbar, `TabNavigation`,
-`StatusPill` - so a screen here reads the same way as one from
-`back_office_portal_fe`.
+- `node --test` over the planning, storage and Google logic
 
 ## Where a year lives
 
