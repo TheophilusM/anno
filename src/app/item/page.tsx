@@ -24,6 +24,7 @@ import {
   Circle,
   ListChecks,
   MapPin,
+  Repeat as RepeatIcon,
   Braces,
   Pencil,
   Plus,
@@ -42,6 +43,7 @@ import { KPICard, KPIRow } from "@/components/patterns/KPICard";
 import { PageActions } from "@/components/patterns/PageActions";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { KindChip, WeightMark } from "@/components/patterns/ItemRow";
+import { REPEATS } from "@/lib/repeat";
 import { ItemDialog } from "@/components/patterns/ItemDialog";
 import { JsonDialog } from "@/components/patterns/JsonDialog";
 import { folderUrl } from "@/lib/drive";
@@ -102,6 +104,7 @@ function ItemPage() {
   const [confirming, setConfirming] = useState(false);
   const [json, setJson] = useState(false);
   const [relating, setRelating] = useState(false);
+  const [relateQuery, setRelateQuery] = useState("");
 
   const item = useMemo(() => plan.items.find((i) => i.id === id) ?? null, [plan.items, id]);
 
@@ -137,6 +140,9 @@ function ItemPage() {
   ]);
   const related = plan.items.filter((o) => relatedIds.has(o.id));
   const others = plan.items.filter((o) => o.id !== item.id && !relatedIds.has(o.id));
+  const othersShown = relateQuery.trim()
+    ? others.filter((o) => o.title.toLowerCase().includes(relateQuery.trim().toLowerCase()))
+    : others;
   const inBudgets = budgets.filter((b) => b.lines.some((l) => l.itemId === item.id));
   const daysAway = differenceInCalendarDays(day(item.date), new Date());
   const pctSpent = item.budget ? Math.min(100, Math.round((item.spent / item.budget) * 100)) : 0;
@@ -169,6 +175,12 @@ function ItemPage() {
                 {CATEGORIES[item.category].label}
               </span>
               <WeightMark weight={item.weight} />
+              {item.repeat && item.repeat !== "none" && (
+                <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-muted-foreground">
+                  <RepeatIcon size={12} />
+                  {REPEATS[item.repeat].label}
+                </span>
+              )}
               <span className="text-[12px] font-semibold tabular-nums text-muted-foreground">
                 {whenLabel(item)}
               </span>
@@ -355,9 +367,18 @@ function ItemPage() {
               }
             />
             {relating && (
-              <div className="border-b border-primary/10 bg-muted/60 px-5 py-3">
+              <div className="space-y-2.5 border-b border-primary/10 bg-muted/60 px-5 py-3">
+                {others.length > 8 && (
+                  <Input
+                    value={relateQuery}
+                    onChange={(e) => setRelateQuery(e.target.value)}
+                    placeholder="Narrow it down"
+                    aria-label="Search the year"
+                    autoFocus
+                  />
+                )}
                 <div className="flex flex-wrap gap-2">
-                  {others.map((o) => (
+                  {othersShown.map((o) => (
                     <button
                       key={o.id}
                       type="button"

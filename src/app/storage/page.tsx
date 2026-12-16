@@ -32,7 +32,7 @@ import { calendarUrl } from "@/lib/calendar";
 import { money } from "@/lib/format";
 import { initials } from "@/lib/format";
 import { Button, Card, CardHead } from "@/components/ui/primitives";
-import { PageHero } from "@/components/patterns/PageBanner";
+import { PageBanner } from "@/components/patterns/PageBanner";
 import { KPICard, KPIRow } from "@/components/patterns/KPICard";
 import { PageActions } from "@/components/patterns/PageActions";
 import { GeminiCard } from "@/components/patterns/GeminiCard";
@@ -43,7 +43,7 @@ import { CalendarPullDialog } from "@/components/patterns/CalendarPullDialog";
 export default function StoragePage() {
   const {
     plan, year, years, mode, account, lastSaved, sync,
-    signOut, syncYearToCalendar, calendarBusy, calendarNote,
+    signOut, syncYearToCalendar, calendarBusy, calendarNote, refresh,
   } = usePlan();
   const [copied, setCopied] = useState(false);
   const [pulling, setPulling] = useState(false);
@@ -105,10 +105,12 @@ export default function StoragePage() {
 
   return (
     <>
-      <PageHero
+      <PageBanner
         title="Your Google account"
         description="Anno has no database and no server of its own. Everything it knows lives in your account, in files and a calendar you can open yourself."
         icon={ShieldCheck}
+        onRefresh={() => void refresh()}
+        isSyncing={sync === "saving"}
       />
 
       <KPIRow>

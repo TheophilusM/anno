@@ -30,7 +30,7 @@ import { day, initials, money } from "@/lib/format";
 import { format } from "date-fns";
 import { Button, Card, CardHead, Input } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/Select";
-import { PageHero } from "@/components/patterns/PageBanner";
+import { PageBanner } from "@/components/patterns/PageBanner";
 import { KPICard, KPIRow } from "@/components/patterns/KPICard";
 import { Filter, PageActions } from "@/components/patterns/PageActions";
 import { EmptyState, ItemRow, KindChip } from "@/components/patterns/ItemRow";
@@ -51,6 +51,8 @@ export default function SharingPage() {
     removePerson,
     setShared,
     copyShared,
+    refresh,
+    sync,
   } = usePlan();
 
   const [tab, setTab] = useState("mine");
@@ -112,10 +114,12 @@ export default function SharingPage() {
 
   return (
     <>
-      <PageHero
+      <PageBanner
         title="Sharing"
         description="Grant someone access once. After that you decide item by item what they see, and everything you do not tick stays yours alone."
         icon={Users}
+        onRefresh={() => void refresh()}
+        isSyncing={sync === "saving"}
       />
 
       <KPIRow>

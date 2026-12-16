@@ -1,3 +1,10 @@
+/*
+ * Module: format
+ * Purpose: turn stored values into the words a person would use for them.
+ * Author: Theophilus Muganhu
+ * Implemented: 2026-12-16
+ */
+
 import { format, parseISO, differenceInCalendarDays } from "date-fns";
 import type { Item } from "./types";
 

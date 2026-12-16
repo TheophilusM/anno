@@ -76,6 +76,7 @@ export function PageBanner({
   icon,
   onRefresh,
   isSyncing,
+  children,
   className,
 }: {
   title: string;
@@ -83,6 +84,7 @@ export function PageBanner({
   icon?: LucideIcon;
   onRefresh?: () => void;
   isSyncing?: boolean;
+  children?: React.ReactNode;
   className?: string;
 }) {
   return (
@@ -104,30 +106,16 @@ export function PageBanner({
             </button>
           )
         }
-      />
-    </div>
-  );
-}
-
-export function PageHero({
-  title,
-  description,
-  icon,
-  children,
-  className,
-}: {
-  title: string;
-  description?: string;
-  icon?: LucideIcon;
-  children?: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <div className={cn(SHELL, className)}>
-      <Waves />
-      <Head title={title} description={description} icon={icon}>
+      >
         {children}
       </Head>
     </div>
   );
 }
+
+/*
+ * PageHero was a second banner with no refresh on it, which is why Money,
+ * Sharing and Storage were the three pages you could not refresh. Kept as a
+ * name so nothing breaks, but it is the same component now.
+ */
+export const PageHero = PageBanner;

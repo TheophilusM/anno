@@ -1,3 +1,10 @@
+/*
+ * Module: RootLayout
+ * Purpose: the document shell, the fonts, and the theme applied before paint.
+ * Author: Theophilus Muganhu
+ * Implemented: 2026-12-16
+ */
+
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Providers } from "./providers";

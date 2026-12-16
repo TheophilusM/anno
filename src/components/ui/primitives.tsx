@@ -86,25 +86,6 @@ export function Textarea({
   );
 }
 
-export function Select({
-  className,
-  children,
-  ...rest
-}: React.SelectHTMLAttributes<HTMLSelectElement>) {
-  return (
-    <select
-      className={cn(
-        "h-10 w-44 rounded-lg border border-primary/20 bg-card px-3 text-[13px] font-medium text-foreground/85",
-        "focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15",
-        className,
-      )}
-      {...rest}
-    >
-      {children}
-    </select>
-  );
-}
-
 export function Label({ className, ...rest }: React.LabelHTMLAttributes<HTMLLabelElement>) {
   return (
     <label

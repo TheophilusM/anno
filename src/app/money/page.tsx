@@ -11,7 +11,7 @@
  * figure and no chance of the two disagreeing.
  */
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowDownRight,
@@ -38,11 +38,12 @@ import {
 import { MONTHS_LONG, money } from "@/lib/format";
 import { Button, Card, CardHead, Input } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/Select";
-import { PageHero } from "@/components/patterns/PageBanner";
+import { PageBanner } from "@/components/patterns/PageBanner";
 import { KPICard, KPIRow } from "@/components/patterns/KPICard";
 import { Filter, PageActions } from "@/components/patterns/PageActions";
 import { EmptyState } from "@/components/patterns/ItemRow";
 import { TabNavigation, type Tab } from "@/components/ui/TabNavigation";
+import { Pager, PAGE_SIZE } from "@/components/ui/Pager";
 
 function Figure({ value, tone }: { value: number; tone?: "good" | "bad" }) {
   return (
@@ -74,9 +75,16 @@ export default function MoneyPage() {
     addIncome,
     patchIncome,
     removeIncome,
+    refresh,
+    sync,
   } = usePlan();
 
   const [chosen, setChosen] = useState<string | null>(null);
+  /* Switching budgets resets the pages, or you land on page 4 of a budget
+   * that has two lines and see nothing. */
+  const [linePage, setLinePage] = useState(0);
+  const [incomePage, setIncomePage] = useState(0);
+  const [pullQuery, setPullQuery] = useState("");
   const [tab, setTab] = useState("out");
   const [newMonth, setNewMonth] = useState("year");
   const [picking, setPicking] = useState(false);
@@ -91,6 +99,11 @@ export default function MoneyPage() {
     [budget, plan.items],
   );
 
+  useEffect(() => {
+    setLinePage(0);
+    setIncomePage(0);
+  }, [budget?.id]);
+
   const lines = useMemo(
     () => (budget ? budget.lines.map((l) => resolveLine(l, plan.items)) : []),
     [budget, plan.items],
@@ -100,6 +113,10 @@ export default function MoneyPage() {
     () => (budget ? offerable(budget, plan.items, year) : []),
     [budget, plan.items, year],
   );
+  const pullShown = useMemo(() => {
+    const q = pullQuery.trim().toLowerCase();
+    return q ? canPull.filter((i) => i.title.toLowerCase().includes(q)) : canPull;
+  }, [canPull, pullQuery]);
 
   const tabs: Tab[] = [
     { id: "out", label: "What goes out", icon: ArrowDownRight, count: budget?.lines.length ?? 0 },
@@ -114,10 +131,12 @@ export default function MoneyPage() {
 
   return (
     <>
-      <PageHero
+      <PageBanner
         title="Money"
         description="A budget for the whole year, or one for a month at a time. Lines you type yourself, and lines pulled from the year that keep their own figures up to date."
         icon={Wallet}
+        onRefresh={() => void refresh()}
+        isSyncing={sync === "saving"}
       />
 
       <KPIRow>
@@ -223,8 +242,18 @@ export default function MoneyPage() {
                   <X size={15} />
                 </button>
               </div>
+              {canPull.length > 8 && (
+                <Input
+                  value={pullQuery}
+                  onChange={(e) => setPullQuery(e.target.value)}
+                  placeholder="Narrow it down"
+                  aria-label="Search the year"
+                  autoFocus
+                  className="mb-2.5"
+                />
+              )}
               <div className="flex flex-wrap gap-2">
-                {canPull.map((i) => (
+                {pullShown.map((i) => (
                   <button
                     key={i.id}
                     type="button"
@@ -257,7 +286,7 @@ export default function MoneyPage() {
                 <span />
               </div>
 
-              {lines.map((l) => {
+              {lines.slice(linePage * PAGE_SIZE, (linePage + 1) * PAGE_SIZE).map((l) => {
                 const left = l.planned - l.actual;
                 const linked = Boolean(l.itemId);
                 return (
@@ -345,6 +374,9 @@ export default function MoneyPage() {
                 );
               })}
 
+              <Pager page={linePage} total={lines.length} onPage={setLinePage} noun="lines" />
+
+              {/* Totals are of the whole budget, never of the page on screen. */}
               <div className="grid grid-cols-[28px_1fr_120px_120px_90px_32px] gap-3 border-t border-primary/15 bg-muted/60 px-5 py-3 text-[13px]">
                 <span />
                 <span className="font-bold text-foreground/85">Total</span>
@@ -408,7 +440,9 @@ export default function MoneyPage() {
                 <span className="text-right">Received</span>
                 <span />
               </div>
-              {budget.income.map((l) => (
+              {budget.income
+                .slice(incomePage * PAGE_SIZE, (incomePage + 1) * PAGE_SIZE)
+                .map((l) => (
                 <div
                   key={l.id}
                   className="grid grid-cols-1 items-center gap-2 border-b border-primary/5 px-5 py-2.5 last:border-b-0 sm:grid-cols-[1fr_120px_120px_32px] sm:gap-3"
@@ -451,6 +485,14 @@ export default function MoneyPage() {
                   </div>
                 </div>
               ))}
+
+              <Pager
+                page={incomePage}
+                total={budget.income.length}
+                onPage={setIncomePage}
+                noun="entries"
+              />
+
               <div className="border-t border-primary/15 bg-muted/60 px-5 py-3 text-[13px]">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-foreground/85">
