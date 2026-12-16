@@ -110,6 +110,8 @@ export function Assistant() {
           date: a.date,
           end: typeof a.end === "string" && a.end ? a.end : null,
           where: typeof a.where === "string" && a.where.trim() ? a.where.trim() : null,
+          time: typeof a.time === "string" && /^\d{2}:\d{2}$/.test(a.time) ? a.time : null,
+          minutes: typeof a.minutes === "number" ? a.minutes : null,
           category:
             typeof a.category === "string" && a.category in CATEGORIES
               ? (a.category as Category)
@@ -138,6 +140,8 @@ export function Assistant() {
         if (typeof a.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(a.date)) patch.date = a.date;
         if (typeof a.end === "string") patch.end = a.end || null;
         if (typeof a.where === "string") patch.where = a.where.trim() || null;
+        if (typeof a.time === "string") patch.time = /^\d{2}:\d{2}$/.test(a.time) ? a.time : null;
+        if (typeof a.minutes === "number") patch.minutes = a.minutes;
         if (typeof a.category === "string" && a.category in CATEGORIES)
           patch.category = a.category as Category;
         if (typeof a.weight === "string" && a.weight in WEIGHTS) patch.weight = a.weight as Weight;

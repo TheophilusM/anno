@@ -20,10 +20,20 @@ export function money(n: number | null | undefined): string {
   return "$" + n.toLocaleString();
 }
 
+/** "2.30pm" from "14:30". Nobody writes 14:30 on a reminder to themselves. */
+export function clock(time: string): string {
+  const [h = "0", m = "00"] = time.split(":");
+  const hour = Number(h);
+  const suffix = hour < 12 ? "am" : "pm";
+  const shown = hour % 12 === 0 ? 12 : hour % 12;
+  return m === "00" ? `${shown}${suffix}` : `${shown}.${m}${suffix}`;
+}
+
 export function whenLabel(item: Item): string {
   const start = day(item.date);
-  if (!item.end) return format(start, "d MMM");
-  return `${format(start, "d MMM")} to ${format(day(item.end), "d MMM")}`;
+  if (item.end) return `${format(start, "d MMM")} to ${format(day(item.end), "d MMM")}`;
+  if (item.time) return `${format(start, "d MMM")}, ${clock(item.time)}`;
+  return format(start, "d MMM");
 }
 
 export function nights(item: Item): number {

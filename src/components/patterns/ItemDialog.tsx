@@ -41,6 +41,8 @@ const REMINDERS = [
 
 type Draft = {
   kind: Kind;
+  time: string;
+  minutes: string;
   category: Category;
   weight: Weight;
   title: string;
@@ -58,6 +60,8 @@ function toDraft(item: Item | null, year: number): Draft {
   if (!item) {
     return {
       kind: "celebration",
+      time: "",
+      minutes: "",
       category: "event",
       weight: "normal",
       title: "",
@@ -73,6 +77,8 @@ function toDraft(item: Item | null, year: number): Draft {
   }
   return {
     kind: item.kind,
+    time: item.time ?? "",
+    minutes: item.minutes ? String(item.minutes) : "",
     category: item.category,
     weight: item.weight,
     title: item.title,
@@ -120,6 +126,8 @@ export function ItemDialog({
     if (!draft.title.trim()) return;
     const shared = {
       kind: draft.kind,
+      time: draft.time || null,
+      minutes: draft.time ? Number(draft.minutes) || 60 : null,
       category: draft.category,
       weight: draft.weight,
       title: draft.title.trim(),
@@ -216,6 +224,31 @@ export function ItemDialog({
               <Input id="f-end" type="date" value={draft.end} onChange={(e) => set("end", e.target.value)} />
             </div>
           </div>
+
+          {draft.category === "appointment" && (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="f-time">Time</Label>
+                <Input
+                  id="f-time"
+                  type="time"
+                  value={draft.time}
+                  onChange={(e) => set("time", e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="f-minutes">How long, in minutes</Label>
+                <Input
+                  id="f-minutes"
+                  type="number"
+                  inputMode="numeric"
+                  placeholder="60"
+                  value={draft.minutes}
+                  onChange={(e) => set("minutes", e.target.value)}
+                />
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">

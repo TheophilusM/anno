@@ -92,35 +92,44 @@ function leadMinutes(remind: string): number | null {
 }
 
 function body(item: Item) {
-  const start = parseISO(item.date);
-  const end = addDays(item.end ? parseISO(item.end) : start, 1);
   const lead = leadMinutes(item.remind);
-  const open = item.checklist.filter((c) => !c.done);
+  const reminders = lead === null
+    ? { useDefault: false }
+    : { useDefault: false, overrides: [{ method: "popup" as const, minutes: lead }] };
 
-  const description = [
-    item.note,
-    open.length ? "\nStill to do:\n" + open.map((c) => `- ${c.text}`).join("\n") : "",
-    item.budget ? `\nBudget: $${item.budget.toLocaleString()}` : "",
-  ]
-    .filter(Boolean)
-    .join("\n");
-
-  return {
+  const shared = {
     summary: item.title,
-    location: item.where ?? undefined,
-    description,
-    start: { date: format(start, "yyyy-MM-dd") },
-    end: { date: format(end, "yyyy-MM-dd") },
-    transparency: "transparent",
-    reminders:
-      lead === null
-        ? { useDefault: false, overrides: [] }
-        // Google refuses a reminder beyond 40320 minutes, four weeks.
-        : { useDefault: false, overrides: [{ method: "popup", minutes: Math.min(lead, 40320) }] },
+    description: item.note || undefined,
+    location: item.where || undefined,
+    reminders,
+  };
+
+  /*
+   * An item with a clock time becomes a timed event, which is the only kind a
+   * phone will alert you about minutes beforehand. Everything else stays an
+   * all-day event, because a birthday at 00:00 is a lie the calendar then
+   * repeats on your lock screen.
+   */
+  if (item.time && !item.end) {
+    const start = new Date(`${item.date}T${item.time}:00`);
+    const finish = new Date(start.getTime() + (item.minutes ?? 60) * 60000);
+    return {
+      ...shared,
+      start: { dateTime: start.toISOString() },
+      end: { dateTime: finish.toISOString() },
+    };
+  }
+
+  const end = item.end ?? item.date;
+  const endPlus = new Date(`${end}T00:00:00Z`);
+  endPlus.setUTCDate(endPlus.getUTCDate() + 1);
+  return {
+    ...shared,
+    start: { date: item.date },
+    end: { date: endPlus.toISOString().slice(0, 10) },
   };
 }
 
-/** Create or update this item's event. Returns the id to store on the item. */
 export async function pushItem(item: Item): Promise<string> {
   const calendarId = encodeURIComponent(await ensureCalendar());
   const payload = JSON.stringify(body(item));

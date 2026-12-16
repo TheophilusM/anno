@@ -41,6 +41,12 @@ const ITEM_FIELDS = {
   date: { type: "STRING", description: "The day it happens or starts, as yyyy-mm-dd." },
   end: { type: "STRING", description: "Last day, yyyy-mm-dd, only for something spanning days." },
   where: { type: "STRING", description: "Place, if one was mentioned." },
+  time: {
+    type: "STRING",
+    description:
+      "Clock time as HH:MM, 24 hour, only when they gave one. An appointment at half two is 14:30.",
+  },
+  minutes: { type: "NUMBER", description: "How long it runs, in minutes. Default 60." },
   category: {
     type: "STRING",
     enum: CATEGORY_KEYS as unknown as string[],
