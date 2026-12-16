@@ -9,6 +9,11 @@
  * Without a variant the palette cycles by index, which is what lets a row of
  * four come out in the house colours without anyone picking them. onClick turns
  * a card into a filter and active rings it.
+ *
+ * Two to a row on a phone, not four stacked. Stacked, a row of these pushed
+ * the first actual plan most of a screen and a half down, so the figures were
+ * costing more than they told anybody. Tighter padding, a smaller figure and
+ * no icon at that size are what make two fit at 375px.
  */
 
 import type { LucideIcon } from "lucide-react";
@@ -55,7 +60,7 @@ export function KPICard({
     <Tag
       {...(onClick ? { type: "button" as const, onClick } : {})}
       className={cn(
-        "group relative w-full overflow-hidden rounded-[12px] border border-primary/20 bg-card p-4 text-left shadow-sm transition-all",
+        "group relative w-full overflow-hidden rounded-[12px] border border-primary/20 bg-card p-3 text-left shadow-sm transition-all sm:p-4",
         onClick && "hover:-translate-y-0.5 hover:shadow-md",
         active && "ring-2 ring-offset-1",
       )}
@@ -72,10 +77,14 @@ export function KPICard({
           <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             {title}
           </div>
-          <div className="mt-2 text-[26px] font-bold tabular-nums tracking-tight text-foreground">
+          <div className="mt-1.5 text-[21px] font-bold tabular-nums tracking-tight text-foreground sm:mt-2 sm:text-[26px]">
             {value}
           </div>
-          {subtitle && <div className="mt-0.5 text-[12px] text-muted-foreground">{subtitle}</div>}
+          {subtitle && (
+            <div className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-muted-foreground sm:text-[12px]">
+              {subtitle}
+            </div>
+          )}
           {trend && (
             <div
               className="mt-1.5 text-[12px] font-semibold tabular-nums"
@@ -88,7 +97,7 @@ export function KPICard({
         </div>
         {Icon && (
           <div
-            className="shrink-0 rounded-xl p-2.5"
+            className="hidden shrink-0 rounded-xl p-2.5 sm:block"
             style={{ backgroundColor: `${accent.hex}14`, color: accent.hex }}
           >
             <Icon size={18} />
@@ -100,5 +109,7 @@ export function KPICard({
 }
 
 export function KPIRow({ children }: { children: React.ReactNode }) {
-  return <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">{children}</div>;
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">{children}</div>
+  );
 }
