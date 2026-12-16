@@ -5,18 +5,22 @@
  * Implemented: 2026-12-16
  */
 
-import { newId, type Item, type YearPlan } from "./types";
+import { KIND_CATEGORY, newId, type Category, type Item, type Weight, type YearPlan } from "./types";
 
 function item(
-  partial: Omit<Item, "id" | "createdAt" | "updatedAt" | "checklist" | "links"> & {
+  partial: Omit<Item, "id" | "createdAt" | "updatedAt" | "checklist" | "links" | "category" | "weight"> & {
+    category?: Category;
+    weight?: Weight;
     checklist?: [string, boolean][];
     links?: [string, Item["links"][number]["source"]][];
   },
 ): Item {
   const now = new Date().toISOString();
-  const { checklist = [], links = [], ...rest } = partial;
+  const { checklist = [], links = [], category, weight, ...rest } = partial;
   return {
     ...rest,
+    category: category ?? KIND_CATEGORY[rest.kind],
+    weight: weight ?? "normal",
     id: newId(),
     createdAt: now,
     updatedAt: now,
@@ -35,6 +39,7 @@ export function seedYear(year: number): YearPlan {
       item({
         kind: "money",
         title: "School fees, term one",
+        weight: "minor",
         date: `${y}-01-09`,
         end: null,
         where: null,
@@ -95,6 +100,7 @@ export function seedYear(year: number): YearPlan {
       item({
         kind: "trip",
         title: "Cape Town, family week",
+        weight: "major",
         date: `${y}-02-27`,
         end: `${y}-03-06`,
         where: "Cape Town",
@@ -116,6 +122,7 @@ export function seedYear(year: number): YearPlan {
       item({
         kind: "project",
         title: "Finish the garden room",
+        weight: "major",
         date: `${y}-04-01`,
         end: `${y}-06-30`,
         where: "Home",
@@ -152,6 +159,7 @@ export function seedYear(year: number): YearPlan {
       item({
         kind: "money",
         title: "Car service and insurance renewal",
+        weight: "minor",
         date: `${y}-07-15`,
         end: null,
         where: null,
@@ -165,6 +173,7 @@ export function seedYear(year: number): YearPlan {
       item({
         kind: "celebration",
         title: "Our anniversary, ten years",
+        weight: "major",
         date: `${y}-08-21`,
         end: null,
         where: "To be decided",

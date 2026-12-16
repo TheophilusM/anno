@@ -21,6 +21,43 @@ export const KINDS = {
 export type Kind = keyof typeof KINDS;
 export const KIND_KEYS = Object.keys(KINDS) as Kind[];
 
+/*
+ * Category answers a different question from kind. Kind is the subject - a
+ * trip, a bill, a birthday. Category is what sort of commitment it is, which
+ * is what you actually filter on when you are deciding what to do this week.
+ * A trip and a bill can both be events; a trip and an exam can both be things
+ * you have to prepare for.
+ */
+export const CATEGORIES = {
+  event: { label: "Event", hint: "It happens on a day whether you act or not." },
+  task: { label: "Task", hint: "Something to get done." },
+  project: { label: "Project", hint: "Runs over weeks and has parts." },
+  goal: { label: "Goal", hint: "Something to reach by a date." },
+} as const;
+
+export type Category = keyof typeof CATEGORIES;
+export const CATEGORY_KEYS = Object.keys(CATEGORIES) as Category[];
+
+/** How much of your year it is allowed to take up. */
+export const WEIGHTS = {
+  minor: { label: "Minor", hint: "An hour, a phone call, a transfer." },
+  normal: { label: "Normal", hint: "An ordinary thing with ordinary effort." },
+  major: { label: "Major", hint: "It shapes the month around it." },
+} as const;
+
+export type Weight = keyof typeof WEIGHTS;
+export const WEIGHT_KEYS = Object.keys(WEIGHTS) as Weight[];
+
+/** A sensible category for a kind, used when nothing says otherwise. */
+export const KIND_CATEGORY: Record<Kind, Category> = {
+  celebration: "event",
+  trip: "event",
+  project: "project",
+  milestone: "goal",
+  money: "task",
+  routine: "task",
+};
+
 export type ChecklistEntry = { id: string; text: string; done: boolean };
 
 export type LinkEntry = {
@@ -39,6 +76,8 @@ export type Item = {
   /** ISO date for anything that runs over a window. Null for a single day. */
   end: string | null;
   where: string | null;
+  category: Category;
+  weight: Weight;
   budget: number;
   spent: number;
   people: string[];
@@ -80,4 +119,26 @@ export function emptyYear(year: number): YearPlan {
 
 export function newId(prefix = "i"): string {
   return `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+}
+
+/**
+ * Fill in anything a stored file predates. Plans live in the user's own Drive
+ * and nobody is going to run a migration on them, so every read goes through
+ * here and a file written months ago stays readable forever.
+ */
+export function hydrate(plan: YearPlan): YearPlan {
+  return {
+    ...plan,
+    items: plan.items.map((raw) => {
+      const item = raw as Item;
+      return {
+        ...item,
+        category: item.category ?? KIND_CATEGORY[item.kind] ?? "event",
+        weight: item.weight ?? "normal",
+        checklist: item.checklist ?? [],
+        links: item.links ?? [],
+        people: item.people ?? [],
+      };
+    }),
+  };
 }

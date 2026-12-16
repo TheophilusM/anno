@@ -16,8 +16,13 @@
  */
 
 import {
+  CATEGORIES,
+  KIND_CATEGORY,
   KINDS,
+  WEIGHTS,
   newId,
+  type Category,
+  type Weight,
   type ChecklistEntry,
   type Item,
   type Kind,
@@ -32,6 +37,8 @@ export type ItemExport = {
   date: string;
   end: string | null;
   where: string | null;
+  category: Category;
+  weight: Weight;
   budget: number;
   spent: number;
   people: string[];
@@ -52,6 +59,8 @@ export function toExport(item: Item): ItemExport {
     date: item.date,
     end: item.end,
     where: item.where,
+    category: item.category,
+    weight: item.weight,
     budget: item.budget,
     spent: item.spent,
     people: item.people,
@@ -77,6 +86,8 @@ export function schemaText(year: number): string {
       date: `${year}-03-14`,
       end: `null, or ${year}-03-21 for something that runs over a window`,
       where: "string or null",
+      category: Object.keys(CATEGORIES).join(" | "),
+      weight: Object.keys(WEIGHTS).join(" | "),
       budget: 0,
       spent: 0,
       people: ["string"],
@@ -142,6 +153,22 @@ function checkOne(raw: unknown, at: string): { item: ItemExport } | Problem[] {
     }
   }
 
+  const category = o.category;
+  if (category !== undefined && (typeof category !== "string" || !(category in CATEGORIES))) {
+    problems.push({
+      path: p("category"),
+      message: `Must be one of ${Object.keys(CATEGORIES).join(", ")}.`,
+    });
+  }
+
+  const weight = o.weight;
+  if (weight !== undefined && (typeof weight !== "string" || !(weight in WEIGHTS))) {
+    problems.push({
+      path: p("weight"),
+      message: `Must be one of ${Object.keys(WEIGHTS).join(", ")}.`,
+    });
+  }
+
   for (const f of ["budget", "spent"] as const) {
     const v = o[f];
     if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v) || v < 0)) {
@@ -196,6 +223,8 @@ function checkOne(raw: unknown, at: string): { item: ItemExport } | Problem[] {
       date: date as string,
       end: (end as string | null) ?? null,
       where: typeof o.where === "string" && o.where.trim() ? o.where.trim() : null,
+      category: (category as Category) ?? KIND_CATEGORY[kind as keyof typeof KIND_CATEGORY],
+      weight: (weight as Weight) ?? "normal",
       budget: typeof o.budget === "number" ? o.budget : 0,
       spent: typeof o.spent === "number" ? o.spent : 0,
       people: Array.isArray(people) ? (people as string[]).map((s) => s.trim()).filter(Boolean) : [],
@@ -292,6 +321,8 @@ export function applyImport(incoming: ItemExport[], existing: Item[]): Item[] {
       date: one.date,
       end: one.end,
       where: one.where,
+      category: one.category,
+      weight: one.weight,
       budget: one.budget,
       spent: one.spent,
       people: one.people,

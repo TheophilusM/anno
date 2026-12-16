@@ -32,6 +32,8 @@ import { seedYear } from "./seed";
 import { applyImport as foldIn, type ItemExport } from "./item-json";
 import {
   emptyYear,
+  hydrate,
+  KIND_CATEGORY,
   newId,
   type Account,
   type Item,
@@ -146,7 +148,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
 
   const loadFromDrive = useCallback(async (y: number) => {
     const found = await drive.readYear(y);
-    setPlan(found ?? emptyYear(y));
+    setPlan(found ? hydrate(found) : emptyYear(y));
     setYear(y);
     const list = await drive.listYears();
     setYears(list.includes(y) ? list : [y, ...list].sort((a, b) => b - a));
@@ -155,7 +157,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   const loadFromLocal = useCallback((y: number) => {
     try {
       const raw = localStorage.getItem(`${DEMO_KEY}.${y}`);
-      setPlan(raw ? (JSON.parse(raw) as YearPlan) : seedYear(y));
+      setPlan(raw ? hydrate(JSON.parse(raw) as YearPlan) : seedYear(y));
     } catch {
       setPlan(seedYear(y));
     }
@@ -324,6 +326,8 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
           date: c.date,
           end: c.end,
           where: c.where,
+          category: KIND_CATEGORY[c.kind] ?? "event",
+          weight: "normal" as const,
           budget: 0,
           spent: 0,
           people: [],

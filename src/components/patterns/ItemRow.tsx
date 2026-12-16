@@ -9,7 +9,8 @@
 
 import Link from "next/link";
 import { format } from "date-fns";
-import { KINDS, type Item } from "@/lib/types";
+import { CATEGORIES, WEIGHTS, type Item } from "@/lib/types";
+import { KINDS } from "@/lib/types";
 import { KIND_COLOR } from "@/lib/colors";
 import { day, money, progress, whenLabel, itemStatus } from "@/lib/format";
 import { StatusPill } from "@/components/ui/StatusPill";
@@ -23,6 +24,26 @@ export function KindChip({ kind }: { kind: Item["kind"] }) {
     >
       <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: hex }} />
       {KINDS[kind].label}
+    </span>
+  );
+}
+
+/**
+ * Minor and major are worth seeing at a glance; normal is the bulk of the year
+ * and a badge on every row would be noise.
+ */
+export function WeightMark({ weight }: { weight: Item["weight"] }) {
+  if (weight === "normal") return null;
+  const major = weight === "major";
+  return (
+    <span
+      className={
+        major
+          ? "inline-flex items-center rounded-md border border-[#E39E09]/30 bg-[#E39E09]/10 px-1.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-[#B57C07]"
+          : "inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400"
+      }
+    >
+      {WEIGHTS[weight].label}
     </span>
   );
 }
@@ -55,6 +76,8 @@ export function ItemRow({ item }: { item: Item }) {
         </div>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[12px] text-slate-500">
           <KindChip kind={item.kind} />
+          <span className="font-semibold text-[#69839B]">{CATEGORIES[item.category].label}</span>
+          <WeightMark weight={item.weight} />
           {item.where && <span className="truncate">{item.where}</span>}
           {item.end && <span className="tabular-nums">{whenLabel(item)}</span>}
           {p && (

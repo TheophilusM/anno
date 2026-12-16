@@ -12,7 +12,19 @@
 
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
-import { KINDS, KIND_KEYS, type Item, type Kind } from "@/lib/types";
+import {
+  CATEGORIES,
+  CATEGORY_KEYS,
+  KINDS,
+  KIND_CATEGORY,
+  KIND_KEYS,
+  WEIGHTS,
+  WEIGHT_KEYS,
+  type Category,
+  type Item,
+  type Kind,
+  type Weight,
+} from "@/lib/types";
 import { KIND_COLOR } from "@/lib/colors";
 import { usePlan } from "@/lib/plan-store";
 import { cn } from "@/lib/utils";
@@ -29,6 +41,8 @@ const REMINDERS = [
 
 type Draft = {
   kind: Kind;
+  category: Category;
+  weight: Weight;
   title: string;
   date: string;
   end: string;
@@ -44,6 +58,8 @@ function toDraft(item: Item | null, year: number): Draft {
   if (!item) {
     return {
       kind: "celebration",
+      category: "event",
+      weight: "normal",
       title: "",
       date: `${year}-01-01`,
       end: "",
@@ -57,6 +73,8 @@ function toDraft(item: Item | null, year: number): Draft {
   }
   return {
     kind: item.kind,
+    category: item.category,
+    weight: item.weight,
     title: item.title,
     date: item.date,
     end: item.end ?? "",
@@ -102,6 +120,8 @@ export function ItemDialog({
     if (!draft.title.trim()) return;
     const shared = {
       kind: draft.kind,
+      category: draft.category,
+      weight: draft.weight,
       title: draft.title.trim(),
       date: draft.date,
       end: draft.end || null,
@@ -154,7 +174,13 @@ export function ItemDialog({
                   <button
                     key={k}
                     type="button"
-                    onClick={() => set("kind", k)}
+                    onClick={() =>
+                      setDraft((d) => ({
+                        ...d,
+                        kind: k,
+                        category: d.category === KIND_CATEGORY[d.kind] ? KIND_CATEGORY[k] : d.category,
+                      }))
+                    }
                     className={cn(
                       "flex flex-col items-center gap-1.5 rounded-lg border px-2 py-2.5 text-[12px] font-semibold transition-all",
                       on ? "text-slate-900" : "border-primary/15 bg-white text-slate-500 hover:bg-slate-50",
@@ -188,6 +214,45 @@ export function ItemDialog({
             <div className="space-y-1.5">
               <Label htmlFor="f-end">Ends, if it runs</Label>
               <Input id="f-end" type="date" value={draft.end} onChange={(e) => set("end", e.target.value)} />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="f-category">Category</Label>
+              <Select
+                id="f-category"
+                className="w-full"
+                value={draft.category}
+                onChange={(e) => set("category", e.target.value as Category)}
+              >
+                {CATEGORY_KEYS.map((c) => (
+                  <option key={c} value={c}>
+                    {CATEGORIES[c].label}
+                  </option>
+                ))}
+              </Select>
+              <p className="text-[11.5px] leading-snug text-slate-400">
+                {CATEGORIES[draft.category].hint}
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="f-weight">How big</Label>
+              <Select
+                id="f-weight"
+                className="w-full"
+                value={draft.weight}
+                onChange={(e) => set("weight", e.target.value as Weight)}
+              >
+                {WEIGHT_KEYS.map((w) => (
+                  <option key={w} value={w}>
+                    {WEIGHTS[w].label}
+                  </option>
+                ))}
+              </Select>
+              <p className="text-[11.5px] leading-snug text-slate-400">
+                {WEIGHTS[draft.weight].hint}
+              </p>
             </div>
           </div>
 

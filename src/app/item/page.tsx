@@ -30,14 +30,14 @@ import {
   X,
 } from "lucide-react";
 import { usePlan } from "@/lib/plan-store";
-import { KINDS, type Item } from "@/lib/types";
+import { CATEGORIES, KINDS, type Item } from "@/lib/types";
 import { KIND_COLOR } from "@/lib/colors";
 import { day, itemStatus, money, progress, whenLabel } from "@/lib/format";
 import { Button, Card, CardHead, Input } from "@/components/ui/primitives";
 import { KPICard, KPIRow } from "@/components/patterns/KPICard";
 import { PageActions } from "@/components/patterns/PageActions";
 import { StatusPill } from "@/components/ui/StatusPill";
-import { KindChip } from "@/components/patterns/ItemRow";
+import { KindChip, WeightMark } from "@/components/patterns/ItemRow";
 import { ItemDialog } from "@/components/patterns/ItemDialog";
 import { JsonDialog } from "@/components/patterns/JsonDialog";
 import { folderUrl } from "@/lib/drive";
@@ -143,6 +143,10 @@ function ItemPage() {
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <KindChip kind={item.kind} />
+              <span className="text-[12px] font-semibold text-[#69839B]">
+                {CATEGORIES[item.category].label}
+              </span>
+              <WeightMark weight={item.weight} />
               <span className="text-[12px] font-semibold tabular-nums text-slate-500">
                 {whenLabel(item)}
               </span>

@@ -18,7 +18,7 @@
  * capped, because a long year would otherwise grow the prompt without bound.
  */
 
-import { KIND_KEYS, type Item } from "./types";
+import { CATEGORY_KEYS, KIND_KEYS, WEIGHT_KEYS, type Item } from "./types";
 
 const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
 export const DEFAULT_MODEL = "gemini-2.5-flash";
@@ -41,6 +41,18 @@ const ITEM_FIELDS = {
   date: { type: "STRING", description: "The day it happens or starts, as yyyy-mm-dd." },
   end: { type: "STRING", description: "Last day, yyyy-mm-dd, only for something spanning days." },
   where: { type: "STRING", description: "Place, if one was mentioned." },
+  category: {
+    type: "STRING",
+    enum: CATEGORY_KEYS as unknown as string[],
+    description:
+      "What sort of commitment it is. event: happens on a day regardless. task: something to get done. project: runs over weeks. goal: something to reach by a date.",
+  },
+  weight: {
+    type: "STRING",
+    enum: WEIGHT_KEYS as unknown as string[],
+    description:
+      "How big it is for them. minor: an hour or a phone call. normal: ordinary. major: it shapes the month. Default to normal unless they say.",
+  },
   budget: { type: "NUMBER", description: "What it is expected to cost." },
   spent: { type: "NUMBER", description: "What has already been spent on it." },
   people: { type: "ARRAY", items: { type: "STRING" }, description: "Who is involved." },

@@ -25,7 +25,15 @@ import {
   Wallet,
 } from "lucide-react";
 import { usePlan } from "@/lib/plan-store";
-import { KINDS, KIND_KEYS, type Item } from "@/lib/types";
+import {
+  CATEGORIES,
+  CATEGORY_KEYS,
+  KINDS,
+  KIND_KEYS,
+  WEIGHTS,
+  WEIGHT_KEYS,
+  type Item,
+} from "@/lib/types";
 import { money, nights, progress } from "@/lib/format";
 import { Button, Card, Input, Select } from "@/components/ui/primitives";
 import { PageBanner } from "@/components/patterns/PageBanner";
@@ -46,11 +54,12 @@ const TAB_FILTER: Record<string, (i: Item) => boolean> = {
 };
 
 function toCsv(items: Item[]): string {
-  const head = ["Date", "Ends", "Kind", "Title", "Where", "Budget", "Spent", "People", "Done", "Total", "Notes"];
+  const head = ["Date", "Ends", "Kind", "Category", "Size", "Title", "Where", "Budget", "Spent", "People", "Done", "Total", "Notes"];
   const rows = items.map((i) => {
     const p = progress(i);
     return [
-      i.date, i.end ?? "", KINDS[i.kind].label, i.title, i.where ?? "",
+      i.date, i.end ?? "", KINDS[i.kind].label, CATEGORIES[i.category].label,
+      WEIGHTS[i.weight].label, i.title, i.where ?? "",
       String(i.budget), String(i.spent), i.people.join("; "),
       String(p?.done ?? 0), String(p?.total ?? 0), i.note.replace(/\s+/g, " "),
     ];
@@ -65,6 +74,8 @@ export default function EverythingPage() {
   const [tab, setTab] = useState("all");
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState("all");
+  const [category, setCategory] = useState("all");
+  const [weight, setWeight] = useState("all");
   const [page, setPage] = useState(0);
   const [adding, setAdding] = useState(false);
   const [json, setJson] = useState(false);
@@ -81,14 +92,16 @@ export default function EverythingPage() {
     () =>
       inTab.filter((i) => {
         if (kind !== "all" && i.kind !== kind) return false;
+        if (category !== "all" && i.category !== category) return false;
+        if (weight !== "all" && i.weight !== weight) return false;
         if (!query) return true;
         const hay = `${i.title} ${i.where ?? ""} ${i.note} ${i.people.join(" ")}`;
         return hay.toLowerCase().includes(query.toLowerCase());
       }),
-    [inTab, kind, query],
+    [inTab, kind, category, weight, query],
   );
 
-  useEffect(() => setPage(0), [tab, query, kind]);
+  useEffect(() => setPage(0), [tab, query, kind, category, weight]);
 
   const totals = useMemo(() => {
     const budget = shown.reduce((s, i) => s + i.budget, 0);
@@ -107,7 +120,11 @@ export default function EverythingPage() {
     { id: "open", label: "Outstanding", icon: ListChecks, count: plan.items.filter(TAB_FILTER.open!).length },
   ];
 
-  const filtersOn = (kind !== "all" ? 1 : 0) + (query ? 1 : 0);
+  const filtersOn =
+    (kind !== "all" ? 1 : 0) +
+    (category !== "all" ? 1 : 0) +
+    (weight !== "all" ? 1 : 0) +
+    (query ? 1 : 0);
   const paged = shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
 
   function download() {
@@ -169,6 +186,26 @@ export default function EverythingPage() {
           </div>
         }
       >
+        <Filter label="Category" htmlFor="all-category">
+          <Select id="all-category" value={category} onChange={(e) => setCategory(e.target.value)}>
+            <option value="all">Any category</option>
+            {CATEGORY_KEYS.map((c) => (
+              <option key={c} value={c}>
+                {CATEGORIES[c].label}
+              </option>
+            ))}
+          </Select>
+        </Filter>
+        <Filter label="How big" htmlFor="all-weight">
+          <Select id="all-weight" value={weight} onChange={(e) => setWeight(e.target.value)}>
+            <option value="all">Any size</option>
+            {WEIGHT_KEYS.map((w) => (
+              <option key={w} value={w}>
+                {WEIGHTS[w].label}
+              </option>
+            ))}
+          </Select>
+        </Filter>
         <Filter label="Kind" htmlFor="all-kind">
           <Select id="all-kind" value={kind} onChange={(e) => setKind(e.target.value)}>
             <option value="all">All kinds</option>
@@ -185,6 +222,8 @@ export default function EverythingPage() {
             onClick={() => {
               setQuery("");
               setKind("all");
+              setCategory("all");
+              setWeight("all");
             }}
           >
             Clear {filtersOn}

@@ -34,7 +34,17 @@ import { usePlan } from "@/lib/plan-store";
 import { ask, type ToolCall, type Turn } from "@/lib/gemini";
 import { getSecret, recallFromSession, rememberForSession, secretState } from "@/lib/vault";
 import { dictationAvailable, hush, listen, say, speechOutAvailable, type Dictation } from "@/lib/speech";
-import { KIND_KEYS, newId, type Item, type Kind } from "@/lib/types";
+import {
+  CATEGORIES,
+  KIND_CATEGORY,
+  KIND_KEYS,
+  WEIGHTS,
+  newId,
+  type Category,
+  type Item,
+  type Kind,
+  type Weight,
+} from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Button, Input } from "@/components/ui/primitives";
 
@@ -100,6 +110,12 @@ export function Assistant() {
           date: a.date,
           end: typeof a.end === "string" && a.end ? a.end : null,
           where: typeof a.where === "string" && a.where.trim() ? a.where.trim() : null,
+          category:
+            typeof a.category === "string" && a.category in CATEGORIES
+              ? (a.category as Category)
+              : KIND_CATEGORY[kind],
+          weight:
+            typeof a.weight === "string" && a.weight in WEIGHTS ? (a.weight as Weight) : "normal",
           budget: typeof a.budget === "number" ? a.budget : 0,
           spent: typeof a.spent === "number" ? a.spent : 0,
           people: asStrings(a.people),
@@ -122,6 +138,9 @@ export function Assistant() {
         if (typeof a.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(a.date)) patch.date = a.date;
         if (typeof a.end === "string") patch.end = a.end || null;
         if (typeof a.where === "string") patch.where = a.where.trim() || null;
+        if (typeof a.category === "string" && a.category in CATEGORIES)
+          patch.category = a.category as Category;
+        if (typeof a.weight === "string" && a.weight in WEIGHTS) patch.weight = a.weight as Weight;
         if (typeof a.budget === "number") patch.budget = a.budget;
         if (typeof a.spent === "number") patch.spent = a.spent;
         if (Array.isArray(a.people)) patch.people = asStrings(a.people);
