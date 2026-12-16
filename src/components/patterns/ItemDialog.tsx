@@ -10,8 +10,9 @@
  * people the app twice.
  */
 
-import { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { formatISO } from "date-fns";
+import { ChevronDown, X } from "lucide-react";
 import {
   CATEGORIES,
   CATEGORY_KEYS,
@@ -25,21 +26,12 @@ import {
   type Kind,
   type Weight,
 } from "@/lib/types";
-import { KIND_COLOR } from "@/lib/colors";
+import { money } from "@/lib/format";
 import { usePlan } from "@/lib/plan-store";
-import { cn } from "@/lib/utils";
 import { Button, Input, Label, Textarea } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/Select";
 import { REPEATS, REPEAT_KEYS, type Repeat } from "@/lib/repeat";
-
-const REMINDERS = [
-  "none",
-  "1 week before",
-  "2 weeks before",
-  "1 month before",
-  "3 months before",
-  "On the day",
-];
+import { REMINDERS } from "@/lib/reminders";
 
 type Draft = {
   kind: Kind;
@@ -59,8 +51,9 @@ type Draft = {
   remind: string;
 };
 
-function toDraft(item: Item | null, year: number): Draft {
+function toDraft(item: Item | null, year: number, initialDate?: string): Draft {
   if (!item) {
+    const today = new Date();
     return {
       kind: "celebration",
       repeat: "none",
@@ -69,14 +62,14 @@ function toDraft(item: Item | null, year: number): Draft {
       category: "event",
       weight: "normal",
       title: "",
-      date: `${year}-01-01`,
+      date: initialDate ?? (today.getFullYear() === year ? formatISO(today, { representation: "date" }) : `${year}-01-01`),
       end: "",
       where: "",
       budget: "",
       spent: "",
       people: "",
       note: "",
-      remind: "1 month before",
+      remind: "4 weeks before",
     };
   }
   return {
@@ -101,34 +94,53 @@ function toDraft(item: Item | null, year: number): Draft {
 export function ItemDialog({
   open,
   editing,
+  initialDate,
+  onSaved,
   onClose,
 }: {
   open: boolean;
   editing: Item | null;
+  initialDate?: string;
+  onSaved?: (date: string) => void;
   onClose: () => void;
 }) {
-  const { year, addItemForDate, patchItem } = usePlan();
-  const [draft, setDraft] = useState<Draft>(() => toDraft(editing, year));
+  const { year, addItemForDate, patchItem, patchSeries } = usePlan();
+  const [draft, setDraft] = useState<Draft>(() => toDraft(editing, year, initialDate));
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [applyLater, setApplyLater] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
-    if (open) setDraft(toDraft(editing, year));
-  }, [open, editing, year]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+    const el = dialog.current;
+    if (!open || !el) return;
+    setDraft(toDraft(editing, year, initialDate));
+    setApplyLater(false);
+    setError("");
+    el.showModal();
+    el.querySelector<HTMLInputElement>("#f-title")?.focus();
+    return () => el.close();
+  }, [open, editing, year, initialDate]);
 
   if (!open) return null;
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) =>
     setDraft((d) => ({ ...d, [k]: v }));
 
-  function submit(e: React.FormEvent) {
+  const recurring = editing?.repeat && editing.repeat !== "none";
+  const cadenceChanged = recurring && draft.repeat !== editing.repeat;
+  const expenses = (editing?.expenses ?? []).reduce((sum, x) => sum + Math.round(x.amount * 100), 0) / 100;
+  const reminders = REMINDERS.includes(draft.remind) ? REMINDERS : [...REMINDERS, draft.remind];
+
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!draft.title.trim()) return;
+    if (saving || !draft.title.trim()) return;
+    if (editing?.repeat === "monthly" && draft.date.slice(0, 7) !== editing.date.slice(0, 7)) {
+      return setError("Choose a date in the same month for this monthly plan.");
+    }
+    if (Number(draft.spent) < expenses) {
+      return setError(`The expenses already add up to ${money(expenses)}. Edit the expenses first.`);
+    }
     const shared = {
       kind: draft.kind,
       repeat: draft.repeat,
@@ -149,28 +161,45 @@ export function ItemDialog({
       note: draft.note.trim(),
       remind: draft.remind,
     };
-    if (editing) patchItem(editing.id, shared);
-    else void addItemForDate({ ...shared, checklist: [], links: [] });
-    onClose();
+    setSaving(true);
+    setError("");
+    try {
+      if (!editing) await addItemForDate({ ...shared, checklist: [], links: [] });
+      else if (cadenceChanged || applyLater) await patchSeries(editing.id, shared);
+      else await patchItem(editing.id, shared);
+      onSaved?.(draft.date);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save this plan.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
-    <div
+    <dialog
+      ref={dialog}
       data-modal-open
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#0b0e14]/60 p-0 backdrop-blur-sm sm:items-center sm:p-5"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      aria-labelledby="plan-dialog-title"
+      className="fixed inset-0 mx-auto mt-auto mb-0 max-h-[94dvh] w-full max-w-[540px] overflow-visible rounded-t-2xl border border-border bg-card p-0 text-foreground shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm sm:my-auto sm:rounded-2xl"
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!saving) onClose();
+      }}
+      onMouseDown={(e) => !saving && e.target === e.currentTarget && onClose()}
     >
       <form
         onSubmit={submit}
-        className="yp-rise max-h-[92vh] w-full max-w-[560px] overflow-y-auto rounded-t-[16px] border border-primary/20 bg-card shadow-2xl sm:rounded-[14px]"
+        className="yp-rise flex max-h-[92dvh] flex-col"
       >
-        <div className="sticky top-0 flex items-center justify-between border-b border-primary/10 bg-card px-5 py-4">
-          <h2 className="text-[15px] font-bold tracking-tight text-foreground">
-            {editing ? "Edit this" : `Add to ${year}`}
+        <div className="flex items-center justify-between border-b border-border px-5 py-3">
+          <h2 id="plan-dialog-title" className="text-base font-bold tracking-tight">
+            {editing ? "Edit plan" : `Add to ${year}`}
           </h2>
           <button
             type="button"
             onClick={onClose}
+            disabled={saving}
             aria-label="Close"
             className="rounded-lg p-1.5 text-muted-foreground/75 hover:bg-muted hover:text-foreground/85"
           >
@@ -178,43 +207,12 @@ export function ItemDialog({
           </button>
         </div>
 
-        <div className="space-y-4 px-5 py-5">
-          <div className="space-y-2">
-            <Label>What kind of thing is it</Label>
-            <div className="grid grid-cols-3 gap-2">
-              {KIND_KEYS.map((k) => {
-                const on = draft.kind === k;
-                const hex = KIND_COLOR[k]!;
-                return (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() =>
-                      setDraft((d) => ({
-                        ...d,
-                        kind: k,
-                        category: d.category === KIND_CATEGORY[d.kind] ? KIND_CATEGORY[k] : d.category,
-                      }))
-                    }
-                    className={cn(
-                      "flex flex-col items-center gap-1.5 rounded-lg border px-2 py-2.5 text-[12px] font-semibold transition-all",
-                      on ? "text-foreground" : "border-primary/15 bg-card text-muted-foreground hover:bg-muted",
-                    )}
-                    style={on ? { borderColor: hex, backgroundColor: `${hex}0F` } : undefined}
-                  >
-                    <span className="text-[16px] leading-none">{KINDS[k].emoji}</span>
-                    {KINDS[k].label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
+        <div className="space-y-4 overflow-y-auto px-4 py-5 sm:px-5">
           <div className="space-y-1.5">
             <Label htmlFor="f-title">Title</Label>
             <Input
               id="f-title"
-              autoFocus
+              required
               value={draft.title}
               onChange={(e) => set("title", e.target.value)}
               placeholder={draft.kind === "trip" ? "Cape Town, family week" : "Tendai's eighth birthday"}
@@ -224,154 +222,221 @@ export function ItemDialog({
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="f-date">Date</Label>
-              <Input id="f-date" type="date" value={draft.date} onChange={(e) => set("date", e.target.value)} />
+              <Input id="f-date" required type="date" className="min-w-0 px-2" value={draft.date} onChange={(e) => set("date", e.target.value)} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="f-end">Ends, if it runs</Label>
-              <Input id="f-end" type="date" value={draft.end} onChange={(e) => set("end", e.target.value)} />
+              <Label htmlFor="f-kind">Kind</Label>
+              <Select
+                id="f-kind"
+                value={draft.kind}
+                onChange={(v) => {
+                  const kind = v as Kind;
+                  setDraft((d) => ({
+                    ...d, kind,
+                    category: d.category === KIND_CATEGORY[d.kind] ? KIND_CATEGORY[kind] : d.category,
+                  }));
+                }}
+                options={KIND_KEYS.map((k) => ({ value: k, label: KINDS[k].label }))}
+              />
             </div>
           </div>
 
-          {draft.category === "appointment" && (
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="f-time">Time</Label>
-                <Input
-                  id="f-time"
-                  type="time"
-                  value={draft.time}
-                  onChange={(e) => set("time", e.target.value)}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="f-minutes">How long, in minutes</Label>
-                <Input
-                  id="f-minutes"
-                  type="number"
-                  inputMode="numeric"
-                  placeholder="60"
-                  value={draft.minutes}
-                  onChange={(e) => set("minutes", e.target.value)}
-                />
-              </div>
+          {recurring && (
+            <div className="space-y-1.5">
+              <Label htmlFor="f-scope">Apply changes to</Label>
+              <Select
+                id="f-scope"
+                value={cadenceChanged || applyLater ? "future" : "this"}
+                disabled={!!cadenceChanged}
+                onChange={(value) => setApplyLater(value === "future")}
+                options={[
+                  { value: "this", label: "Only this one" },
+                  { value: "future", label: "This and later occurrences" },
+                ]}
+              />
+              {cadenceChanged && (
+                <p className="text-xs text-muted-foreground">
+                  Future copies with edits, spending or links stay as separate plans. Other future copies will be removed.
+                </p>
+              )}
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="f-category">Category</Label>
-              <Select
-                id="f-category"
-                value={draft.category}
-                onChange={(v) => set("category", v as Category)}
-                options={CATEGORY_KEYS.map((c) => ({
-                  value: c,
-                  label: CATEGORIES[c].label,
-                  hint: CATEGORIES[c].hint,
-                }))}
-              />
-              <p className="text-[11.5px] leading-snug text-muted-foreground/75">
-                {CATEGORIES[draft.category].hint}
-              </p>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="f-weight">How big</Label>
-              <Select
-                id="f-weight"
-                value={draft.weight}
-                onChange={(v) => set("weight", v as Weight)}
-                options={WEIGHT_KEYS.map((w) => ({
-                  value: w,
-                  label: WEIGHTS[w].label,
-                  hint: WEIGHTS[w].hint,
-                }))}
-              />
-              <p className="text-[11.5px] leading-snug text-muted-foreground/75">
-                {WEIGHTS[draft.weight].hint}
-              </p>
-            </div>
-          </div>
+          <details open={!!editing} className="group space-y-4">
+            <summary className="flex cursor-pointer list-none items-center gap-2 text-[13px] font-semibold text-primary">
+              <ChevronDown size={16} className="transition-transform group-open:rotate-180" />
+              More details
+              <span className="ml-auto text-xs font-normal text-muted-foreground group-open:hidden">Budget, reminders, notes</span>
+            </summary>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="f-where">Where</Label>
-              <Input id="f-where" value={draft.where} onChange={(e) => set("where", e.target.value)} placeholder="Optional" />
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="f-end">End date</Label>
+                <Input id="f-end" type="date" className="min-w-0 px-2" min={draft.date} value={draft.end} onChange={(e) => set("end", e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="f-where">Where</Label>
+                <Input id="f-where" value={draft.where} onChange={(e) => set("where", e.target.value)} placeholder="Optional" />
+              </div>
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="f-budget">Budget</Label>
-              <Input
-                id="f-budget"
-                type="number"
-                inputMode="decimal"
-                value={draft.budget}
-                onChange={(e) => set("budget", e.target.value)}
-                placeholder="0"
-              />
-            </div>
-          </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="f-people">Who is in it</Label>
-              <Input
-                id="f-people"
-                value={draft.people}
-                onChange={(e) => set("people", e.target.value)}
-                placeholder="Comma separated"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="f-remind">Remind me</Label>
-              <Select
-                id="f-remind"
-                value={draft.remind}
-                onChange={(v) => set("remind", v)}
-                options={REMINDERS.map((r) => ({ value: r, label: r }))}
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="f-repeat">Repeats</Label>
-            <Select
-              id="f-repeat"
-              value={draft.repeat}
-              onChange={(v) => set("repeat", v as Repeat)}
-              options={REPEAT_KEYS.map((r) => ({
-                value: r,
-                label: REPEATS[r].label,
-                hint: REPEATS[r].hint,
-              }))}
-            />
-            {draft.repeat !== "none" && (
-              <p className="text-[11.5px] leading-snug text-muted-foreground/75">
-                A copy is written into each later year the first time you open it, with
-                nothing ticked. Earlier years are left alone.
-              </p>
+            {(draft.category === "appointment" || draft.time) && (
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="f-time">Time</Label>
+                  <Input
+                    id="f-time"
+                    type="time"
+                    value={draft.time}
+                    onChange={(e) => set("time", e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="f-minutes">How long, in minutes</Label>
+                  <Input
+                    id="f-minutes"
+                    type="number"
+                    min="1"
+                    inputMode="numeric"
+                    placeholder="60"
+                    value={draft.minutes}
+                    onChange={(e) => set("minutes", e.target.value)}
+                  />
+                </div>
+              </div>
             )}
-          </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="f-note">Notes</Label>
-            <Textarea
-              id="f-note"
-              rows={3}
-              value={draft.note}
-              onChange={(e) => set("note", e.target.value)}
-              placeholder="Why it matters, and what you have decided so far"
-            />
-          </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="f-category">Category</Label>
+                <Select
+                  id="f-category"
+                  value={draft.category}
+                  onChange={(v) => set("category", v as Category)}
+                  options={CATEGORY_KEYS.map((c) => ({
+                    value: c,
+                    label: CATEGORIES[c].label,
+                    hint: CATEGORIES[c].hint,
+                  }))}
+                />
+                <p className="text-[11.5px] leading-snug text-muted-foreground/75">
+                  {CATEGORIES[draft.category].hint}
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="f-weight">How big</Label>
+                <Select
+                  id="f-weight"
+                  value={draft.weight}
+                  onChange={(v) => set("weight", v as Weight)}
+                  options={WEIGHT_KEYS.map((w) => ({
+                    value: w,
+                    label: WEIGHTS[w].label,
+                    hint: WEIGHTS[w].hint,
+                  }))}
+                />
+                <p className="text-[11.5px] leading-snug text-muted-foreground/75">
+                  {WEIGHTS[draft.weight].hint}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="f-budget">Budget ($)</Label>
+                <Input
+                  id="f-budget"
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="0.01"
+                  value={draft.budget}
+                  onChange={(e) => set("budget", e.target.value)}
+                  placeholder="0"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="f-spent">Total spent ($)</Label>
+                <Input
+                  id="f-spent"
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="0.01"
+                  value={draft.spent}
+                  onChange={(e) => set("spent", e.target.value)}
+                  placeholder="0"
+                />
+                {expenses > 0 && (
+                  <p className="text-xs text-muted-foreground">Includes {money(expenses)} in expenses.</p>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="f-people">Who is in it</Label>
+                <Input
+                  id="f-people"
+                  value={draft.people}
+                  onChange={(e) => set("people", e.target.value)}
+                  placeholder="Comma separated"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="f-remind">Remind me</Label>
+                <Select
+                  id="f-remind"
+                  value={draft.remind}
+                  onChange={(v) => set("remind", v)}
+                  options={reminders.map((r) => ({ value: r, label: r === "none" ? "No reminder" : r }))}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="f-repeat">Repeats</Label>
+              <Select
+                id="f-repeat"
+                value={draft.repeat}
+                onChange={(v) => set("repeat", v as Repeat)}
+                options={REPEAT_KEYS.map((r) => ({
+                  value: r,
+                  label: REPEATS[r].label,
+                  hint: REPEATS[r].hint,
+                }))}
+              />
+              {draft.repeat !== "none" && (
+                <p className="text-[11.5px] leading-snug text-muted-foreground/75">
+                  {draft.repeat === "monthly" ? "Repeats each month from this date. " : "Repeats each year. "}
+                  Each copy starts with no spending and an open checklist.
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="f-note">Notes</Label>
+              <Textarea
+                id="f-note"
+                rows={3}
+                value={draft.note}
+                onChange={(e) => set("note", e.target.value)}
+                placeholder="Why it matters, and what you have decided so far"
+              />
+            </div>
+          </details>
         </div>
 
-        <div className="sticky bottom-0 flex justify-end gap-2 border-t border-primary/10 bg-card px-5 py-4">
-          <Button type="button" variant="ghost" onClick={onClose}>
+        {error && <p role="alert" className="px-5 pb-3 text-[13px] text-destructive">{error}</p>}
+        <div className="flex justify-end gap-2 border-t border-border px-5 py-4">
+          <Button type="button" variant="ghost" disabled={saving} onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" disabled={!draft.title.trim()}>
-            {editing ? "Save changes" : "Add it"}
+          <Button type="submit" variant="primary" disabled={saving || !draft.title.trim()}>
+            {saving ? "Saving..." : editing ? "Save changes" : "Add plan"}
           </Button>
         </div>
       </form>
-    </div>
+    </dialog>
   );
 }
