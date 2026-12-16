@@ -81,12 +81,18 @@ export function JsonDialog({
   const [copied, setCopied] = useState<string | null>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
 
+  // Only on the rising edge of open. Keyed on subjects.length as well, this
+  // fired again the moment an import changed the year, wiping the result the
+  // user had just been shown.
+  const wasOpen = useRef(false);
   useEffect(() => {
-    if (!open) return;
-    setMode(subjects.length ? startOn : "paste");
-    setText("");
-    setApplied(null);
-    setCopied(null);
+    if (open && !wasOpen.current) {
+      setMode(subjects.length ? startOn : "paste");
+      setText("");
+      setApplied(null);
+      setCopied(null);
+    }
+    wasOpen.current = open;
   }, [open, startOn, subjects.length]);
 
   useEffect(() => {
