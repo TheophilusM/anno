@@ -2,7 +2,7 @@
 
 **A year is a shape, not a to-do list.**
 
-[**Open Anno**](https://anno-planner.vercel.app) &middot; [Questions, answered](https://anno-planner.vercel.app/faq) &middot; MIT
+[**Open Anno**](https://annoplanner.com) &middot; [Questions, answered](https://annoplanner.com/faq) &middot; MIT
 
 Birthdays, trips, the fees that land in January, the project you keep meaning to
 start. One place that holds what you have decided will happen, what it will
@@ -34,7 +34,7 @@ there is no server. If this project were abandoned tomorrow, your year would
 still be a readable file in a folder you control.
 
 The code is public for the same reason. Every claim on the
-[questions page](https://anno-planner.vercel.app/faq) about where your data goes
+[questions page](https://annoplanner.com/faq) about where your data goes
 is a claim about code you can read.
 
 ## How it is put together
@@ -258,7 +258,7 @@ client for something I host.
 
 If you want to run it for yourself rather than use the hosted one, that is the
 expected case, not a workaround. The hosted copy at
-https://anno-planner.vercel.app exists so that someone can try it without
+https://annoplanner.com exists so that someone can try it without
 installing anything; it holds no data of yours either way.
 
 See CONTRIBUTING.md for what will and will not be merged.

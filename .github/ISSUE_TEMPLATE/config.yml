@@ -1,7 +1,7 @@
 blank_issues_enabled: true
 contact_links:
   - name: How Anno handles your data
-    url: https://anno-planner.vercel.app/faq
+    url: https://annoplanner.com/faq
     about: Where your year is stored, what is encrypted, and what it asks Google for.
   - name: Report a security problem privately
     url: https://github.com/TheophilusM/anno/security/advisories/new
