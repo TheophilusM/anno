@@ -47,6 +47,35 @@ and bring what is already in your calendar in as items. A pull cannot duplicate:
 anything already carrying its event id is skipped, and so is anything with the
 same title on the same day, which catches the item you typed by hand.
 
+**Categories and size.** Kind says what a thing is about; category says what
+sort of commitment it is - event, appointment, task, project, goal - which is
+the question you actually ask when deciding what to do this week. Size is minor,
+normal or major, and only the ends of that show on a row.
+
+**Appointments.** An item with a clock time becomes a timed calendar event
+rather than an all-day one, which is the only kind a phone alerts you about
+minutes beforehand.
+
+**Budgets.** One for the whole year, or one for a month. Lines you type
+yourself, and lines pulled from the year that report the item's own figures and
+stay right when you update the item. Income on the other tab, so a month tells
+you whether it works.
+
+**Sharing.** Grant someone access once - a Google address, one ACL rule they
+can revoke themselves - then tick item by item what they see. It runs over a
+calendar rather than the Drive file, because `drive.file` only shows an app the
+files it created, so a plan file their browser did not create is invisible to
+their copy of Anno. Read-only on purpose: two people editing with no server to
+arbitrate loses somebody's work. They can copy an item into their own year.
+
+**Reminders.** The reminder on an item travels into Google Calendar and Google
+alerts the phone. Anno also raises its own notification for today while it is
+open. There is no push when it is closed - that needs a server holding a
+subscription, and not having one is the point.
+
+**Installs as an app.** From inside the app, not from a browser menu, with the
+offer staying on the Storage page after it has been dismissed.
+
 **A JSON console.** Take one item out as JSON, hand it to a model with the
 schema that travels with it, paste what comes back. Nothing is applied until the
 paste has been read and what it would do is on screen.
