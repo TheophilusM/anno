@@ -10,6 +10,10 @@
  * else bundles hard right with the primary action last. The row wraps among
  * itself rather than becoming a column, until there is genuinely no room to
  * share a line, at which point each control takes its own full-width row.
+ *
+ * Full width is the point of that last part. A control stacked into its own
+ * row at 176px, with the rest of the row empty beside it, looks broken - so
+ * the fixed widths the call sites set are all sm: and up.
  */
 
 import { cn } from "@/lib/utils";
@@ -49,7 +53,7 @@ export function Filter({
   children: React.ReactNode;
 }) {
   return (
-    <div className="space-y-1.5">
+    <div className="w-full space-y-1.5 sm:w-auto">
       <label
         htmlFor={htmlFor}
         className="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"

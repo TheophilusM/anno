@@ -191,7 +191,7 @@ export default function EverythingPage() {
             id="all-category"
             value={category}
             onChange={setCategory}
-            className="w-44"
+            className="w-full sm:w-44"
             options={[
               { value: "all", label: "Any category" },
               ...CATEGORY_KEYS.map((c) => ({ value: c, label: CATEGORIES[c].label })),
@@ -203,7 +203,7 @@ export default function EverythingPage() {
             id="all-weight"
             value={weight}
             onChange={setWeight}
-            className="w-36"
+            className="w-full sm:w-36"
             options={[
               { value: "all", label: "Any size" },
               ...WEIGHT_KEYS.map((w) => ({ value: w, label: WEIGHTS[w].label })),
@@ -215,7 +215,7 @@ export default function EverythingPage() {
             id="all-kind"
             value={kind}
             onChange={setKind}
-            className="w-44"
+            className="w-full sm:w-44"
             options={[
               { value: "all", label: "All kinds" },
               ...KIND_KEYS.map((k) => ({ value: k, label: KINDS[k].label })),

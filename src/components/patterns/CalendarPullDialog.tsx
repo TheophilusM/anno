@@ -303,7 +303,7 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
                           </div>
                           <Select
                             aria-label="Kind"
-                            className="w-32 shrink-0"
+                            className="w-full sm:w-32 sm:shrink-0"
                             value={kind}
                             onChange={(v) => setKinds({ ...kinds, [key]: v as Kind })}
                             options={Object.entries(KINDS).map(([k, v]) => ({

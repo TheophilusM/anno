@@ -129,7 +129,7 @@ function Year({ scope }: { scope: string }) {
         <div className="flex gap-2">
           <Input autoFocus type="search" aria-label="Search the year" placeholder="Search the year" value={query}
             onChange={(e) => setQuery(e.target.value)} className="min-w-0 max-w-md" />
-          <Select aria-label="Kind" value={kind} onChange={setKind} className="w-36 shrink-0"
+          <Select aria-label="Kind" value={kind} onChange={setKind} className="w-full sm:w-36 sm:shrink-0"
             options={[{ value: "all", label: "All kinds" }, ...KIND_KEYS.map((k) => ({ value: k, label: KINDS[k].label }))]} />
         </div>
       )}

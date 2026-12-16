@@ -204,7 +204,7 @@ export default function SharingPage() {
                 id="sh-only"
                 value={only}
                 onChange={setOnly}
-                className="w-40"
+                className="w-full sm:w-40"
                 options={[
                   { value: "all", label: "Everything" },
                   { value: "shared", label: "Only shared" },
