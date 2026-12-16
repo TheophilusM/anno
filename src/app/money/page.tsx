@@ -223,7 +223,7 @@ export default function MoneyPage() {
       <PageActions>
         {showPlans ? (
           <>
-            <Filter label="Showing" htmlFor="m-new">
+            <Filter label="Showing" htmlFor="m-new" active={newMonth !== "year"}>
               <Select
                 id="m-new"
                 value={newMonth}

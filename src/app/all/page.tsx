@@ -184,7 +184,7 @@ export default function EverythingPage() {
           </div>
         }
       >
-        <Filter label="Category" htmlFor="all-category">
+        <Filter label="Category" htmlFor="all-category" active={category !== "all"}>
           <Select
             id="all-category"
             value={category}
@@ -196,7 +196,7 @@ export default function EverythingPage() {
             ]}
           />
         </Filter>
-        <Filter label="How big" htmlFor="all-weight">
+        <Filter label="How big" htmlFor="all-weight" active={weight !== "all"}>
           <Select
             id="all-weight"
             value={weight}
@@ -208,7 +208,7 @@ export default function EverythingPage() {
             ]}
           />
         </Filter>
-        <Filter label="Kind" htmlFor="all-kind">
+        <Filter label="Kind" htmlFor="all-kind" active={kind !== "all"}>
           <Select
             id="all-kind"
             value={kind}

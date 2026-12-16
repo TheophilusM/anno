@@ -209,7 +209,7 @@ export default function SharingPage() {
         </Button>
         {tab === "mine" && (
           <>
-            <Filter label="Showing" htmlFor="sh-only">
+            <Filter label="Showing" htmlFor="sh-only" active={only !== "all"}>
               <Select
                 id="sh-only"
                 value={only}
