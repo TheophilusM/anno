@@ -29,30 +29,39 @@ import {
   type LinkEntry,
   type YearPlan,
 } from "./types";
+import { REMINDERS } from "./reminders";
+import { skipKey, updateOccurrence } from "./repeat";
 
-export type ItemExport = {
-  id?: string;
-  kind: Kind;
-  title: string;
-  date: string;
-  end: string | null;
-  where: string | null;
-  time: string | null;
-  minutes: number | null;
-  repeat: "none" | "yearly" | "monthly";
-  category: Category;
-  weight: Weight;
-  budget: number;
-  spent: number;
-  people: string[];
-  note: string;
-  checklist: { text: string; done: boolean }[];
-  links: { title: string; source: LinkEntry["source"]; url?: string }[];
-  remind: string;
-};
+export type ItemExport = Omit<Item,
+  "id" | "createdAt" | "updatedAt" | "calendarEventId" | "sharedEventId" | "sourceCalendarId" | "sourceEventId"
+> & { id?: string };
 
 const SOURCES: LinkEntry["source"][] = ["Gmail", "Drive", "Link"];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+export function validId(value: unknown): value is string {
+  return typeof value === "string" && /^[a-zA-Z0-9_-]+$/.test(value);
+}
+
+export function record(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function validDate(value: unknown): value is string {
+  if (typeof value !== "string" || !DATE.test(value)) return false;
+  const parsed = new Date(value);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+export function timestamp(value: unknown): value is string {
+  return typeof value === "string" && validDate(value.slice(0, 10)) && Number.isFinite(Date.parse(value));
+}
+
+export function validSkips(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((key) =>
+    typeof key === "string" && /^[a-zA-Z0-9_-]+\|\d{4}(-(0[1-9]|1[0-2]))?$/.test(key),
+  );
+}
 
 export function toExport(item: Item): ItemExport {
   return {
@@ -65,14 +74,23 @@ export function toExport(item: Item): ItemExport {
     time: item.time ?? null,
     minutes: item.minutes ?? null,
     repeat: item.repeat ?? "none",
+    seriesId: item.seriesId,
+    seriesChangedAt: item.seriesChangedAt,
+    repeatAnchor: item.repeatAnchor,
+    repeatUntil: item.repeatUntil,
+    repeatSkipped: item.repeatSkipped,
+    repeatDefaults: item.repeatDefaults,
     category: item.category,
     weight: item.weight,
     budget: item.budget,
     spent: item.spent,
     people: item.people,
     note: item.note,
-    checklist: item.checklist.map((c) => ({ text: c.text, done: c.done })),
-    links: item.links.map((l) => ({ title: l.title, source: l.source, ...(l.url ? { url: l.url } : {}) })),
+    checklist: item.checklist,
+    links: item.links,
+    expenses: item.expenses,
+    completedAt: item.completedAt,
+    related: item.related,
     remind: item.remind,
   };
 }
@@ -86,7 +104,7 @@ export function exportText(items: Item[]): string {
 export function schemaText(year: number): string {
   return JSON.stringify(
     {
-      id: "optional. Include it to update something that already exists; leave it out to create.",
+      id: "Keep the id to update a plan. Leave it out to create one.",
       kind: Object.keys(KINDS).join(" | "),
       title: "string",
       date: `${year}-03-14`,
@@ -101,9 +119,11 @@ export function schemaText(year: number): string {
       spent: 0,
       people: ["string"],
       note: "string. What you have decided and why.",
-      checklist: [{ text: "string", done: false }],
+      checklist: [{ text: "string", done: false, due: "yyyy-mm-dd or null" }],
+      expenses: [{ label: "string", amount: 0 }],
+      completedAt: "ISO timestamp or null",
       links: [{ title: "string", source: "Gmail | Drive | Link", url: "optional" }],
-      remind: "none | On the day | 1 week before | 2 weeks before | 1 month before | 3 months before",
+      remind: REMINDERS.join(" | "),
     },
     null,
     2,
@@ -127,16 +147,22 @@ function asArray(raw: unknown): { list: unknown[] } | Problem {
   return { path: "", message: "Expected an object or an array of objects." };
 }
 
-function checkOne(raw: unknown, at: string): { item: ItemExport } | Problem[] {
+function checkOne(raw: unknown, at: string, year?: number, match?: Item): { item: ItemExport } | Problem[] {
   const problems: Problem[] = [];
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+  if (!record(raw)) {
     return [{ path: at, message: "Expected an object." }];
   }
-  const o = raw as Record<string, unknown>;
+  // Missing fields on an update mean "keep". Empty lists explicitly clear a field.
+  const o: Record<string, unknown> = match ? { ...toExport(match), ...raw } : raw;
   const p = (f: string) => (at ? `${at}.${f}` : f);
 
+  for (const key of ["id", "seriesId"]) {
+    if (o[key] !== undefined && !validId(o[key])) {
+      problems.push({ path: p(key), message: "Use letters, numbers, underscores or hyphens." });
+    }
+  }
   const kind = o.kind;
-  if (typeof kind !== "string" || !(kind in KINDS)) {
+  if (typeof kind !== "string" || !Object.hasOwn(KINDS, kind)) {
     problems.push({
       path: p("kind"),
       message: `Must be one of ${Object.keys(KINDS).join(", ")}.`,
@@ -149,21 +175,52 @@ function checkOne(raw: unknown, at: string): { item: ItemExport } | Problem[] {
   }
 
   const date = o.date;
-  if (typeof date !== "string" || !DATE.test(date) || Number.isNaN(Date.parse(date))) {
+  if (!validDate(date)) {
     problems.push({ path: p("date"), message: "Required, as yyyy-mm-dd." });
+  } else if (year && Number(date.slice(0, 4)) !== year) {
+    problems.push({ path: p("date"), message: `Open ${date.slice(0, 4)} to import this plan.` });
+  } else if (match?.repeat === "monthly" && match.date.slice(0, 7) !== date.slice(0, 7)) {
+    problems.push({ path: p("date"), message: "A monthly occurrence must stay in its month." });
   }
 
   const end = o.end ?? null;
   if (end !== null) {
-    if (typeof end !== "string" || !DATE.test(end) || Number.isNaN(Date.parse(end))) {
+    if (!validDate(end)) {
       problems.push({ path: p("end"), message: "Must be null or a yyyy-mm-dd date." });
     } else if (typeof date === "string" && end < date) {
       problems.push({ path: p("end"), message: "Cannot be before the start date." });
     }
   }
 
+  if (o.time != null && (typeof o.time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(o.time))) {
+    problems.push({ path: p("time"), message: "Use a 24-hour time such as 14:30." });
+  }
+  if (o.minutes != null && (typeof o.minutes !== "number" || !Number.isSafeInteger(o.minutes) || o.minutes < 1)) {
+    problems.push({ path: p("minutes"), message: "Use a positive whole number of minutes." });
+  }
+  if (o.repeat !== undefined && (typeof o.repeat !== "string" || !["none", "monthly", "yearly"].includes(o.repeat))) {
+    problems.push({ path: p("repeat"), message: "Use none, monthly or yearly." });
+  }
+  if (match && (match.repeat ?? "none") !== "none" && match.repeat !== o.repeat) {
+    problems.push({ path: p("repeat"), message: "Edit this plan in Anno to change the series." });
+  }
+  for (const key of ["repeatUntil", "repeatAnchor"]) {
+    if (o[key] != null && !validDate(o[key])) problems.push({ path: p(key), message: "Expected yyyy-mm-dd." });
+  }
+  for (const key of ["seriesChangedAt", "completedAt"]) {
+    if (o[key] != null && !timestamp(o[key])) problems.push({ path: p(key), message: "Expected an ISO date or timestamp." });
+  }
+  if (o.repeatSkipped !== undefined && !validSkips(o.repeatSkipped)) {
+    problems.push({ path: p("repeatSkipped"), message: "Check the skipped dates." });
+  }
+  if (o.related !== undefined && (!Array.isArray(o.related) || !o.related.every(validId))) {
+    problems.push({ path: p("related"), message: "Expected a list of linked plan ids." });
+  }
+  for (const key of ["note", "where", "remind"]) {
+    if (o[key] != null && typeof o[key] !== "string") problems.push({ path: p(key), message: "Expected text." });
+  }
   const category = o.category;
-  if (category !== undefined && (typeof category !== "string" || !(category in CATEGORIES))) {
+  if (category !== undefined && (typeof category !== "string" || !Object.hasOwn(CATEGORIES, category))) {
     problems.push({
       path: p("category"),
       message: `Must be one of ${Object.keys(CATEGORIES).join(", ")}.`,
@@ -171,7 +228,7 @@ function checkOne(raw: unknown, at: string): { item: ItemExport } | Problem[] {
   }
 
   const weight = o.weight;
-  if (weight !== undefined && (typeof weight !== "string" || !(weight in WEIGHTS))) {
+  if (weight !== undefined && (typeof weight !== "string" || !Object.hasOwn(WEIGHTS, weight))) {
     problems.push({
       path: p("weight"),
       message: `Must be one of ${Object.keys(WEIGHTS).join(", ")}.`,
@@ -190,38 +247,78 @@ function checkOne(raw: unknown, at: string): { item: ItemExport } | Problem[] {
     problems.push({ path: p("people"), message: "Must be an array of names." });
   }
 
-  const checklist = o.checklist;
-  if (checklist !== undefined) {
-    if (!Array.isArray(checklist)) {
-      problems.push({ path: p("checklist"), message: "Must be an array." });
-    } else {
-      checklist.forEach((c, i) => {
-        if (!c || typeof c !== "object" || typeof (c as { text?: unknown }).text !== "string") {
-          problems.push({ path: `${p("checklist")}[${i}]`, message: "Needs a text string." });
-        }
-      });
+  const checklist: ChecklistEntry[] = [];
+  const links: LinkEntry[] = [];
+  const expenses: Item["expenses"] = [];
+  for (const field of ["checklist", "links", "expenses"] as const) {
+    const list = o[field];
+    if (list === undefined) continue;
+    if (!Array.isArray(list)) {
+      problems.push({ path: p(field), message: "Expected a list." });
+      continue;
     }
+    const ids = new Set<string>();
+    list.forEach((entry, index) => {
+      const path = p(`${field}[${index}]`);
+      if (!record(entry) || (entry.id !== undefined && !validId(entry.id))) {
+        problems.push({ path, message: "Check the entry and its id." });
+        return;
+      }
+      const key = field === "checklist" ? "text" : field === "links" ? "title" : "label";
+      const label = entry[key];
+      if (typeof label !== "string" || !label.trim()) {
+        problems.push({ path: path + "." + key, message: "Add a name." });
+        return;
+      }
+      const previous = match?.[field]?.find((row) =>
+        entry.id ? row.id === entry.id : (row as Record<string, unknown>)[key] === label,
+      );
+      const id = entry.id ?? previous?.id ?? newId(field[0]);
+      if (ids.has(id)) problems.push({ path, message: "Duplicate id." });
+      ids.add(id);
+      const value: Record<string, unknown> = { ...previous, ...entry };
+      if (field === "checklist") {
+        if (value.done !== undefined && typeof value.done !== "boolean") {
+          problems.push({ path, message: "Use true or false for done." });
+        } else if (value.due != null && !validDate(value.due)) {
+          problems.push({ path, message: "Enter a real due date as yyyy-mm-dd." });
+        } else {
+          checklist.push({ id, text: label.trim(), done: value.done ?? false, due: value.due ?? null });
+        }
+      } else if (field === "links") {
+        if (value.source !== undefined && !SOURCES.includes(value.source as LinkEntry["source"])) {
+          problems.push({ path, message: "Use Gmail, Drive or Link." });
+        } else if (value.url != null && (typeof value.url !== "string" || !/^https?:\/\//i.test(value.url) || !URL.canParse(value.url))) {
+          problems.push({ path, message: "Enter an http or https link." });
+        } else {
+          links.push({ id, title: label.trim(), source: (value.source as LinkEntry["source"]) ?? "Link", url: value.url ?? undefined });
+        }
+      } else if (typeof value.amount !== "number" || !Number.isFinite(value.amount) || value.amount < 0) {
+        problems.push({ path, message: "Enter an amount of zero or more." });
+      } else {
+        expenses.push({ id, label: label.trim(), amount: value.amount });
+      }
+    });
+  }
+  const paid = expenses.reduce((sum, expense) => sum + Math.round(expense.amount * 100), 0);
+  if (typeof o.spent === "number" && Math.round(o.spent * 100) < paid) {
+    problems.push({ path: p("spent"), message: "Total spending must include all the expenses." });
   }
 
-  const links = o.links;
-  if (links !== undefined) {
-    if (!Array.isArray(links)) {
-      problems.push({ path: p("links"), message: "Must be an array." });
-    } else {
-      links.forEach((l, i) => {
-        const ln = l as { title?: unknown; source?: unknown };
-        if (!l || typeof l !== "object" || typeof ln.title !== "string") {
-          problems.push({ path: `${p("links")}[${i}]`, message: "Needs a title string." });
-        } else if (ln.source !== undefined && !SOURCES.includes(ln.source as LinkEntry["source"])) {
-          problems.push({
-            path: `${p("links")}[${i}].source`,
-            message: `Must be one of ${SOURCES.join(", ")}.`,
-          });
-        }
-      });
+  // A one-off edit can carry the original values into later months. Validate those
+  // as ordinary item fields and keep calendar and sharing ids out of the template.
+  let defaults: Partial<Item> | undefined;
+  if (o.repeatDefaults !== undefined) {
+    const allowed = ["kind", "title", "date", "end", "where", "time", "minutes", "category",
+      "weight", "budget", "people", "note", "remind"];
+    if (!record(o.repeatDefaults) || Object.keys(o.repeatDefaults).some((field) => !allowed.includes(field))) {
+      problems.push({ path: p("repeatDefaults"), message: "Check the original series values." });
+    } else if (!problems.length) {
+      const checked = checkOne({ ...o, ...o.repeatDefaults, repeatDefaults: undefined }, p("repeatDefaults"), year);
+      if (Array.isArray(checked)) problems.push(...checked);
+      else defaults = Object.fromEntries(Object.keys(o.repeatDefaults).map((k) => [k, checked.item[k as keyof ItemExport]]));
     }
   }
-
   if (problems.length) return problems;
 
   return {
@@ -239,28 +336,26 @@ function checkOne(raw: unknown, at: string): { item: ItemExport } | Problem[] {
       category: (category as Category) ?? KIND_CATEGORY[kind as keyof typeof KIND_CATEGORY],
       weight: (weight as Weight) ?? "normal",
       budget: typeof o.budget === "number" ? o.budget : 0,
-      spent: typeof o.spent === "number" ? o.spent : 0,
+      spent: typeof o.spent === "number" ? o.spent : paid / 100,
       people: Array.isArray(people) ? (people as string[]).map((s) => s.trim()).filter(Boolean) : [],
       note: typeof o.note === "string" ? o.note : "",
-      checklist: Array.isArray(checklist)
-        ? (checklist as { text: string; done?: boolean }[]).map((c) => ({
-            text: c.text.trim(),
-            done: Boolean(c.done),
-          }))
-        : [],
-      links: Array.isArray(links)
-        ? (links as { title: string; source?: LinkEntry["source"]; url?: string }[]).map((l) => ({
-            title: l.title.trim(),
-            source: l.source ?? "Link",
-            ...(l.url ? { url: l.url } : {}),
-          }))
-        : [],
+      checklist,
+      links,
+      expenses,
+      completedAt: o.completedAt as string | null | undefined,
+      related: o.related as string[] | undefined,
+      seriesId: o.seriesId as string | undefined,
+      seriesChangedAt: o.seriesChangedAt as string | undefined,
+      repeatDefaults: defaults,
+      repeatUntil: o.repeatUntil as string | null | undefined,
+      repeatSkipped: o.repeatSkipped as string[] | undefined,
+      repeatAnchor: o.repeatAnchor as string | undefined,
       remind: typeof o.remind === "string" && o.remind ? o.remind : "none",
     },
   };
 }
 
-export function parseImport(text: string): ParseResult {
+export function parseImport(text: string, year?: number, existing: Item[] = []): ParseResult {
   const trimmed = text.trim();
   if (!trimmed) return { ok: false, problems: [{ path: "", message: "Nothing to read." }] };
 
@@ -274,6 +369,9 @@ export function parseImport(text: string): ParseResult {
     };
   }
 
+  if (record(raw) && Array.isArray(raw.items) && year && raw.year !== undefined && raw.year !== year) {
+    return { ok: false, problems: [{ path: "year", message: `Choose a file for ${year}.` }] };
+  }
   const shaped = asArray(raw);
   if (!("list" in shaped)) return { ok: false, problems: [shaped] };
   if (!shaped.list.length) {
@@ -282,11 +380,28 @@ export function parseImport(text: string): ParseResult {
 
   const items: ItemExport[] = [];
   const problems: Problem[] = [];
+  const byId = new Map(existing.map((item) => [item.id, item]));
+  const seen = new Set<string>();
+  const slots = new Map(existing.filter((i) => i.repeat && i.repeat !== "none").map((i) => [skipKey(i), i.id]));
   shaped.list.forEach((entry, i) => {
     const at = shaped.list.length > 1 ? `[${i}]` : "";
-    const result = checkOne(entry, at);
-    if (Array.isArray(result)) problems.push(...result);
-    else items.push(result.item);
+    const match = record(entry) && validId(entry.id) ? byId.get(entry.id) : undefined;
+    const result = checkOne(entry, at, year, match);
+    if (Array.isArray(result)) {
+      problems.push(...result);
+      return;
+    }
+    const item = result.item;
+    if (item.id && seen.has(item.id)) problems.push({ path: at, message: "Duplicate plan id." });
+    if (item.id) seen.add(item.id);
+    if (item.repeat && item.repeat !== "none" && (item.id || item.seriesId)) {
+      const slot = skipKey({ ...item, id: item.id ?? "", createdAt: "", updatedAt: "" });
+      if (slots.has(slot) && slots.get(slot) !== item.id) {
+        problems.push({ path: at, message: "This repeat already has an occurrence in that period." });
+      }
+      slots.set(slot, item.id ?? "");
+    }
+    items.push(item);
   });
 
   return problems.length ? { ok: false, problems } : { ok: true, items };
@@ -309,66 +424,33 @@ export function planImport(incoming: ItemExport[], existing: Item[]): ImportPlan
   return plan;
 }
 
-function entries(list: { text: string; done: boolean }[]): ChecklistEntry[] {
-  return list.map((c) => ({ id: newId("c"), text: c.text, done: c.done }));
-}
-
-function linkEntries(list: ItemExport["links"]): LinkEntry[] {
-  return list.map((l) => ({ id: newId("l"), title: l.title, source: l.source, ...(l.url ? { url: l.url } : {}) }));
-}
-
-/**
- * Fold the import into the year. An update keeps the existing item's id and its
- * calendar event, because those belong to this app and not to the pasted text.
- */
 export function applyImport(incoming: ItemExport[], existing: Item[]): Item[] {
   const now = new Date().toISOString();
-  const byId = new Map(existing.map((i) => [i.id, i]));
+  const index = new Map(existing.map((item, i) => [item.id, i]));
   const next = [...existing];
-
   for (const one of incoming) {
-    const match = one.id ? byId.get(one.id) : undefined;
-    const common = {
-      kind: one.kind,
-      title: one.title,
-      date: one.date,
-      end: one.end,
-      where: one.where,
-      time: one.time,
-      minutes: one.minutes,
-      repeat: one.repeat,
-      category: one.category,
-      weight: one.weight,
-      budget: one.budget,
-      spent: one.spent,
-      people: one.people,
-      note: one.note,
-      checklist: entries(one.checklist),
-      links: linkEntries(one.links),
-      remind: one.remind,
-      updatedAt: now,
-    };
-
-    if (match) {
-      const at = next.findIndex((i) => i.id === match.id);
-      next[at] = { ...match, ...common };
+    const at = one.id ? index.get(one.id) : undefined;
+    if (at === undefined) {
+      next.push({ ...one, id: one.id ?? newId(), createdAt: now, updatedAt: now });
     } else {
-      next.push({
-        ...common,
-        id: one.id ?? newId(),
-        createdAt: now,
+      const current = next[at]!;
+      // Import edits to a single occurrence. Its schedule and external connections
+      // remain owned by the plan already here.
+      next[at] = updateOccurrence(current, {
+        ...one,
+        seriesId: current.seriesId,
+        seriesChangedAt: current.seriesChangedAt,
+        repeatAnchor: current.repeatAnchor,
+        repeatUntil: current.repeatUntil,
+        repeatSkipped: current.repeatSkipped,
+        repeatDefaults: current.repeatDefaults,
       });
     }
   }
-
   return next;
 }
 
 /** A year file, for the whole-year export on the storage page. */
 export function yearExportText(plan: YearPlan): string {
-  return JSON.stringify(
-    { schemaVersion: plan.schemaVersion, year: plan.year, items: plan.items.map(toExport) },
-    null,
-    2,
-  );
+  return JSON.stringify(plan, null, 2);
 }

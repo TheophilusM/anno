@@ -30,7 +30,9 @@ import {
 } from "lucide-react";
 import { usePlan } from "@/lib/plan-store";
 import { KINDS, type Item } from "@/lib/types";
+import { expandMonthly } from "@/lib/repeat";
 import {
+  applyImport,
   exportText,
   parseImport,
   planImport,
@@ -107,10 +109,16 @@ export function JsonDialog({
     [subjects],
   );
 
-  const parsed = useMemo(() => (text.trim() ? parseImport(text) : null), [text]);
+  const parsed = useMemo(() => (text.trim() ? parseImport(text, year, plan.items) : null), [text, year, plan.items]);
   const preview = useMemo(
-    () => (parsed?.ok ? planImport(parsed.items, plan.items) : null),
-    [parsed, plan.items],
+    () => {
+      if (!parsed?.ok) return null;
+      const changes = planImport(parsed.items, plan.items);
+      const rows = applyImport(parsed.items, plan.items);
+      const repeats = expandMonthly(rows, plan.skipped).slice(rows.length);
+      return { ...changes, creates: [...changes.creates, ...repeats] };
+    },
+    [parsed, plan.items, plan.skipped],
   );
 
   const prompt = useMemo(() => {
@@ -125,6 +133,7 @@ export function JsonDialog({
       `- Dates are yyyy-mm-dd and fall in ${year}. Use "end" only for something that runs over a window, otherwise null.`,
       `- "kind" is one of: ${Object.keys(KINDS).join(", ")}.`,
       '- Keep "id" exactly as it is to update an existing item. Leave "id" out entirely to create a new one.',
+      "- Keep task and expense ids, due dates and repeat settings unless asked to change them. Include named expenses in the total spent.",
       '- "note" is why it matters and what has been decided, written plainly. Not a summary of the other fields.',
       "- Return a single object for one item, or an array for several.",
       "",
@@ -201,9 +210,8 @@ export function JsonDialog({
           {mode === "export" && (
             <>
               <p className="mb-3 text-[12.5px] leading-relaxed text-muted-foreground">
-                The item as it stands. Timestamps and the calendar event are left out on
-                purpose - they belong to the app, not to you. Keep the id and a paste
-                updates this item; drop it and the paste makes a new one.
+                Keep the id to update a plan. Omit it to add a plan. Check names, notes,
+                links and expenses before sharing this JSON.
               </p>
               <pre className="max-h-[320px] overflow-auto rounded-lg border border-primary/15 bg-muted p-3.5 font-mono text-[12px] leading-[1.6] text-foreground/85">
                 {outgoing}
@@ -223,8 +231,7 @@ export function JsonDialog({
                     {applied.updates.length > 0 && `${applied.updates.length} updated`}
                   </div>
                   <p className="mx-auto mt-1.5 max-w-[42ch] text-[13px] leading-relaxed text-muted-foreground">
-                    Saved to {year}. If you are signed in it is already on its way to your
-                    Drive file.
+                    Applied to {year}. Check the save status before leaving.
                   </p>
                   <div className="mt-5 flex justify-center gap-2">
                     <Button
@@ -243,11 +250,12 @@ export function JsonDialog({
               ) : (
                 <>
                   <p className="mb-3 text-[12.5px] leading-relaxed text-muted-foreground">
-                    One object, an array of them, or a whole year file. Nothing is saved until
-                    you have seen what it would do.
+                    Paste plans for {year}. An update keeps omitted fields and replaces the lists
+                    you include. To restore budgets and the whole year, use Settings.
                   </p>
                   <Textarea
                     ref={areaRef}
+                    aria-label={`Plans for ${year} as JSON`}
                     rows={10}
                     spellCheck={false}
                     value={text}
