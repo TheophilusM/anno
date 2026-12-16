@@ -13,7 +13,7 @@
 import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { addDays, differenceInCalendarDays, format } from "date-fns";
+import { differenceInCalendarDays, format } from "date-fns";
 import {
   ArrowLeft,
   CalendarPlus,
@@ -34,7 +34,7 @@ import {
   X,
 } from "lucide-react";
 import { usePlan } from "@/lib/plan-store";
-import { CATEGORIES, KINDS, type Item } from "@/lib/types";
+import { CATEGORIES, KINDS } from "@/lib/types";
 import { KIND_COLOR } from "@/lib/colors";
 import { day, itemStatus, money, progress, whenLabel } from "@/lib/format";
 import { budgetLabel } from "@/lib/budget";
@@ -47,7 +47,8 @@ import { REPEATS } from "@/lib/repeat";
 import { ItemDialog } from "@/components/patterns/ItemDialog";
 import { JsonDialog } from "@/components/patterns/JsonDialog";
 import { folderUrl } from "@/lib/drive";
-import { calendarUrl } from "@/lib/calendar";
+import { calendarUrl, calendarReminderLabel, downloadIcs } from "@/lib/calendar";
+import { Expenses } from "@/components/patterns/Expenses";
 
 export default function ItemPageOuter() {
   return (
@@ -57,39 +58,6 @@ export default function ItemPageOuter() {
   );
 }
 
-function stamp(d: Date) {
-  return format(d, "yyyyMMdd");
-}
-
-/** A calendar file, so the dates end up where the person already looks. */
-function downloadIcs(item: Item) {
-  const start = day(item.date);
-  const end = addDays(item.end ? day(item.end) : start, 1);
-  const lines = [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//Anno//EN",
-    "BEGIN:VEVENT",
-    `UID:${item.id}@anno`,
-    `DTSTAMP:${format(new Date(), "yyyyMMdd'T'HHmmss'Z'")}`,
-    `DTSTART;VALUE=DATE:${stamp(start)}`,
-    `DTEND;VALUE=DATE:${stamp(end)}`,
-    `SUMMARY:${item.title}`,
-    item.where ? `LOCATION:${item.where}` : "",
-    `DESCRIPTION:${item.note.replace(/\r?\n/g, "\\n")}`,
-    "END:VEVENT",
-    "END:VCALENDAR",
-  ].filter(Boolean);
-
-  const blob = new Blob([lines.join("\r\n")], { type: "text/calendar;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${item.title.replace(/[^\w]+/g, "-").toLowerCase()}.ics`;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
 function ItemPage() {
   const params = useSearchParams();
   const router = useRouter();
@@ -97,11 +65,16 @@ function ItemPage() {
   const {
     plan, year, mode, toggleCheck, addCheck, removeCheck, removeItem,
     pushToCalendar, calendarBusy, calendarNote, setShared, shareBusy,
-    relate, unrelate, budgets,
+    relate, unrelate, budgets, patchItem, setTaskDue, endSeries, shareNote,
   } = usePlan();
   const [editing, setEditing] = useState(false);
   const [task, setTask] = useState("");
   const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [failure, setFailure] = useState("");
+  const [more, setMore] = useState(false);
+  const from = params.get("from");
+  const back = from === "all" ? "/all" : from === "money" ? "/money" : "/";
   const [json, setJson] = useState(false);
   const [relating, setRelating] = useState(false);
   const [relateQuery, setRelateQuery] = useState("");
@@ -145,23 +118,13 @@ function ItemPage() {
     : others;
   const inBudgets = budgets.filter((b) => b.lines.some((l) => l.itemId === item.id));
   const daysAway = differenceInCalendarDays(day(item.date), new Date());
-  const pctSpent = item.budget ? Math.min(100, Math.round((item.spent / item.budget) * 100)) : 0;
+  const pctSpent = item.budget ? Math.round((item.spent / item.budget) * 100) : 0;
+  const balance = item.budget - item.spent;
+  const balanceText = balance < 0 ? money(-balance) + " over budget" : balance === 0 ? "No balance" : money(balance) + " left";
   const drive = folderUrl();
 
   return (
     <>
-      {/* breadcrumb row: back on the left, status on the right */}
-      <div className="flex items-center justify-between">
-        <Link
-          href="/year"
-          className="inline-flex h-9 items-center gap-1 text-[13px] font-medium text-muted-foreground transition-colors hover:text-primary"
-        >
-          <ArrowLeft size={17} />
-          Back to {year}
-        </Link>
-        <StatusPill status={itemStatus(item)} />
-      </div>
-
       {/* page header */}
       <div
         className="relative overflow-hidden rounded-[12px] border border-primary/20 bg-card px-5 py-5 shadow-sm sm:px-6"
@@ -201,6 +164,12 @@ function ItemPage() {
         </div>
       </div>
 
+      <div className="flex items-center justify-between">
+        <Link href={back} className="inline-flex h-8 items-center gap-1 text-[13px] font-medium text-muted-foreground hover:text-primary">
+          <ArrowLeft size={17} /> Back to {from === "all" ? "Everything" : from === "money" ? "Money" : year}
+        </Link>
+        <StatusPill status={itemStatus(item)} />
+      </div>
       <KPIRow>
         <KPICard
           index={0}
@@ -210,7 +179,7 @@ function ItemPage() {
           icon={Timer}
         />
         <KPICard index={1} title="Budget" value={money(item.budget)} subtitle={`${pctSpent}% used`} icon={Wallet} />
-        <KPICard index={2} title="Spent" value={money(item.spent)} subtitle={money(Math.max(0, item.budget - item.spent)) + " left"} icon={Wallet} />
+        <KPICard index={2} title="Spent" value={money(item.spent)} subtitle={balanceText} icon={Wallet} />
         <KPICard
           index={3}
           title="Tasks"
@@ -220,40 +189,48 @@ function ItemPage() {
         />
       </KPIRow>
 
-      <PageActions>
-        {mode === "drive" && (
-          <Button
-            onClick={() => void setShared([item.id], !item.sharedEventId)}
-            disabled={shareBusy}
-          >
-            {item.sharedEventId ? <EyeOff size={15} /> : <Share2 size={15} />}
-            {item.sharedEventId ? "Keep this private" : "Share this one"}
-          </Button>
-        )}
-        <Button onClick={() => setJson(true)}>
-          <Braces size={15} /> JSON
-        </Button>
-        <Button
-          onClick={() => (mode === "drive" ? void pushToCalendar(item.id) : downloadIcs(item))}
-          disabled={calendarBusy}
-        >
-          <CalendarPlus size={15} />
-          {mode === "drive"
-            ? item.calendarEventId
-              ? "Update in Calendar"
-              : "Add to Google Calendar"
-            : "Download calendar file"}
-        </Button>
-        <Button
-          variant="danger"
-          onClick={() => setConfirming(true)}
-        >
-          <Trash2 size={15} /> Delete
+      <PageActions className="[&>div]:flex-row [&>div]:flex-wrap [&>div]:gap-2">
+        <Button onClick={() => setMore(!more)} aria-expanded={more}>More</Button>
+        <Button onClick={() => void patchItem(item.id, { completedAt: item.completedAt ? null : new Date().toISOString() })}>
+          <CheckCircle2 size={15} /> {item.completedAt ? "Reopen" : "Mark done"}
         </Button>
         <Button variant="primary" onClick={() => setEditing(true)}>
           <Pencil size={15} /> Edit
         </Button>
       </PageActions>
+      {more && (
+        <div className="flex flex-wrap gap-2">
+          {mode === "drive" && (
+            <Button
+              onClick={() => item.sharedEventId
+                ? void setShared([item.id], false)
+                : router.push("/shared?item=" + encodeURIComponent(item.id))}
+              disabled={shareBusy}
+            >
+              {item.sharedEventId ? <EyeOff size={15} /> : <Share2 size={15} />}
+              {item.sharedEventId ? "Stop sharing" : "Share this plan"}
+            </Button>
+          )}
+          <Button onClick={() => setJson(true)}><Braces size={15} /> JSON</Button>
+          <Button
+            onClick={() => mode === "drive" ? void pushToCalendar(item.id) : downloadIcs(item)}
+            disabled={calendarBusy}
+          >
+            <CalendarPlus size={15} />
+            {mode !== "drive" ? "Download calendar file" : item.calendarEventId
+              ? "Update in Calendar" : item.sourceEventId ? "Publish a copy in Anno" : "Add to Google Calendar"}
+          </Button>
+          {item.repeat && item.repeat !== "none" && !item.repeatUntil && (
+            <Button onClick={() => {
+              if (window.confirm("End this series here? Later unused copies will be removed. Recorded spending and linked plans will be kept.")) endSeries(item.id);
+            }}>End series here</Button>
+          )}
+          <Button variant="danger" onClick={() => { setFailure(""); setConfirming(true); }}>
+            <Trash2 size={15} /> Delete
+          </Button>
+          {shareNote && <p role="status" className="w-full text-sm">{shareNote}</p>}
+        </div>
+      )}
 
       {calendarNote && (
         <p className="rounded-lg border border-primary/15 bg-card px-4 py-2.5 text-[12.5px] text-muted-foreground">
@@ -305,7 +282,7 @@ function ItemPage() {
                   <button
                     type="button"
                     onClick={() => toggleCheck(item.id, c.id)}
-                    aria-label={c.done ? "Mark as not done" : "Mark as done"}
+                    aria-label={`${c.done ? "Reopen" : "Complete"} ${c.text}`}
                     className="shrink-0"
                   >
                     {c.done ? (
@@ -323,11 +300,18 @@ function ItemPage() {
                   >
                     {c.text}
                   </span>
+                  <input
+                    type="date"
+                    aria-label={`Due date for ${c.text}`}
+                    value={c.due ?? ""}
+                    onChange={(event) => setTaskDue(item.id, c.id, event.target.value || null)}
+                    className="w-30 min-w-0 rounded-md border border-border bg-background px-1 py-2 text-xs text-muted-foreground"
+                  />
                   <button
                     type="button"
                     onClick={() => removeCheck(item.id, c.id)}
-                    aria-label="Remove"
-                    className="shrink-0 rounded p-1 text-muted-foreground/50 opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100"
+                    aria-label={`Remove ${c.text}`}
+                    className="shrink-0 rounded p-1 text-muted-foreground hover:text-destructive"
                   >
                     <X size={14} />
                   </button>
@@ -349,7 +333,7 @@ function ItemPage() {
                   placeholder="Add a task"
                   className="h-9"
                 />
-                <Button type="submit" size="sm" variant="outline" disabled={!task.trim()}>
+                <Button aria-label="Add task" type="submit" size="sm" variant="outline" disabled={!task.trim()}>
                   <Plus size={15} />
                 </Button>
               </form>
@@ -449,11 +433,10 @@ function ItemPage() {
             </Card>
           )}
 
-          <Card>
+          {item.links.length > 0 && <Card>
             <CardHead title="Filed against this" subtitle="Bookings, quotes and anything else" />
             <div className="px-5 py-2">
-              {item.links.length ? (
-                item.links.map((l) => (
+              {item.links.map((l) => (
                   <div
                     key={l.id}
                     className="flex items-center gap-3 border-b border-primary/5 py-2.5 text-[13.5px] last:border-b-0"
@@ -463,18 +446,13 @@ function ItemPage() {
                       {l.source}
                     </span>
                   </div>
-                ))
-              ) : (
-                <p className="py-4 text-[13px] leading-relaxed text-muted-foreground/75">
-                  Nothing linked yet. Connecting Gmail is what fills this in by itself -
-                  the confirmation and the quote land here instead of in a search.
-                </p>
-              )}
+                ))}
             </div>
-          </Card>
+          </Card>}
         </div>
 
         <div className="space-y-5">
+          <Expenses key={item.id} item={item} />
           <Card>
             <CardHead title="Detail" />
             <dl className="grid grid-cols-[108px_1fr] gap-x-4 gap-y-3 px-5 py-4 text-[13.5px]">
@@ -489,7 +467,7 @@ function ItemPage() {
               <dt className="text-muted-foreground">People</dt>
               <dd className="text-foreground">{item.people.length ? item.people.join(", ") : "-"}</dd>
               <dt className="text-muted-foreground">Reminder</dt>
-              <dd className="text-foreground">{item.remind}</dd>
+              <dd className="text-foreground">{calendarReminderLabel(item.remind)}</dd>
               <dt className="text-muted-foreground">Calendar</dt>
               <dd className="text-foreground">
                 {item.calendarEventId ? (
@@ -502,7 +480,7 @@ function ItemPage() {
                     In your Anno calendar
                   </a>
                 ) : (
-                  "not written yet"
+                  item.sourceEventId ? "Imported from Calendar" : "Not published"
                 )}
               </dd>
             </dl>
@@ -511,11 +489,11 @@ function ItemPage() {
                 <div className="h-1.5 overflow-hidden rounded-full bg-muted">
                   <div
                     className="h-full rounded-full"
-                    style={{ width: `${pctSpent}%`, backgroundColor: pctSpent > 90 ? "var(--destructive)" : hex }}
+                    style={{ width: `${Math.min(pctSpent, 100)}%`, backgroundColor: pctSpent > 90 ? "var(--destructive)" : hex }}
                   />
                 </div>
                 <p className="mt-2 text-[12px] text-muted-foreground">
-                  {pctSpent}% of the budget used, {money(Math.max(0, item.budget - item.spent))} left.
+                  {pctSpent}% of the budget used. {balanceText}.
                 </p>
               </div>
             )}
@@ -528,8 +506,7 @@ function ItemPage() {
                 <>
                   <p className="text-[13px] leading-relaxed text-muted-foreground">
                     In <span className="font-semibold">anno-{year}.json</span>, in the
-                    Anno folder of your own Google Drive. This device keeps a copy so the
-                    page opens offline and writes back when you are connected.
+                    Anno folder of your own Google Drive. Check the save status before closing Anno.
                   </p>
                   {drive && (
                     <a
@@ -544,8 +521,7 @@ function ItemPage() {
                 </>
               ) : (
                 <p className="text-[13px] leading-relaxed text-muted-foreground">
-                  In this browser only, because you are looking around rather than signed in.
-                  Sign in with Google and it moves to a file in your own Drive.
+                  Saved in this browser only. Export a backup from Settings before changing devices.
                 </p>
               )}
             </div>
@@ -558,6 +534,7 @@ function ItemPage() {
 
       {confirming && (
         <div
+          role="dialog" aria-label="Delete plan" data-modal-open
           className="fixed inset-0 z-50 grid place-items-center bg-[#0b0e14]/60 p-5 backdrop-blur-sm"
           onMouseDown={(e) => e.target === e.currentTarget && setConfirming(false)}
         >
@@ -566,18 +543,27 @@ function ItemPage() {
               Delete this?
             </h2>
             <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
-              {item.title} goes out of {year}, with its checklist and notes. This cannot be
-              undone from here.
+              Remove {item.title} from {year} with its checklist and notes?
+              {item.sharedEventId && " This also removes the shared copy."}
+              {item.calendarEventId && " The event in your Anno calendar will be removed."}
+              {inBudgets.length > 0 && " Linked budget lines keep their current amounts."}
+              {" "}This cannot be undone.
             </p>
+            {failure && <p role="alert" className="mt-2 text-sm text-destructive">{failure}</p>}
             <div className="mt-6 flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setConfirming(false)}>
-                Keep it
-              </Button>
+              <Button variant="ghost" disabled={deleting} onClick={() => setConfirming(false)}>Keep it</Button>
               <Button
                 variant="danger"
-                onClick={() => {
-                  removeItem(item.id);
-                  router.push("/year");
+                disabled={deleting}
+                onClick={async () => {
+                  setDeleting(true);
+                  try {
+                    await removeItem(item.id);
+                    router.push(back);
+                  } catch (error) {
+                    setFailure(error instanceof Error ? error.message : "Could not delete the plan.");
+                    setDeleting(false);
+                  }
                 }}
               >
                 <Trash2 size={15} /> Delete
