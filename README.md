@@ -36,6 +36,59 @@ Calendar gets its own calendar, named `Anno`, so plans show up beside normal
 appointments without mixing into them. Hiding or deleting it touches nothing
 else.
 
+## What it does
+
+**The year.** Birthdays, trips, projects, bills and milestones as one object
+type, each with a date or a window, a budget, people, a checklist and notes.
+
+**Google Calendar, both ways.** Push the year out to a calendar Anno owns, so
+plans sit beside normal appointments on every device. Pull events the other way
+and bring what is already in your calendar in as items. A pull cannot duplicate:
+anything already carrying its event id is skipped, and so is anything with the
+same title on the same day, which catches the item you typed by hand.
+
+**A JSON console.** Take one item out as JSON, hand it to a model with the
+schema that travels with it, paste what comes back. Nothing is applied until the
+paste has been read and what it would do is on screen.
+
+**An assistant.** Say "my sister's wedding is on the fourteenth of June in
+Bulawayo" and it is in the year. Gemini, on your own API key and your own free
+quota, calling tools the app executes - the model never touches the plan
+directly. Dictation through the Web Speech API, so it works with a phone in a
+cradle.
+
+## Security, and what it is not
+
+Worth being exact, because the easy claims here are the false ones.
+
+**The plan file in Drive is plaintext, on purpose.** It is already behind your
+Google account, and encrypting it would destroy the thing that makes the app
+yours - that you can open the file and read it. A key derived from your Google
+user id would be worse than nothing: the id is a public identifier that travels
+in every ID token, so anyone holding the ciphertext could derive the key. That
+is obfuscation wearing the word encryption, and it is not built here.
+
+**Integration keys never go to Drive at all.** A Gemini key in the plan file
+would ride along with every sync, backup and copy you ever take of your own
+data. Keys stay on the device, sealed with AES-GCM under a non-extractable
+WebCrypto key held in IndexedDB - the browser will use it and will not hand over
+its bytes, so lifting the profile off disk yields ciphertext and nothing to open
+it with. Optionally the seal is a PBKDF2-SHA256 key at 310,000 rounds derived
+from a passphrase, which is the only genuinely user-specific secret available to
+an app with no server.
+
+**What none of this stops is script running on the origin.** Nothing in a
+browser does; an attacker executing in the page can ask the app to decrypt,
+exactly as the app does. The defence against that is the CSP in `next.config.ts`
+and keeping third-party script out. `connect-src` is the line that earns its
+keep: four Google hosts and nothing else, so injected script has nowhere to send
+what it reads.
+
+One known weakness, stated rather than hidden: `script-src` carries
+`unsafe-inline`. Removing it needs per-request nonces, which needs middleware,
+which makes every route dynamic and gives up static rendering for the whole app.
+The trade taken was to stay static and spend the budget on `connect-src`.
+
 ## Running it
 
 ```
@@ -54,11 +107,14 @@ touching Google Cloud.
 3. **OAuth consent screen**: External, add your own account as a test user.
    While the app is in testing only listed accounts can sign in, which is
    exactly what you want until it is worth publishing
-4. **Credentials** -> **Create credentials** -> **OAuth client ID** ->
+4. The Calendar scope is the broad one, because Google offers no narrow
+   alternative. Anno confines itself to the calendar it created and never
+   writes to your primary, but the consent screen will say more than that
+5. **Credentials** -> **Create credentials** -> **OAuth client ID** ->
    **Web application**
    - Authorised JavaScript origins: `http://localhost:3000` and your Vercel URL
    - No redirect URI is needed; the token client uses a popup
-5. Copy the client ID into `.env.local`:
+6. Copy the client ID into `.env.local`:
 
 ```
 NEXT_PUBLIC_GOOGLE_CLIENT_ID=xxxxxxxx.apps.googleusercontent.com
@@ -75,6 +131,9 @@ project's environment variables for Production and Preview, then add the
 deployment URL to the authorised origins in Google Cloud. Preview deployments
 get a new URL each time, so sign in only works on previews whose URL you have
 added - test Google on production or on a stable preview alias.
+
+Gemini needs no setup here. Each person connects their own key on the Storage
+page, from https://aistudio.google.com/apikey, and it is sealed on their device.
 
 ## What is not built yet
 
