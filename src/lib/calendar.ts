@@ -175,3 +175,180 @@ export function calendarUrl(): string {
     ? `https://calendar.google.com/calendar/u/0/r?cid=${encodeURIComponent(id)}`
     : "https://calendar.google.com";
 }
+
+/* ------------------------------------------------------------------ *
+ * Pulling the other way: events that already exist in Google, brought
+ * in as plan items.
+ * ------------------------------------------------------------------ */
+
+export type RemoteCalendar = {
+  id: string;
+  name: string;
+  primary: boolean;
+  colour: string | null;
+};
+
+export async function listCalendars(): Promise<RemoteCalendar[]> {
+  const res = await call(`${API}/users/me/calendarList`);
+  const body = await res.json();
+  const mine = await ensureCalendar();
+  return (body.items ?? [])
+    // Never offer the calendar this app writes to. Pulling our own output back
+    // in is how a planner starts arguing with itself.
+    .filter((c: { id: string; summary?: string }) => c.id !== mine && c.summary !== CALENDAR_NAME)
+    .map((c: { id: string; summary?: string; primary?: boolean; backgroundColor?: string }) => ({
+      id: c.id,
+      name: c.summary ?? c.id,
+      primary: Boolean(c.primary),
+      colour: c.backgroundColor ?? null,
+    }));
+}
+
+export type Candidate = {
+  eventId: string;
+  calendarId: string;
+  calendarName: string;
+  title: string;
+  date: string;
+  end: string | null;
+  where: string | null;
+  note: string;
+  kind: Item["kind"];
+  allDay: boolean;
+};
+
+/**
+ * A guess at what sort of thing an event is, from the words people actually
+ * put in calendar entries. It is only a starting point - the kind is one tap
+ * to change once the item exists, and guessing wrong costs nothing.
+ */
+function guessKind(title: string, description: string): Item["kind"] {
+  const t = `${title} ${description}`.toLowerCase();
+  if (/\b(birthday|bday|anniversary|wedding|graduation|party|christening|funeral|memorial)\b/.test(t))
+    return "celebration";
+  if (/\b(flight|fly|trip|holiday|vacation|travel|depart|arriv|hotel|check in|check-in|safari|tour)\b/.test(t))
+    return "trip";
+  if (/\b(fees?|rent|premium|invoice|payment|due|renewal|subscription|insurance|tax|salary|bill)\b/.test(t))
+    return "money";
+  if (/\b(exam|interview|deadline|launch|graduat|licence|license|certification|results?|viva|defence)\b/.test(t))
+    return "milestone";
+  if (/\b(weekly|daily|every|recurring|standup|stand-up|class|lesson|training|gym)\b/.test(t))
+    return "routine";
+  if (/\b(build|renovat|project|install|migrat|rollout|roll-out|refurb)\b/.test(t)) return "project";
+  return "milestone";
+}
+
+function dayOf(edge: { date?: string; dateTime?: string } | undefined): string | null {
+  if (!edge) return null;
+  if (edge.date) return edge.date;
+  if (edge.dateTime) return edge.dateTime.slice(0, 10);
+  return null;
+}
+
+type GoogleEvent = {
+  id: string;
+  status?: string;
+  summary?: string;
+  description?: string;
+  location?: string;
+  start?: { date?: string; dateTime?: string };
+  end?: { date?: string; dateTime?: string };
+};
+
+/** Everything in the chosen calendars that falls inside the year. */
+export async function readYearEvents(
+  calendars: RemoteCalendar[],
+  year: number,
+): Promise<Candidate[]> {
+  const timeMin = `${year}-01-01T00:00:00Z`;
+  const timeMax = `${year + 1}-01-01T00:00:00Z`;
+  const out: Candidate[] = [];
+
+  for (const cal of calendars) {
+    let pageToken: string | undefined;
+    do {
+      const qs = new URLSearchParams({
+        timeMin,
+        timeMax,
+        singleEvents: "true",
+        orderBy: "startTime",
+        maxResults: "250",
+        ...(pageToken ? { pageToken } : {}),
+      });
+      const res = await call(`${API}/calendars/${encodeURIComponent(cal.id)}/events?${qs}`);
+      const body = await res.json();
+
+      for (const e of (body.items ?? []) as GoogleEvent[]) {
+        if (e.status === "cancelled") continue;
+        const start = dayOf(e.start);
+        if (!start || !start.startsWith(String(year))) continue;
+        const title = (e.summary ?? "").trim();
+        if (!title) continue;
+
+        const allDay = Boolean(e.start?.date);
+        // Google's all-day end is exclusive, so a one-day event ends the next
+        // morning. Pull it back a day, and drop it entirely when that leaves
+        // the same day we started on.
+        let end = dayOf(e.end);
+        if (allDay && end) {
+          const d = new Date(`${end}T00:00:00Z`);
+          d.setUTCDate(d.getUTCDate() - 1);
+          end = d.toISOString().slice(0, 10);
+        }
+        if (end === start) end = null;
+
+        out.push({
+          eventId: e.id,
+          calendarId: cal.id,
+          calendarName: cal.name,
+          title,
+          date: start,
+          end,
+          where: e.location?.trim() || null,
+          note: (e.description ?? "").trim(),
+          kind: guessKind(title, e.description ?? ""),
+          allDay,
+        });
+      }
+      pageToken = body.nextPageToken;
+    } while (pageToken);
+  }
+
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export type PullReview = { fresh: Candidate[]; already: Candidate[] };
+
+/**
+ * Split what Google returned into what is new and what is already here.
+ *
+ * Two tests, because one is not enough. The event id catches anything pulled or
+ * pushed before and survives a rename. Title plus start date catches the case
+ * the id cannot: an item typed into Anno by hand that happens to be the same
+ * occasion, which is exactly what a second pull of someone's birthday looks
+ * like. Both are scoped to the year on screen, so the same birthday next year
+ * is correctly seen as new.
+ */
+export function reviewPull(candidates: Candidate[], existing: Item[]): PullReview {
+  const seenIds = new Set(existing.map((i) => i.calendarEventId).filter(Boolean) as string[]);
+  const seenTitles = new Set(
+    existing.map((i) => `${i.title.trim().toLowerCase()}|${i.date}`),
+  );
+
+  const fresh: Candidate[] = [];
+  const already: Candidate[] = [];
+  const withinThisPull = new Set<string>();
+
+  for (const c of candidates) {
+    const key = `${c.title.trim().toLowerCase()}|${c.date}`;
+    const known = seenIds.has(c.eventId) || seenTitles.has(key) || withinThisPull.has(key);
+    if (known) {
+      already.push(c);
+    } else {
+      fresh.push(c);
+      withinThisPull.add(key);
+    }
+  }
+
+  return { fresh, already };
+}

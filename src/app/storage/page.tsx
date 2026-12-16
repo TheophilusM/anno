@@ -14,6 +14,7 @@
 import { useMemo, useState } from "react";
 import {
   CalendarCheck,
+  CalendarSync,
   CheckCircle2,
   Clock,
   Download,
@@ -34,6 +35,8 @@ import { Button, Card, CardHead } from "@/components/ui/primitives";
 import { PageHero } from "@/components/patterns/PageBanner";
 import { KPICard, KPIRow } from "@/components/patterns/KPICard";
 import { PageActions } from "@/components/patterns/PageActions";
+import { GeminiCard } from "@/components/patterns/GeminiCard";
+import { CalendarPullDialog } from "@/components/patterns/CalendarPullDialog";
 
 export default function StoragePage() {
   const {
@@ -41,6 +44,7 @@ export default function StoragePage() {
     signOut, syncYearToCalendar, calendarBusy, calendarNote,
   } = usePlan();
   const [copied, setCopied] = useState(false);
+  const [pulling, setPulling] = useState(false);
 
   const onCalendar = useMemo(
     () => plan.items.filter((i) => i.calendarEventId).length,
@@ -123,6 +127,9 @@ export default function StoragePage() {
             </Button>
           </a>
         )}
+        <Button onClick={() => setPulling(true)} disabled={!live}>
+          <CalendarSync size={15} /> Pull from Calendar
+        </Button>
         <Button
           variant="primary"
           onClick={() => void syncYearToCalendar()}
@@ -141,6 +148,7 @@ export default function StoragePage() {
 
       <div className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
         <div className="space-y-5">
+          <GeminiCard />
           {services.map(({ icon: Icon, hex, name, state, body, link }) => (
             <Card key={name}>
               <div className="flex items-start gap-4 px-5 py-5">
@@ -257,6 +265,7 @@ export default function StoragePage() {
           </Card>
         </div>
       </div>
+      <CalendarPullDialog open={pulling} onClose={() => setPulling(false)} />
     </>
   );
 }

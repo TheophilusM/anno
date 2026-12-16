@@ -1,0 +1,359 @@
+"use client";
+
+/*
+ * Module: CalendarPullDialog
+ * Purpose: bring events that already exist in Google into the year.
+ * Author: Theophilus Muganhu
+ * Implemented: 2026-12-16
+ *
+ * Two screens: pick the calendars, then review what came back. The review is
+ * not a formality - it shows what is already here as well as what is new, so a
+ * second pull visibly does nothing rather than quietly doubling the year. That
+ * reassurance is the feature; the fetching is the easy part.
+ */
+
+import { useEffect, useState } from "react";
+import {
+  CalendarSync,
+  CheckCircle2,
+  ChevronLeft,
+  Loader2,
+  TriangleAlert,
+  X,
+} from "lucide-react";
+import { usePlan } from "@/lib/plan-store";
+import { KINDS, type Kind } from "@/lib/types";
+import { KIND_COLOR } from "@/lib/colors";
+import {
+  listCalendars,
+  readYearEvents,
+  reviewPull,
+  type Candidate,
+  type RemoteCalendar,
+} from "@/lib/calendar";
+import { cn } from "@/lib/utils";
+import { Button, Select } from "@/components/ui/primitives";
+
+type Stage = "pick" | "loading" | "review" | "done";
+
+export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { plan, year, adoptFromCalendar } = usePlan();
+  const [stage, setStage] = useState<Stage>("pick");
+  const [calendars, setCalendars] = useState<RemoteCalendar[] | null>(null);
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [fresh, setFresh] = useState<Candidate[]>([]);
+  const [already, setAlready] = useState<Candidate[]>([]);
+  const [take, setTake] = useState<Set<string>>(new Set());
+  const [kinds, setKinds] = useState<Record<string, Kind>>({});
+  const [adopted, setAdopted] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setStage("pick");
+    setFresh([]);
+    setAlready([]);
+    setAdopted(0);
+    setError(null);
+
+    if (calendars) return;
+    listCalendars()
+      .then((list) => {
+        setCalendars(list);
+        setChosen(new Set(list.filter((c) => c.primary).map((c) => c.id)));
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : "Could not list your calendars."));
+  }, [open, calendars]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  async function pull() {
+    if (!calendars) return;
+    setStage("loading");
+    setError(null);
+    try {
+      const picked = calendars.filter((c) => chosen.has(c.id));
+      const events = await readYearEvents(picked, year);
+      const split = reviewPull(events, plan.items);
+      setFresh(split.fresh);
+      setAlready(split.already);
+      setTake(new Set(split.fresh.map((c) => c.eventId)));
+      setKinds(Object.fromEntries(split.fresh.map((c) => [c.eventId, c.kind])));
+      setStage("review");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not read your calendar.");
+      setStage("pick");
+    }
+  }
+
+  function adopt() {
+    const picked = fresh
+      .filter((c) => take.has(c.eventId))
+      .map((c) => ({ ...c, kind: kinds[c.eventId] ?? c.kind }));
+    setAdopted(adoptFromCalendar(picked));
+    setStage("done");
+  }
+
+  const toggle = (set: Set<string>, id: string, apply: (s: Set<string>) => void) => {
+    const next = new Set(set);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    apply(next);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-0 backdrop-blur-sm sm:items-center sm:p-5"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="yp-rise flex max-h-[92vh] w-full max-w-[640px] flex-col overflow-hidden rounded-t-[16px] border border-primary/20 bg-white shadow-2xl sm:rounded-[14px]">
+        <div className="flex items-center justify-between border-b border-primary/10 px-5 py-4">
+          <div className="flex items-center gap-2.5">
+            {stage === "review" && (
+              <button
+                type="button"
+                onClick={() => setStage("pick")}
+                aria-label="Back"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <ChevronLeft size={17} />
+              </button>
+            )}
+            <div className="rounded-lg bg-[#10B981]/10 p-1.5 text-[#10B981]">
+              <CalendarSync size={16} />
+            </div>
+            <div>
+              <h2 className="text-[15px] font-bold tracking-tight text-slate-900">
+                Pull from Google Calendar
+              </h2>
+              <p className="text-[11.5px] text-slate-500">
+                {stage === "review"
+                  ? `${fresh.length} new, ${already.length} already here`
+                  : `Events that fall in ${year}`}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+          >
+            <X size={17} />
+          </button>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+          {error && (
+            <div className="mb-3 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-3 text-[12.5px] leading-relaxed text-rose-700">
+              <TriangleAlert size={14} className="mt-0.5 shrink-0" />
+              {error}
+            </div>
+          )}
+
+          {stage === "pick" && (
+            <>
+              <p className="mb-3 text-[12.5px] leading-relaxed text-slate-500">
+                Which calendars should Anno look at? Your own Anno calendar is left out, so
+                what this app wrote never comes back in as something new.
+              </p>
+              {!calendars ? (
+                <div className="flex items-center gap-2 py-8 text-[13px] text-slate-400">
+                  <Loader2 size={15} className="animate-spin" /> Finding your calendars
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {calendars.map((c) => (
+                    <label
+                      key={c.id}
+                      className="flex cursor-pointer items-center gap-3 rounded-lg border border-primary/15 px-3.5 py-2.5 hover:bg-slate-50"
+                    >
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 accent-[#1A2E5A]"
+                        checked={chosen.has(c.id)}
+                        onChange={() => toggle(chosen, c.id, setChosen)}
+                      />
+                      {c.colour && (
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: c.colour }}
+                        />
+                      )}
+                      <span className="truncate text-[13px] font-medium text-slate-700">
+                        {c.name}
+                      </span>
+                      {c.primary && (
+                        <span className="ml-auto shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-500">
+                          main
+                        </span>
+                      )}
+                    </label>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+
+          {stage === "loading" && (
+            <div className="flex items-center gap-2 py-16 text-[13px] text-slate-400">
+              <Loader2 size={15} className="animate-spin" /> Reading {year}
+            </div>
+          )}
+
+          {stage === "review" && (
+            <>
+              {fresh.length === 0 ? (
+                <div className="py-12 text-center">
+                  <CheckCircle2 size={32} className="mx-auto text-[#10B981]" />
+                  <div className="mt-3 text-[14px] font-semibold text-slate-800">
+                    Nothing new to bring in
+                  </div>
+                  <p className="mx-auto mt-1.5 max-w-[42ch] text-[13px] leading-relaxed text-slate-500">
+                    All {already.length} event{already.length === 1 ? "" : "s"} in {year} are
+                    already here. Pulling again will keep saying this, which is the point.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="mb-3 flex items-center justify-between">
+                    <p className="text-[12.5px] text-slate-500">
+                      Untick anything you do not want. The kind is a guess from the wording.
+                    </p>
+                    <button
+                      type="button"
+                      className="text-[12px] font-semibold text-[#3185D9] hover:underline"
+                      onClick={() =>
+                        setTake(
+                          take.size === fresh.length
+                            ? new Set()
+                            : new Set(fresh.map((c) => c.eventId)),
+                        )
+                      }
+                    >
+                      {take.size === fresh.length ? "None" : "All"}
+                    </button>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    {fresh.map((c) => {
+                      const on = take.has(c.eventId);
+                      const kind = kinds[c.eventId] ?? c.kind;
+                      return (
+                        <div
+                          key={c.eventId}
+                          className={cn(
+                            "flex items-center gap-3 rounded-lg border px-3.5 py-2.5",
+                            on ? "border-primary/20 bg-white" : "border-slate-200 bg-slate-50/60 opacity-60",
+                          )}
+                        >
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 shrink-0 accent-[#1A2E5A]"
+                            checked={on}
+                            onChange={() => toggle(take, c.eventId, setTake)}
+                          />
+                          <span
+                            className="h-7 w-[3px] shrink-0 rounded-full"
+                            style={{ backgroundColor: KIND_COLOR[kind] }}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-[13px] font-semibold text-slate-800">
+                              {c.title}
+                            </div>
+                            <div className="truncate text-[11.5px] text-slate-500">
+                              {c.date}
+                              {c.end ? ` to ${c.end}` : ""} &middot; {c.calendarName}
+                              {c.where ? ` &middot; ${c.where}` : ""}
+                            </div>
+                          </div>
+                          <Select
+                            aria-label="Kind"
+                            className="h-8 w-32 shrink-0 text-[12px]"
+                            value={kind}
+                            onChange={(e) =>
+                              setKinds({ ...kinds, [c.eventId]: e.target.value as Kind })
+                            }
+                          >
+                            {Object.entries(KINDS).map(([k, v]) => (
+                              <option key={k} value={k}>
+                                {v.label}
+                              </option>
+                            ))}
+                          </Select>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+
+              {already.length > 0 && (
+                <details className="mt-4">
+                  <summary className="cursor-pointer text-[12.5px] font-semibold text-slate-500 hover:text-slate-700">
+                    {already.length} already in {year}, skipped
+                  </summary>
+                  <ul className="mt-2 space-y-1">
+                    {already.slice(0, 40).map((c) => (
+                      <li key={c.eventId} className="truncate text-[12px] text-slate-400">
+                        {c.date} &middot; {c.title}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </>
+          )}
+
+          {stage === "done" && (
+            <div className="py-12 text-center">
+              <CheckCircle2 size={34} className="mx-auto text-[#10B981]" />
+              <div className="mt-3 text-[14px] font-semibold text-slate-800">
+                {adopted} brought into {year}
+              </div>
+              <p className="mx-auto mt-1.5 max-w-[42ch] text-[13px] leading-relaxed text-slate-500">
+                Each one remembers the event it came from, so pulling again will skip it.
+              </p>
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center justify-end gap-2 border-t border-primary/10 px-5 py-4">
+          {stage === "pick" && (
+            <>
+              <Button variant="ghost" onClick={onClose}>
+                Cancel
+              </Button>
+              <Button variant="primary" onClick={() => void pull()} disabled={chosen.size === 0}>
+                <CalendarSync size={15} /> Read {chosen.size || ""} calendar
+                {chosen.size === 1 ? "" : "s"}
+              </Button>
+            </>
+          )}
+          {stage === "review" && (
+            <>
+              <Button variant="ghost" onClick={onClose}>
+                Close
+              </Button>
+              <Button variant="primary" onClick={adopt} disabled={take.size === 0}>
+                Bring in {take.size}
+              </Button>
+            </>
+          )}
+          {stage === "done" && (
+            <Button variant="primary" onClick={onClose}>
+              Done
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

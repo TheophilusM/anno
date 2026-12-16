@@ -70,6 +70,7 @@ type Store = {
   removeCheck: (itemId: string, entryId: string) => void;
   loadExamples: () => void;
   importItems: (incoming: ItemExport[]) => void;
+  adoptFromCalendar: (picked: calendar.Candidate[]) => number;
   pushToCalendar: (itemId: string) => Promise<void>;
   syncYearToCalendar: () => Promise<void>;
 };
@@ -306,6 +307,40 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     [mutate],
   );
 
+  /**
+   * Bring chosen Google events in as items, each carrying the event id it came
+   * from so a later pull recognises it and a later push updates rather than
+   * duplicates.
+   */
+  const adoptFromCalendar = useCallback(
+    (picked: calendar.Candidate[]) => {
+      const now = new Date().toISOString();
+      mutate((items) => [
+        ...items,
+        ...picked.map((c) => ({
+          id: newId(),
+          kind: c.kind,
+          title: c.title,
+          date: c.date,
+          end: c.end,
+          where: c.where,
+          budget: 0,
+          spent: 0,
+          people: [],
+          note: c.note,
+          checklist: [],
+          links: [],
+          remind: "none",
+          calendarEventId: c.eventId,
+          createdAt: now,
+          updatedAt: now,
+        })),
+      ]);
+      return picked.length;
+    },
+    [mutate],
+  );
+
   /* ---- calendar ---- */
 
   const pushToCalendar = useCallback(
@@ -384,6 +419,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       removeCheck,
       loadExamples,
       importItems,
+      adoptFromCalendar,
       pushToCalendar,
       syncYearToCalendar,
     }),
@@ -391,7 +427,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       status, mode, account, year, years, plan, sync, lastSaved, error,
       calendarBusy, calendarNote,
       signIn, startDemo, signOut, openYear, refresh,
-      addItem, patchItem, removeItem, toggleCheck, addCheck, removeCheck, loadExamples, importItems,
+      addItem, patchItem, removeItem, toggleCheck, addCheck, removeCheck, loadExamples, importItems, adoptFromCalendar,
       pushToCalendar, syncYearToCalendar,
     ],
   );
