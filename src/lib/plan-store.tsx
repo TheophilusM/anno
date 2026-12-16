@@ -21,6 +21,7 @@ import {
 } from "react";
 import * as auth from "./google-auth";
 import * as drive from "./drive";
+import { setCurrency } from "./format";
 import * as calendar from "./calendar";
 import * as share from "./share";
 import * as budgetLib from "./budget";
@@ -77,6 +78,7 @@ type Store = {
   signOut: () => Promise<void>;
   openYear: (year: number) => Promise<void>;
   refresh: () => Promise<void>;
+  setCurrencyCode: (code: string) => void;
   saveNow: () => Promise<boolean>;
 
   addItem: (draft: Omit<Item, "id" | "createdAt" | "updatedAt">) => Item;
@@ -111,7 +113,7 @@ type Store = {
   loadSharing: () => Promise<boolean>;
   addPerson: (email: string) => Promise<boolean>;
   removePerson: (ruleId: string) => Promise<void>;
-  setShared: (ids: string[], shared: boolean) => Promise<void>;
+  setShared: (ids: string[], shared: boolean, hides?: ("money" | "note")[]) => Promise<void>;
   copyShared: (shared: share.SharedIn) => void;
 };
 
@@ -126,6 +128,12 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   const [year, setYear] = useState(defaultYear);
   const [years, setYears] = useState<number[]>([defaultYear]);
   const [plan, setPlan] = useState<YearPlan>(() => emptyYear(defaultYear));
+
+  /*
+   * Before anything below renders, so no row ever draws a dollar sign for a
+   * year kept in rand. Idempotent, which is what makes it safe during render.
+   */
+  setCurrency(plan.currency);
   const [sync, setSync] = useState<Sync>("idle");
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -851,13 +859,19 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setShared = useCallback(
-    async (ids: string[], shared: boolean) => {
+    async (ids: string[], shared: boolean, hides: ("money" | "note")[] = []) => {
       setShareBusy(true);
       setShareNote(null);
       try {
         const picked = plan.items.filter((i) => ids.includes(i.id));
-        for (const item of picked) {
+        for (const raw of picked) {
+          // Record the holds before the push, so what goes out and what the
+          // plan says went out can never disagree.
+          const item = shared ? { ...raw, shareHides: hides } : raw;
           if (shared) {
+            mutate((items) => items.map((i) =>
+              i.id === item.id ? { ...i, shareHides: hides } : i,
+            ));
             const eventId = await share.shareItem(item, year);
             mutate((items) => items.map((i) =>
               i.id === item.id ? { ...i, sharedEventId: eventId } : i,
@@ -895,6 +909,14 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     commit(next);
   }, [commit, year]);
 
+  const setCurrencyCode = useCallback(
+    (code: string) => {
+      setCurrency(code);
+      commit({ ...plan, currency: code, updatedAt: new Date().toISOString() });
+    },
+    [commit, plan],
+  );
+
   const value = useMemo<Store>(
     () => ({
       status,
@@ -922,6 +944,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       openYear,
       refresh,
       saveNow,
+      setCurrencyCode,
       addItem,
       addItemForDate,
       patchItem,
@@ -958,7 +981,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     [
       status, mode, account, year, years, plan, sync, lastSaved, error,
       calendarBusy, calendarNote, people, sharedWithMe, shareBusy, shareNote,
-      signIn, startDemo, startLocal, replacePlan, recoverDrive, signOut, openYear, refresh, saveNow,
+      signIn, startDemo, startLocal, replacePlan, recoverDrive, signOut, openYear, refresh, saveNow, setCurrencyCode,
       patchSeries, endSeries, setTaskDue,
       addItem, addItemForDate, patchItem, removeItem, toggleCheck, addCheck, removeCheck, loadExamples, importItems, adoptFromCalendar,
       pushToCalendar, syncYearToCalendar,

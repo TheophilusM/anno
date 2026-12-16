@@ -22,11 +22,47 @@ export function day(iso: string): Date {
   return parseISO(iso);
 }
 
+/*
+ * The currencies somebody planning a year here actually uses. Not a list of
+ * every ISO code: a long dropdown to find your own money in is worse than a
+ * short one plus an issue asking for yours.
+ */
+export const CURRENCIES = {
+  USD: { symbol: "$", label: "US dollar" },
+  ZWG: { symbol: "ZiG ", label: "Zimbabwe gold" },
+  ZAR: { symbol: "R", label: "South African rand" },
+  GBP: { symbol: "\u00a3", label: "Pound sterling" },
+  EUR: { symbol: "\u20ac", label: "Euro" },
+  KES: { symbol: "KSh ", label: "Kenyan shilling" },
+  NGN: { symbol: "\u20a6", label: "Nigerian naira" },
+} as const;
+
+export type CurrencyCode = keyof typeof CURRENCIES;
+export const CURRENCY_KEYS = Object.keys(CURRENCIES) as CurrencyCode[];
+
+/*
+ * money() is called from about forty places, most of them deep inside a row
+ * that has no business knowing about settings. Threading the currency through
+ * all of them would be noise, so the provider sets it here when a year loads
+ * and this holds it. Setting it is idempotent and happens before anything
+ * renders, so there is no frame where the old symbol is on screen.
+ */
+let symbol: string = CURRENCIES.USD.symbol;
+
+export function setCurrency(code: string | undefined) {
+  symbol = CURRENCIES[(code ?? "USD") as CurrencyCode]?.symbol ?? CURRENCIES.USD.symbol;
+}
+
+export function currencySymbol(): string {
+  return symbol;
+}
+
 export function money(n: number | null | undefined, showZero = false): string {
   if (n == null || (!n && !showZero)) return "-";
   const amount = Math.round(Math.abs(n) * 100) / 100;
   const decimals = Number.isInteger(amount) ? 0 : 2;
-  return (n < 0 && amount ? "-$" : "$") + amount.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  const sign = n < 0 && amount ? "-" : "";
+  return sign + symbol + amount.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 }
 
 /** "2.30pm" from "14:30". Nobody writes 14:30 on a reminder to themselves. */

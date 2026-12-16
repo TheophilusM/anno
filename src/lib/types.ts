@@ -109,6 +109,13 @@ export type Item = {
   /** Set while the item is on the shared calendar. Absent means nobody sees it. */
   sharedEventId?: string;
 
+  /**
+   * Fields kept off the shared copy. Recorded per plan rather than globally,
+   * because "they can see the trip but not what it cost" is a decision about
+   * that trip, not about sharing in general.
+   */
+  shareHides?: ("money" | "note")[];
+
   /** "yearly" or "monthly" if this keeps going. See lib/repeat. */
   repeat?: "none" | "yearly" | "monthly";
 
@@ -176,6 +183,8 @@ export type YearPlan = {
   items: Item[];
   budgets?: Budget[];
   skipped?: string[];
+  /** ISO code. On the plan rather than the device, so it is the same everywhere. */
+  currency?: string;
   updatedAt: string;
 };
 

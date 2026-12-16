@@ -29,8 +29,8 @@ import {
 import { usePlan } from "@/lib/plan-store";
 import { folderUrl } from "@/lib/drive";
 import { calendarUrl } from "@/lib/calendar";
-import { money } from "@/lib/format";
-import { initials } from "@/lib/format";
+import { CURRENCIES, CURRENCY_KEYS, initials, money } from "@/lib/format";
+import { Select } from "@/components/ui/Select";
 import { Button, Card, CardHead } from "@/components/ui/primitives";
 import { PageBanner } from "@/components/patterns/PageBanner";
 import { KPICard, KPIRow } from "@/components/patterns/KPICard";
@@ -43,7 +43,7 @@ import { CalendarPullDialog } from "@/components/patterns/CalendarPullDialog";
 export default function StoragePage() {
   const {
     plan, year, years, mode, account, lastSaved, sync,
-    signOut, syncYearToCalendar, calendarBusy, calendarNote,
+    signOut, syncYearToCalendar, calendarBusy, calendarNote, setCurrencyCode,
   } = usePlan();
   const [copied, setCopied] = useState(false);
   const [pulling, setPulling] = useState(false);
@@ -191,6 +191,31 @@ export default function StoragePage() {
         </div>
 
         <div className="space-y-5">
+          <Card>
+            <CardHead
+              title="Currency"
+              subtitle="What every figure in Anno is counted in."
+            />
+            <div className="px-5 py-5">
+              <Select
+                aria-label="Currency"
+                value={plan.currency ?? "USD"}
+                onChange={setCurrencyCode}
+                className="w-full sm:w-72"
+                options={CURRENCY_KEYS.map((c) => ({
+                  value: c,
+                  label: `${CURRENCIES[c].label} (${CURRENCIES[c].symbol.trim()})`,
+                  hint: c,
+                }))}
+              />
+              <p className="mt-3 text-[12.5px] leading-relaxed text-muted-foreground">
+                This only changes how amounts are written. Anno does not convert
+                anything, because it has no rate to convert at and inventing one
+                would be worse than leaving the number alone.
+              </p>
+            </div>
+          </Card>
+
           <Card>
             <CardHead title="Signed in as" />
             <div className="px-5 py-5">
