@@ -104,6 +104,12 @@ export type Item = {
   /** Set while the item is on the shared calendar. Absent means nobody sees it. */
   sharedEventId?: string;
 
+  /** "yearly" or "monthly" if this keeps going. See lib/repeat. */
+  repeat?: "none" | "yearly" | "monthly";
+
+  /** Ties a copy back to the item the series started from. */
+  seriesId?: string;
+
   /*
    * Other items this one is tied to - the trip the flight belongs to, the
    * birthday the cake is for. Written on one side only and read from both, so
@@ -204,6 +210,7 @@ export function hydrate(plan: YearPlan): YearPlan {
         links: item.links ?? [],
         people: item.people ?? [],
         related: item.related ?? [],
+        repeat: item.repeat ?? "none",
       };
     }),
   };

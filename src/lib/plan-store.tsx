@@ -30,6 +30,7 @@ import * as drive from "./drive";
 import * as calendar from "./calendar";
 import * as share from "./share";
 import * as budgetLib from "./budget";
+import { missingIn } from "./repeat";
 import { seedYear } from "./seed";
 import { applyImport as foldIn, type ItemExport } from "./item-json";
 import {
@@ -130,6 +131,17 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   const [shareBusy, setShareBusy] = useState(false);
   const [shareNote, setShareNote] = useState<string | null>(null);
 
+  /*
+   * Always offer the next two years, whether or not a file exists for them.
+   * A year planner you cannot point at next year is not much of one, and a
+   * year with no file is simply a year with nothing in it yet.
+   */
+  const offer = useCallback(
+    (known: number[], y: number) =>
+      [...new Set([...known, y, thisYear, thisYear + 1, thisYear + 2])].sort((a, b) => b - a),
+    [],
+  );
+
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const modeRef = useRef<StorageMode>("local");
   modeRef.current = mode;
@@ -196,24 +208,83 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
 
   /* ---- loading ---- */
 
-  const loadFromDrive = useCallback(async (y: number) => {
-    const found = await drive.readYear(y);
-    setPlan(found ? hydrate(found) : emptyYear(y));
-    setYear(y);
-    const list = await drive.listYears();
-    setYears(list.includes(y) ? list : [y, ...list].sort((a, b) => b - a));
-  }, []);
+  /*
+   * The job a server would run on New Year's Eve, done when the year is
+   * opened instead. Every earlier year that exists is read for things that
+   * repeat, and whatever this year is missing gets written into it. Matched
+   * on series and date, so opening the year again adds nothing.
+   */
+  const carryForward = useCallback(
+    async (y: number, current: YearPlan, earlierYears: number[]): Promise<YearPlan> => {
+      const before = earlierYears.filter((e) => e < y).sort((a, b) => b - a);
+      if (!before.length) return current;
+
+      const earlier: Item[] = [];
+      for (const e of before) {
+        try {
+          if (modeRef.current === "drive") {
+            const found = await drive.readYear(e);
+            if (found) earlier.push(...hydrate(found).items);
+          } else {
+            const raw = localStorage.getItem(`${DEMO_KEY}.${e}`);
+            if (raw) earlier.push(...hydrate(JSON.parse(raw) as YearPlan).items);
+          }
+        } catch {
+          // A year that will not read is a year with nothing to carry. Losing
+          // a repeat is bad; refusing to open the year at all is worse.
+        }
+      }
+
+      const fresh = missingIn(y, current.items, earlier);
+      if (!fresh.length) return current;
+
+      const next: YearPlan = {
+        ...current,
+        items: [...current.items, ...fresh],
+        updatedAt: new Date().toISOString(),
+      };
+      void flush(next);
+      return next;
+    },
+    [flush],
+  );
+
+  const loadFromDrive = useCallback(
+    async (y: number) => {
+      const found = await drive.readYear(y);
+      const base = found ? hydrate(found) : emptyYear(y);
+      setPlan(base);
+      setYear(y);
+      const list = await drive.listYears();
+      setYears(offer(list, y));
+      setPlan(await carryForward(y, base, offer(list, y)));
+    },
+    [carryForward, offer],
+  );
 
   const loadFromLocal = useCallback((y: number) => {
     try {
       const raw = localStorage.getItem(`${DEMO_KEY}.${y}`);
-      setPlan(raw ? hydrate(JSON.parse(raw) as YearPlan) : seedYear(y));
+      /*
+       * The seeded year is the demo's starting point, not a template. A later
+       * year starts empty so carrying forward has something real to prove.
+       */
+      const base = raw
+        ? hydrate(JSON.parse(raw) as YearPlan)
+        : y === defaultYear
+          ? seedYear(y)
+          : emptyYear(y);
+      // Write it now. Held only in memory, the seeded year has nothing for a
+      // later year to carry forward from.
+      if (!raw) localStorage.setItem(`${DEMO_KEY}.${y}`, JSON.stringify(base));
+      setPlan(base);
+      void carryForward(y, base, offer([], y)).then(setPlan);
     } catch {
       setPlan(seedYear(y));
     }
     setYear(y);
-    setYears([thisYear, defaultYear].sort((a, b) => b - a));
-  }, []);
+    setYears(offer([defaultYear], y));
+  }, [carryForward, offer]);
 
   /* ---- boot ---- */
 
