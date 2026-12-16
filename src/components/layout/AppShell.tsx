@@ -33,6 +33,7 @@ import { Select } from "@/components/ui/primitives";
 import { AnnoMark } from "@/components/AnnoMark";
 import { Assistant } from "@/components/Assistant";
 import { Reminders } from "@/components/patterns/NotifyCard";
+import { InstallPrompt } from "@/components/patterns/InstallPrompt";
 
 const NAV = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
@@ -191,7 +192,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main className="min-w-0 flex-1 overflow-y-auto pb-20 lg:pb-0">
-          <div className="mx-auto max-w-[1180px] space-y-5 p-4 sm:p-6">{children}</div>
+          <div className="mx-auto max-w-[1180px] space-y-5 p-4 sm:p-6">
+            <InstallPrompt />
+            {children}
+          </div>
         </main>
       </div>
 

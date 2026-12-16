@@ -37,6 +37,7 @@ import { KPICard, KPIRow } from "@/components/patterns/KPICard";
 import { PageActions } from "@/components/patterns/PageActions";
 import { GeminiCard } from "@/components/patterns/GeminiCard";
 import { NotifyCard } from "@/components/patterns/NotifyCard";
+import { InstallCard } from "@/components/patterns/InstallPrompt";
 import { CalendarPullDialog } from "@/components/patterns/CalendarPullDialog";
 
 export default function StoragePage() {
@@ -151,6 +152,7 @@ export default function StoragePage() {
         <div className="space-y-5">
           <GeminiCard />
           <NotifyCard />
+          <InstallCard />
           {services.map(({ icon: Icon, hex, name, state, body, link }) => (
             <Card key={name}>
               <div className="flex items-start gap-4 px-5 py-5">
