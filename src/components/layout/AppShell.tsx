@@ -24,9 +24,8 @@ import { usePathname } from "next/navigation";
 import {
   CloudOff,
   Grid2x2,
-  HardDriveDownload,
+  Settings,
   HelpCircle,
-  LayoutDashboard,
   ListTree,
   Moon,
   PanelLeftClose,
@@ -49,13 +48,11 @@ import { InstallPrompt } from "@/components/patterns/InstallPrompt";
 import { UpdateGate } from "@/components/patterns/UpdateGate";
 
 const NAV = [
-  { href: "/", label: "Overview", icon: LayoutDashboard },
-  { href: "/year", label: "The year", icon: Grid2x2 },
+  { href: "/", label: "The year", icon: Grid2x2 },
   { href: "/all", label: "Everything", icon: ListTree },
   { href: "/money", label: "Money", icon: Wallet },
   { href: "/shared", label: "Sharing", icon: Users },
-  { href: "/storage", label: "Storage", icon: HardDriveDownload },
-  { href: "/faq", label: "Questions", icon: HelpCircle },
+  { href: "/storage", label: "Settings", icon: Settings },
 ];
 
 const RAIL_KEY = "anno.rail";
@@ -129,36 +126,38 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     });
   }
 
-  const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
+  const active = (href: string) => (href === "/" ? path === "/" || path === "/year" : path.startsWith(href));
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
+    <div className="flex h-dvh overflow-hidden bg-background">
       <aside
         className={cn(
           "hidden shrink-0 flex-col bg-sidebar transition-[width] duration-200 lg:flex",
-          wide ? "w-60" : "w-[68px]",
+          wide ? "w-52" : "w-[68px]",
         )}
       >
-        <div className={cn("flex h-14 items-center gap-2.5", wide ? "px-5" : "justify-center px-0")}>
+        <Link href="/" aria-label="Anno home" className={cn("flex h-14 items-center gap-2.5", wide ? "px-5" : "justify-center px-0")}>
           <span className="text-sidebar-foreground">
             <AnnoMark size={26} plate={false} />
           </span>
           {wide && (
             <span className="text-[15px] font-bold tracking-tight text-sidebar-foreground">Anno</span>
           )}
-        </div>
+        </Link>
 
         <nav className="flex-1 space-y-1 px-3 py-2">
           {NAV.map(({ href, label, icon: Icon }) => (
             <Link
               key={href}
               href={href}
+              aria-current={active(href) ? "page" : undefined}
+              aria-label={label}
               title={wide ? undefined : label}
               className={cn(
                 "flex items-center rounded-lg text-[13px] font-semibold transition-colors",
                 wide ? "gap-3 px-3 py-2.5" : "justify-center px-0 py-2.5",
                 active(href)
-                  ? "bg-sidebar-active text-white"
+                  ? "bg-white/12 text-white"
                   : "text-sidebar-muted hover:bg-white/8 hover:text-sidebar-foreground",
               )}
             >
@@ -169,6 +168,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
 
         <div className="space-y-1 border-t border-sidebar-border p-3">
+          <Link href="/faq" aria-label="Questions" className={cn("flex items-center gap-3 rounded-lg px-2.5 py-2 text-[13px] font-medium text-sidebar-muted hover:text-white", !wide && "justify-center", active("/faq") && "text-white")}>
+            <HelpCircle size={16} /> {wide && "Questions"}
+          </Link>
           <div className={cn("flex items-center", wide ? "gap-1" : "flex-col gap-1")}>
             <button
               type="button"
@@ -223,15 +225,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <InstallPrompt />
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-card px-4 sm:px-6">
-          <div className="flex items-center gap-2.5 lg:hidden">
+        <header className="flex h-14 shrink-0 items-center gap-1.5 border-b border-border bg-card px-3 sm:gap-3 sm:px-6">
+          <Link href="/" aria-label="Anno home" className="flex items-center gap-1.5 lg:hidden">
             <span className="text-primary">
               <AnnoMark size={24} plate={false} />
             </span>
-            <span className="text-[15px] font-bold tracking-tight text-foreground">Anno</span>
-          </div>
+            <span className="hidden text-[15px] font-bold tracking-tight text-foreground min-[360px]:inline">Anno</span>
+          </Link>
 
-          <div className="ml-auto flex items-center gap-2 sm:gap-3">
+          <div className="ml-auto flex items-center gap-1 sm:gap-3">
             <SaveDot />
             <button
               type="button"
@@ -266,8 +268,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {sync === "error" && <Link href="/storage" className="underline">Export a backup</Link>}
           </div>
         )}
-        <main className="min-w-0 flex-1 overflow-y-auto pb-20 lg:pb-0">
-          <div className="space-y-5 p-4 sm:p-6">{children}</div>
+        <main key={path} className="min-w-0 flex-1 overflow-y-auto pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0">
+          <div className="mx-auto max-w-[1550px] space-y-3 px-3 py-4 sm:space-y-5 sm:p-6 xl:p-8">{children}</div>
         </main>
       </div>
 
@@ -281,9 +283,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link
               key={href}
               href={href}
+              aria-current={active(href) ? "page" : undefined}
+              aria-label={label}
               className={cn(
-                "flex flex-1 flex-col items-center gap-1 py-2.5 text-[10px] font-semibold",
-                active(href) ? "text-primary" : "text-muted-foreground/75",
+                "flex flex-1 flex-col items-center gap-1 py-2.5 text-[11px] font-semibold",
+                active(href) ? "text-primary" : "text-muted-foreground",
               )}
             >
               <Icon size={19} />

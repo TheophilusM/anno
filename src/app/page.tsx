@@ -1,248 +1,242 @@
 "use client";
 
 /*
- * Module: Overview page
- * Purpose: the whole year in one screen, and what it wants from you next.
+ * Module: The year
+ * Purpose: see which months are full and act on the plans inside them.
  * Author: Theophilus Muganhu
  * Implemented: 2026-12-16
  */
 
-import { useMemo, useState } from "react";
-import {
-  CalendarRange,
-  CircleCheck,
-  ListChecks,
-  Plane,
-  Plus,
-  Search,
-  Wallet,
-} from "lucide-react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { format } from "date-fns";
+import { ArrowUpRight, ChevronRight, Plus, Search, X } from "lucide-react";
 import { usePlan } from "@/lib/plan-store";
 import { KINDS, KIND_KEYS, type Item } from "@/lib/types";
+import { day, itemStatus, money, MONTHS_LONG, MONTHS_SHORT, whenLabel } from "@/lib/format";
 import { KIND_COLOR } from "@/lib/colors";
-import { day, money, nights, progress } from "@/lib/format";
-import { Button, Card, CardHead, Input } from "@/components/ui/primitives";
+import { monthsOf, nextTasks, upcoming } from "@/lib/year-view";
+import { cn } from "@/lib/utils";
+import { Button, Input } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/Select";
-import { PageBanner } from "@/components/patterns/PageBanner";
-import { KPICard, KPIRow } from "@/components/patterns/KPICard";
-import { Filter, PageActions } from "@/components/patterns/PageActions";
-import { EmptyState, ItemRow } from "@/components/patterns/ItemRow";
 import { ItemDialog } from "@/components/patterns/ItemDialog";
 
-export default function OverviewPage() {
-  const { plan, year, sync, refresh, loadExamples } = usePlan();
-  const [query, setQuery] = useState("");
-  const [kind, setKind] = useState("all");
-  const [adding, setAdding] = useState(false);
+type View = "month" | "upcoming" | "tasks";
 
-  const items = useMemo(
-    () => [...plan.items].sort((a, b) => a.date.localeCompare(b.date)),
-    [plan.items],
-  );
-
-  const shown = useMemo(
-    () =>
-      items.filter((i) => {
-        if (kind !== "all" && i.kind !== kind) return false;
-        if (!query) return true;
-        const hay = `${i.title} ${i.where ?? ""} ${i.note} ${i.people.join(" ")}`;
-        return hay.toLowerCase().includes(query.toLowerCase());
-      }),
-    [items, kind, query],
-  );
-
-  const totals = useMemo(() => {
-    const budget = items.reduce((s, i) => s + i.budget, 0);
-    const spent = items.reduce((s, i) => s + i.spent, 0);
-    const open = items.reduce((s, i) => s + i.checklist.filter((c) => !c.done).length, 0);
-    const away = items.filter((i) => i.kind === "trip").reduce((s, i) => s + nights(i), 0);
-    const months = new Set(items.map((i) => i.date.slice(5, 7))).size;
-    return { budget, spent, open, away, months };
-  }, [items]);
-
-  const next = shown.slice(0, 6);
-  const needs = useMemo(
-    () =>
-      shown
-        .filter((i) => i.checklist.some((c) => !c.done))
-        .slice(0, 6)
-        .map((i) => ({ item: i, first: i.checklist.find((c) => !c.done)! })),
-    [shown],
-  );
-
-  const filtersOn = (kind !== "all" ? 1 : 0) + (query ? 1 : 0);
-
-  return (
-    <>
-      <PageBanner
-        title={`${year}, at a glance`}
-        description="Everything you have decided about the year in one place. Not a to-do list for today - the shape of the year, and what each thing still needs."
-        icon={CalendarRange}
-        onRefresh={() => void refresh()}
-        isSyncing={sync === "saving"}
-      />
-
-      <KPIRow>
-        <KPICard
-          index={0}
-          title="Planned"
-          value={items.length}
-          subtitle={`across ${totals.months} month${totals.months === 1 ? "" : "s"}`}
-          icon={CalendarRange}
-        />
-        <KPICard
-          index={1}
-          title="Committed"
-          value={money(totals.budget)}
-          subtitle={`${money(totals.spent)} spent so far`}
-          icon={Wallet}
-        />
-        <KPICard
-          index={2}
-          title="Open tasks"
-          value={totals.open}
-          subtitle="things still to do"
-          icon={ListChecks}
-        />
-        <KPICard
-          index={3}
-          title="Nights away"
-          value={totals.away}
-          subtitle={`${items.filter((i) => i.kind === "trip").length} trips booked`}
-          icon={Plane}
-        />
-      </KPIRow>
-
-      <PageActions
-        search={
-          <div className="space-y-1.5">
-            <label
-              htmlFor="ov-search"
-              className="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
-            >
-              Search
-            </label>
-            <div className="relative">
-              <Search
-                size={15}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground/75"
-              />
-              <Input
-                id="ov-search"
-                className="pl-9"
-                placeholder="Search the year"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </div>
-          </div>
-        }
-      >
-        <Filter label="Kind" htmlFor="ov-kind">
-          <Select
-            id="ov-kind"
-            value={kind}
-            onChange={setKind}
-            className="w-44"
-            options={[
-              { value: "all", label: "All kinds" },
-              ...KIND_KEYS.map((k) => ({ value: k, label: KINDS[k].label })),
-            ]}
-          />
-        </Filter>
-        {filtersOn > 0 && (
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setQuery("");
-              setKind("all");
-            }}
-          >
-            Clear {filtersOn}
-          </Button>
-        )}
-        <Button variant="primary" onClick={() => setAdding(true)}>
-          <Plus size={15} /> Add to the year
-        </Button>
-      </PageActions>
-
-      <div className="grid gap-5 lg:grid-cols-[1.45fr_1fr]">
-        <Card>
-          <CardHead
-            title="Coming up"
-            subtitle={shown.length ? `Next ${Math.min(6, shown.length)} of ${shown.length}` : undefined}
-          />
-          {next.length ? (
-            next.map((item) => <ItemRow key={item.id} item={item} />)
-          ) : items.length ? (
-            <EmptyState title="Nothing matches that" body="Clear the filters to see the rest of the year." />
-          ) : (
-            <EmptyState
-              title={`${year} is empty`}
-              body="Add the first thing you already know is happening - a birthday, a trip, the fees that land in January. Or drop in a worked year and edit it down."
-              action={
-                <div className="flex flex-wrap justify-center gap-2">
-                  <Button variant="primary" onClick={() => setAdding(true)}>
-                    <Plus size={15} /> Add the first thing
-                  </Button>
-                  <Button onClick={loadExamples}>Start from examples</Button>
-                </div>
-              }
-            />
-          )}
-        </Card>
-
-        <Card>
-          <CardHead title="Needs something from you" subtitle="The next open task on each" />
-          {needs.length ? (
-            <div className="px-5 py-1">
-              {needs.map(({ item, first }) => (
-                <NeedRow key={item.id} item={item} text={first.text} />
-              ))}
-            </div>
-          ) : (
-            <EmptyState
-              title="Nothing outstanding"
-              body="Every checklist in the year is clear. That either means you are on top of it or you have not written the tasks down yet."
-            />
-          )}
-        </Card>
-      </div>
-
-      <ItemDialog open={adding} editing={null} onClose={() => setAdding(false)} />
-    </>
-  );
+export default function YearPage() {
+  const { year, mode, account } = usePlan();
+  const scope = `anno.view.${account?.sub ?? mode}.${year}`;
+  return <Year key={scope} scope={scope} />;
 }
 
-function NeedRow({ item, text }: { item: Item; text: string }) {
-  const p = progress(item)!;
-  const hex = KIND_COLOR[item.kind]!;
-  return (
-    <a
-      href={`/item?id=${item.id}`}
-      className="block border-b border-primary/5 py-3 last:border-b-0"
-    >
-      <div className="flex items-start gap-2.5">
-        <CircleCheck size={15} className="mt-0.5 shrink-0 text-muted-foreground/50" />
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-semibold text-foreground">{text}</div>
-          <div className="mt-0.5 flex items-center gap-2 text-[11.5px] text-muted-foreground">
-            <span className="truncate">{item.title}</span>
-            <span className="shrink-0 tabular-nums">
-              {p.done}/{p.total}
+function Year({ scope }: { scope: string }) {
+  const { plan, year, mode, toggleCheck, loadExamples } = usePlan();
+  const [today, setToday] = useState(() => format(new Date(), "yyyy-MM-dd"));
+  const [month, setMonth] = useState(() => {
+    const last = sessionStorage.getItem(scope);
+    if (last && /^(1[01]|[0-9])$/.test(last)) return Number(last);
+    return year === Number(today.slice(0, 4)) ? Number(today.slice(5, 7)) - 1 : 0;
+  });
+  const [view, setView] = useState<View>("month");
+  const [adding, setAdding] = useState(false);
+  const [search, setSearch] = useState(false);
+  const [query, setQuery] = useState("");
+  const [kind, setKind] = useState("all");
+
+  useEffect(() => {
+    const timer = setInterval(() => setToday(format(new Date(), "yyyy-MM-dd")), 60000);
+    return () => clearInterval(timer);
+  }, []);
+
+  function select(index: number) {
+    setMonth(index);
+    setView("month");
+    sessionStorage.setItem(scope, String(index));
+  }
+
+  function clear() {
+    setQuery("");
+    setKind("all");
+    setSearch(false);
+  }
+
+  const term = query.trim().toLowerCase();
+  const filtered = !!term || kind !== "all";
+  const items = plan.items.filter((i) =>
+    (kind === "all" || i.kind === kind) &&
+    (!term || [i.title, i.note, i.where, ...i.people, ...i.checklist.map((c) => c.text)]
+      .join(" ").toLowerCase().includes(term)),
+  );
+  const planned = items.reduce((n, i) => n + i.budget, 0);
+  const spent = items.reduce((n, i) => n + i.spent, 0);
+  const months = monthsOf(year, items);
+  const selected = months[month]!;
+  const tasks = nextTasks(items);
+  const coming = upcoming(items, today);
+  const list = view === "month" ? selected.active : coming;
+  const overdue = tasks.filter((t) => t.due < today).length;
+  const empty = !plan.items.length;
+  const start = today.startsWith(selected.key) ? today : selected.key + "-01";
+
+  function taskRow({ item, task, due }: (typeof tasks)[number], showPlan = false) {
+    return (
+      <div key={item.id + task.id} className="flex items-center gap-2.5">
+        <label className="group flex min-h-10 min-w-0 flex-1 cursor-pointer items-center gap-2.5 py-1.5 text-[13px]">
+          <input type="checkbox" checked={task.done} onChange={() => toggleCheck(item.id, task.id)}
+            className="size-4 shrink-0 cursor-pointer accent-primary" />
+          <span className="min-w-0 break-words text-foreground/90 group-hover:text-primary">
+            {task.text}
+            {showPlan && <span className="block truncate text-xs text-muted-foreground">{item.title}</span>}
+          </span>
+          {(showPlan || task.due || due < today) && (
+            <span className={cn("ml-auto shrink-0 text-xs font-medium", due < today ? "text-destructive" : "text-muted-foreground")}>
+              {due < today && "Late / "}{format(day(due), "d MMM")}
             </span>
-          </div>
-          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
-            <div
-              className="h-full rounded-full transition-all"
-              style={{ width: `${p.pct}%`, backgroundColor: hex }}
-            />
-          </div>
-        </div>
-        <span className="shrink-0 text-[11px] font-semibold tabular-nums text-muted-foreground/75">
-          {day(item.date).getDate()} {["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][day(item.date).getMonth()]}
-        </span>
+          )}
+        </label>
+        {showPlan && <Link href={itemHref(item)} aria-label={`Open ${item.title}`} className="rounded-lg p-2 hover:bg-muted"><ArrowUpRight size={15} /></Link>}
       </div>
-    </a>
+    );
+  }
+
+  function itemHref(i: Item) {
+    return "/item?id=" + encodeURIComponent(i.id);
+  }
+
+  return (
+    <div className="mx-auto max-w-[1480px] space-y-4 sm:space-y-6">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <h1 className="text-[30px] font-semibold leading-tight tracking-[-0.05em] sm:text-[38px]">
+          <span className="sr-only">The year </span>{year}
+        </h1>
+        <div className="order-3 flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted-foreground sm:order-none sm:w-auto sm:gap-5 sm:text-sm">
+          <span><b className="font-semibold text-foreground">{items.length}</b> {filtered ? "matching " : ""}{items.length === 1 ? "plan" : "plans"}</span>
+          <Link href="/money" className="hover:underline"><b className="font-semibold text-foreground">{money(planned, true)}</b> planned</Link>
+          <Link href="/money" className="hover:underline"><b className="font-semibold text-foreground">{money(spent, true)}</b> spent</Link>
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          {!empty && (
+            <Button size="icon" aria-expanded={search} aria-label={search ? "Close search and clear filters" : "Search and filter the year"}
+              onClick={() => search ? clear() : setSearch(true)}>
+              {search ? <X size={17} /> : <Search size={17} />}
+            </Button>
+          )}
+          <Button variant="primary" onClick={() => setAdding(true)}><Plus size={17} /> Add plan</Button>
+        </div>
+      </div>
+
+      {search && (
+        <div className="flex gap-2">
+          <Input autoFocus type="search" aria-label="Search the year" placeholder="Search the year" value={query}
+            onChange={(e) => setQuery(e.target.value)} className="min-w-0 max-w-md" />
+          <Select aria-label="Kind" value={kind} onChange={setKind} className="w-36 shrink-0"
+            options={[{ value: "all", label: "All kinds" }, ...KIND_KEYS.map((k) => ({ value: k, label: KINDS[k].label }))]} />
+        </div>
+      )}
+
+      <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1.85fr)_minmax(320px,1fr)]">
+        <div className="grid min-w-0 grid-cols-3 gap-2 sm:gap-3">
+          {months.map(({ key, active, continuing, budget }, index) => {
+            const chosen = index === month && view === "month";
+            const current = today.startsWith(key);
+            const count = active.length;
+            const hint = count === 0 ? (filtered ? "No match" : "Open")
+              : continuing === count ? count + " ongoing" : count === 1 ? "1 plan" : count + " plans";
+            return (
+              <button key={key} aria-pressed={chosen} aria-current={current ? "date" : undefined}
+                aria-label={`${MONTHS_LONG[index]}, ${hint}${budget ? ", " + money(budget) + " planned" : ""}`}
+                onClick={() => select(index)}
+                className={cn(
+                  "relative flex min-h-[76px] min-w-0 flex-col rounded-xl border p-2.5 text-left transition-colors sm:min-h-[132px] sm:p-3.5 xl:min-h-[146px] xl:p-4",
+                  chosen ? "border-primary bg-primary-soft ring-1 ring-primary"
+                    : count ? "border-border bg-card hover:border-primary/60"
+                      : "border-dashed border-muted-foreground/35 hover:border-primary/60 hover:bg-card",
+                )}>
+                <span className="flex w-full items-center gap-1.5 text-sm font-semibold tracking-tight sm:text-base">
+                  <span className="sm:hidden">{MONTHS_SHORT[index]}</span>
+                  <span className="hidden sm:block">{MONTHS_LONG[index]}</span>
+                  {current && <span className="size-1.5 rounded-full bg-[#e39e09]" title="This month" />}
+                  {count > 0 && <span className="ml-auto text-xs font-medium tabular-nums text-muted-foreground">{count}</span>}
+                </span>
+                {count > 0 && (
+                  <span className="my-1 flex w-full gap-1 sm:my-2 sm:flex-col">
+                    {active.slice(0, 2).map((i) => (
+                      <span key={i.id} className="flex min-w-0 items-center gap-1.5 text-xs">
+                        <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: KIND_COLOR[i.kind] }} />
+                        <span className={cn("hidden truncate sm:block", i.completedAt ? "text-muted-foreground line-through" : "text-foreground/90")}>{i.title}</span>
+                      </span>
+                    ))}
+                    {count > 2 && <span className="size-1.5 rounded-full sm:hidden" style={{ backgroundColor: KIND_COLOR[active[2]!.kind] }} />}
+                  </span>
+                )}
+                <span className={cn("mt-auto block w-full truncate text-xs tabular-nums", budget ? "font-semibold text-foreground" : "text-muted-foreground")}>
+                  {budget ? money(budget) : hint}
+                  {!!continuing && continuing < count && <span className="hidden font-normal text-muted-foreground sm:inline"> / {continuing} ongoing</span>}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <section aria-label="Plan details" className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card lg:sticky lg:top-4">
+          <div className="flex gap-1 border-b border-border px-2 text-[12px] font-semibold sm:text-[13px]">
+            {(["month", "upcoming", "tasks"] as const).map((tab, index) => (
+              <button key={tab} onClick={() => setView(tab)} aria-pressed={view === tab}
+                className={cn("flex-1 whitespace-nowrap border-b-2 px-1 py-3.5", view === tab ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>
+                {[MONTHS_LONG[month], "Coming up", `Tasks (${tasks.length})`][index]}
+              </button>
+            ))}
+          </div>
+          <div className="divide-y divide-border px-4 lg:max-h-[calc(100dvh-234px)] lg:overflow-y-auto">
+            {view === "tasks" ? (
+              <>
+                {overdue > 0 && <p className="py-3 text-xs font-semibold text-destructive">{overdue} overdue</p>}
+                {tasks.length ? tasks.map((t) => <div className="py-2" key={t.item.id + t.task.id}>{taskRow(t, true)}</div>)
+                  : <p className="py-6 text-sm text-muted-foreground">No open tasks{filtered ? " match these filters" : ""}.</p>}
+              </>
+            ) : list.length ? list.map((item) => {
+              const next = tasks.find((t) => t.item.id === item.id);
+              const status = itemStatus(item);
+              return (
+                <article key={item.id} className="py-3">
+                  <Link href={itemHref(item)} className="group block py-1">
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <span className="size-2 rounded-full" style={{ backgroundColor: KIND_COLOR[item.kind] }} />
+                      {whenLabel(item)}
+                      {view === "month" && item.date.slice(0, 7) < selected.key && <span>Ongoing</span>}
+                      {status !== "Planned" && <span className={cn("ml-auto", status === "Overdue" && "text-destructive")}>{status}</span>}
+                    </div>
+                    <div className="mt-1.5 flex items-center gap-2 text-[15px] font-semibold leading-snug tracking-tight group-hover:text-primary">
+                      <span className="min-w-0 flex-1 break-words">{item.title}</span>
+                      {!!item.budget && <span className="text-sm tabular-nums">{money(item.budget)}</span>}
+                      <ChevronRight size={14} className="shrink-0 text-muted-foreground" />
+                    </div>
+                  </Link>
+                  {next && taskRow(next)}
+                </article>
+              );
+            }) : (
+              <div className="py-6 text-sm">
+                <p>{filtered ? "No matching plans." : view === "upcoming" ? "No upcoming plans this year." : `${MONTHS_LONG[month]} is open.`}</p>
+                {empty && <p className="mt-1 text-muted-foreground">Start with a birthday, a bill or a trip. You can fill in the details later.</p>}
+                {filtered && <button className="mt-3 font-semibold text-primary" onClick={clear}>Clear filters</button>}
+                {empty && mode === "local" && <button className="mt-3 font-semibold text-primary" onClick={loadExamples}>Load sample plans</button>}
+              </div>
+            )}
+          </div>
+          {view === "month" && (
+            <button className="flex min-h-12 w-full items-center justify-center gap-2 border-t border-border text-sm font-semibold text-primary hover:bg-muted" onClick={() => setAdding(true)}>
+              <Plus size={15} /> Add to {MONTHS_LONG[month]}
+            </button>
+          )}
+        </section>
+      </div>
+      <ItemDialog open={adding} editing={null} initialDate={start} onClose={() => setAdding(false)}
+        onSaved={(date) => {
+          clear();
+          const index = Number(date.slice(5, 7)) - 1;
+          if (Number(date.slice(0, 4)) === year) select(index);
+          else sessionStorage.setItem(scope.slice(0, -4) + date.slice(0, 4), String(index));
+        }} />
+    </div>
   );
 }
