@@ -11,6 +11,7 @@ import Link from "next/link";
 import { format } from "date-fns";
 import { CATEGORIES, WEIGHTS, type Item } from "@/lib/types";
 import { KINDS } from "@/lib/types";
+import { Repeat as RepeatIcon } from "lucide-react";
 import { KIND_COLOR } from "@/lib/colors";
 import { day, money, progress, whenLabel, itemStatus } from "@/lib/format";
 import { StatusPill } from "@/components/ui/StatusPill";
@@ -78,6 +79,15 @@ export function ItemRow({ item }: { item: Item }) {
           <KindChip kind={item.kind} />
           <span className="font-semibold text-muted-foreground">{CATEGORIES[item.category].label}</span>
           <WeightMark weight={item.weight} />
+          {item.repeat && item.repeat !== "none" && (
+            <span
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground"
+              title={item.repeat === "yearly" ? "Every year" : "Every month"}
+            >
+              <RepeatIcon size={11} />
+              {item.repeat === "yearly" ? "Yearly" : "Monthly"}
+            </span>
+          )}
           {item.where && <span className="truncate">{item.where}</span>}
           {item.end && <span className="tabular-nums">{whenLabel(item)}</span>}
           {p && (

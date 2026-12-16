@@ -80,6 +80,7 @@ export function seedYear(year: number): YearPlan {
       item({
         kind: "celebration",
         title: "Tendai's eighth birthday",
+        repeat: "yearly" as const,
         date: `${y}-02-14`,
         end: null,
         where: "Home, Borrowdale",
@@ -173,6 +174,7 @@ export function seedYear(year: number): YearPlan {
       item({
         kind: "celebration",
         title: "Our anniversary, ten years",
+        repeat: "yearly" as const,
         weight: "major",
         date: `${y}-08-21`,
         end: null,

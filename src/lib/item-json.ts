@@ -39,6 +39,7 @@ export type ItemExport = {
   where: string | null;
   time: string | null;
   minutes: number | null;
+  repeat: "none" | "yearly" | "monthly";
   category: Category;
   weight: Weight;
   budget: number;
@@ -63,6 +64,7 @@ export function toExport(item: Item): ItemExport {
     where: item.where,
     time: item.time ?? null,
     minutes: item.minutes ?? null,
+    repeat: item.repeat ?? "none",
     category: item.category,
     weight: item.weight,
     budget: item.budget,
@@ -92,6 +94,7 @@ export function schemaText(year: number): string {
       where: "string or null",
       time: "HH:MM or null, only for an appointment",
       minutes: "number or null, how long it runs",
+      repeat: "none | yearly | monthly",
       category: Object.keys(CATEGORIES).join(" | "),
       weight: Object.keys(WEIGHTS).join(" | "),
       budget: 0,
@@ -231,6 +234,8 @@ function checkOne(raw: unknown, at: string): { item: ItemExport } | Problem[] {
       where: typeof o.where === "string" && o.where.trim() ? o.where.trim() : null,
       time: typeof o.time === "string" && /^\d{2}:\d{2}$/.test(o.time) ? o.time : null,
       minutes: typeof o.minutes === "number" ? o.minutes : null,
+      repeat:
+        o.repeat === "yearly" || o.repeat === "monthly" ? o.repeat : ("none" as const),
       category: (category as Category) ?? KIND_CATEGORY[kind as keyof typeof KIND_CATEGORY],
       weight: (weight as Weight) ?? "normal",
       budget: typeof o.budget === "number" ? o.budget : 0,
@@ -331,6 +336,7 @@ export function applyImport(incoming: ItemExport[], existing: Item[]): Item[] {
       where: one.where,
       time: one.time,
       minutes: one.minutes,
+      repeat: one.repeat,
       category: one.category,
       weight: one.weight,
       budget: one.budget,

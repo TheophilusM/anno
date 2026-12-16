@@ -30,6 +30,7 @@ import { usePlan } from "@/lib/plan-store";
 import { cn } from "@/lib/utils";
 import { Button, Input, Label, Textarea } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/Select";
+import { REPEATS, REPEAT_KEYS, type Repeat } from "@/lib/repeat";
 
 const REMINDERS = [
   "none",
@@ -42,6 +43,7 @@ const REMINDERS = [
 
 type Draft = {
   kind: Kind;
+  repeat: Repeat;
   time: string;
   minutes: string;
   category: Category;
@@ -61,6 +63,7 @@ function toDraft(item: Item | null, year: number): Draft {
   if (!item) {
     return {
       kind: "celebration",
+      repeat: "none",
       time: "",
       minutes: "",
       category: "event",
@@ -78,6 +81,7 @@ function toDraft(item: Item | null, year: number): Draft {
   }
   return {
     kind: item.kind,
+    repeat: (item.repeat ?? "none") as Repeat,
     time: item.time ?? "",
     minutes: item.minutes ? String(item.minutes) : "",
     category: item.category,
@@ -127,6 +131,7 @@ export function ItemDialog({
     if (!draft.title.trim()) return;
     const shared = {
       kind: draft.kind,
+      repeat: draft.repeat,
       time: draft.time || null,
       minutes: draft.time ? Number(draft.minutes) || 60 : null,
       category: draft.category,
@@ -323,6 +328,26 @@ export function ItemDialog({
                 options={REMINDERS.map((r) => ({ value: r, label: r }))}
               />
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="f-repeat">Repeats</Label>
+            <Select
+              id="f-repeat"
+              value={draft.repeat}
+              onChange={(v) => set("repeat", v as Repeat)}
+              options={REPEAT_KEYS.map((r) => ({
+                value: r,
+                label: REPEATS[r].label,
+                hint: REPEATS[r].hint,
+              }))}
+            />
+            {draft.repeat !== "none" && (
+              <p className="text-[11.5px] leading-snug text-muted-foreground/75">
+                A copy is written into each later year the first time you open it, with
+                nothing ticked. Earlier years are left alone.
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">

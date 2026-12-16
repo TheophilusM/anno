@@ -47,6 +47,12 @@ const ITEM_FIELDS = {
       "Clock time as HH:MM, 24 hour, only when they gave one. An appointment at half two is 14:30.",
   },
   minutes: { type: "NUMBER", description: "How long it runs, in minutes. Default 60." },
+  repeat: {
+    type: "STRING",
+    enum: ["none", "yearly", "monthly"],
+    description:
+      "Set yearly for anything that comes round again - a birthday, a renewal. Monthly for rent or a subscription. Default none.",
+  },
   category: {
     type: "STRING",
     enum: CATEGORY_KEYS as unknown as string[],
