@@ -19,6 +19,7 @@
  */
 
 import { CATEGORY_KEYS, KIND_KEYS, WEIGHT_KEYS, type Item } from "./types";
+import { REMINDERS } from "./reminders";
 
 const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
 export const DEFAULT_MODEL = "gemini-2.5-flash";
@@ -75,7 +76,8 @@ const ITEM_FIELDS = {
   },
   remind: {
     type: "STRING",
-    description: "none, On the day, 1 week before, 2 weeks before, 1 month before, 3 months before.",
+    enum: REMINDERS,
+    description: "When to send a reminder. Ask if the requested time is unavailable.",
   },
   checklist: {
     type: "ARRAY",
@@ -229,7 +231,7 @@ export async function ask(
     history: Turn[];
     said: string;
   },
-  run: (call: ToolCall) => { ok: true; detail: string } | { ok: false; detail: string },
+  run: (call: ToolCall) => Promise<{ ok: boolean; detail: string }>,
 ): Promise<Outcome> {
   const model = opts.model ?? DEFAULT_MODEL;
   const today = new Date().toISOString().slice(0, 10);
@@ -258,16 +260,13 @@ export async function ask(
 
     if (!calls.length) break;
 
-    const responses: Part[] = calls.map((call) => {
-      const result = run(call);
+    const responses: Part[] = [];
+    for (const call of calls) {
+      const result = await run(call);
+      if (!result.ok) return { say: result.detail, calls: made };
       made.push(call);
-      return {
-        functionResponse: {
-          name: call.name,
-          response: { ok: result.ok, detail: result.detail },
-        },
-      };
-    });
+      responses.push({ functionResponse: { name: call.name, response: result } });
+    }
 
     contents.push({ role: "model", parts: calls.map((c) => ({ functionCall: { name: c.name, args: c.args } })) });
     contents.push({ role: "user", parts: responses });

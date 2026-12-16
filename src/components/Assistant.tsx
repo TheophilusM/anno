@@ -76,7 +76,17 @@ export function Assistant() {
   const tail = useRef<HTMLDivElement>(null);
 
   const sub = account?.sub ?? null;
-  const vault = secretState(sub, "gemini");
+  const [vault, setVault] = useState(() => secretState(sub, "gemini"));
+  useEffect(() => {
+    const refresh = () => setVault(secretState(sub, "gemini"));
+    refresh();
+    window.addEventListener("anno-key", refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      window.removeEventListener("anno-key", refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, [sub]);
 
   useEffect(() => {
     tail.current?.scrollIntoView({ behavior: "smooth" });
@@ -93,7 +103,7 @@ export function Assistant() {
   /* ---- the tools, executed here and not by the model ---- */
 
   const runTool = useCallback(
-    (call: ToolCall): { ok: true; detail: string } | { ok: false; detail: string } => {
+    async (call: ToolCall) => {
       const a = call.args as Record<string, unknown>;
 
       if (call.name === "create_item") {
@@ -106,7 +116,10 @@ export function Assistant() {
 
         const target = Number(String(a.date).slice(0, 4));
         const place = target && target !== year ? addItemForDate : addItem;
-        const made = place({
+        if (target !== year && !window.confirm(`Add "${a.title.trim()}" to ${target} and switch years?`)) {
+          return { ok: false, detail: "Cancelled. This plan was not added." };
+        }
+        const made = await place({
           kind,
           title: a.title.trim(),
           date: a.date,
@@ -129,12 +142,6 @@ export function Assistant() {
           links: [],
           remind: typeof a.remind === "string" && a.remind ? a.remind : "none",
         });
-        // addItemForDate resolves to the item, addItem is the item. The model
-        // only needs to be told it worked and which year it landed in.
-        if (made instanceof Promise) {
-          void made;
-          return { ok: true, detail: `Created it on ${a.date}, in the ${target} plan.` };
-        }
         return { ok: true, detail: `Created ${made.title} on ${made.date}, id ${made.id}.` };
       }
 
@@ -172,14 +179,22 @@ export function Assistant() {
         }
 
         if (!Object.keys(patch).length) return { ok: false, detail: "Nothing to change." };
-        patchItem(id, patch);
+        if (patch.spent !== undefined && patch.spent < (existing.expenses ?? []).reduce((sum, e) => sum + e.amount, 0))
+          return { ok: false, detail: "The total cannot be less than the recorded expenses." };
+        if (!window.confirm(`Update "${existing.title}"?\n\n${Object.entries(patch)
+          .map(([key, value]) => key === "checklist" ? "Add checklist entries" : key + " - " + (value ?? "clear"))
+          .join("\n")}`)) return { ok: false, detail: "Cancelled. This plan was not changed." };
+        await patchItem(id, patch);
         return { ok: true, detail: `Updated ${existing.title}.` };
       }
 
       const id = String(a.id ?? "");
       const existing = plan.items.find((i) => i.id === id);
       if (!existing) return { ok: false, detail: `No item with id ${id}.` };
-      removeItem(id);
+      if (call.name !== "delete_item" || !window.confirm(
+        `Delete "${existing.title}" (${existing.date}) and its checklist? Any published Anno calendar copies will also be removed.`,
+      )) return { ok: false, detail: "Cancelled. This plan was not deleted." };
+      await removeItem(id);
       return { ok: true, detail: `Deleted ${existing.title}.` };
     },
     [addItem, addItemForDate, patchItem, removeItem, plan.items, year],
@@ -254,6 +269,7 @@ export function Assistant() {
   const listening = dictation.current !== null;
 
   if (!open) {
+    if (!vault.present) return null;
     return (
       <button
         type="button"
@@ -267,7 +283,7 @@ export function Assistant() {
   }
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-50 flex justify-end p-0 sm:inset-auto sm:bottom-6 sm:right-6">
+    <div data-modal-open className="fixed inset-x-0 bottom-0 z-50 flex justify-end p-0 sm:inset-auto sm:bottom-6 sm:right-6">
       <div className="flex h-[78vh] w-full flex-col overflow-hidden rounded-t-[16px] border border-primary/20 bg-card shadow-2xl sm:h-[560px] sm:w-[400px] sm:rounded-[14px]">
         <div className="flex items-center justify-between border-b border-primary/10 px-4 py-3">
           <div className="flex items-center gap-2.5">

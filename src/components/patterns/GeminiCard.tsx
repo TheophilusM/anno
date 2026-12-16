@@ -53,7 +53,8 @@ export function GeminiCard() {
       setKey("");
       setPassphrase("");
       setState(secretState(sub, "gemini"));
-      setNote("Connected. The key never leaves this device.");
+      window.dispatchEvent(new Event("anno-key"));
+      setNote("Connected. The key is saved in this browser.");
     } catch (e) {
       setFailed(e instanceof Error ? e.message : "That key did not work.");
     } finally {
@@ -64,6 +65,7 @@ export function GeminiCard() {
   function disconnect() {
     clearSecret(sub, "gemini");
     setState(secretState(sub, "gemini"));
+    window.dispatchEvent(new Event("anno-key"));
     setNote("Removed from this device.");
   }
 
