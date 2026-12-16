@@ -17,6 +17,7 @@ import { addDays, differenceInCalendarDays, format } from "date-fns";
 import {
   ArrowLeft,
   CalendarPlus,
+  Link2,
   CheckCircle2,
   EyeOff,
   Share2,
@@ -35,6 +36,7 @@ import { usePlan } from "@/lib/plan-store";
 import { CATEGORIES, KINDS, type Item } from "@/lib/types";
 import { KIND_COLOR } from "@/lib/colors";
 import { day, itemStatus, money, progress, whenLabel } from "@/lib/format";
+import { budgetLabel } from "@/lib/budget";
 import { Button, Card, CardHead, Input } from "@/components/ui/primitives";
 import { KPICard, KPIRow } from "@/components/patterns/KPICard";
 import { PageActions } from "@/components/patterns/PageActions";
@@ -93,11 +95,13 @@ function ItemPage() {
   const {
     plan, year, mode, toggleCheck, addCheck, removeCheck, removeItem,
     pushToCalendar, calendarBusy, calendarNote, setShared, shareBusy,
+    relate, unrelate, budgets,
   } = usePlan();
   const [editing, setEditing] = useState(false);
   const [task, setTask] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [json, setJson] = useState(false);
+  const [relating, setRelating] = useState(false);
 
   const item = useMemo(() => plan.items.find((i) => i.id === id) ?? null, [plan.items, id]);
 
@@ -121,6 +125,19 @@ function ItemPage() {
 
   const p = progress(item);
   const hex = KIND_COLOR[item.kind]!;
+
+  /*
+   * Read both directions. The tie is stored on one side only, so an item that
+   * was named by another still shows it, and a delete on either side clears
+   * the pair.
+   */
+  const relatedIds = new Set([
+    ...(item.related ?? []),
+    ...plan.items.filter((o) => (o.related ?? []).includes(item.id)).map((o) => o.id),
+  ]);
+  const related = plan.items.filter((o) => relatedIds.has(o.id));
+  const others = plan.items.filter((o) => o.id !== item.id && !relatedIds.has(o.id));
+  const inBudgets = budgets.filter((b) => b.lines.some((l) => l.itemId === item.id));
   const daysAway = differenceInCalendarDays(day(item.date), new Date());
   const pctSpent = item.budget ? Math.min(100, Math.round((item.spent / item.budget) * 100)) : 0;
   const drive = folderUrl();
@@ -328,7 +345,91 @@ function ItemPage() {
           </Card>
 
           <Card>
-            <CardHead title="Linked" subtitle="Bookings, quotes and anything else filed against this" />
+            <CardHead
+              title="Related"
+              subtitle="Other things in the year that belong with this one"
+              right={
+                <Button size="sm" onClick={() => setRelating(!relating)} disabled={others.length === 0}>
+                  <Link2 size={14} /> Tie one in
+                </Button>
+              }
+            />
+            {relating && (
+              <div className="border-b border-primary/10 bg-slate-50/60 px-5 py-3">
+                <div className="flex flex-wrap gap-2">
+                  {others.map((o) => (
+                    <button
+                      key={o.id}
+                      type="button"
+                      onClick={() => {
+                        relate(item.id, o.id);
+                        setRelating(false);
+                      }}
+                      className="rounded-lg border border-primary/20 bg-white px-3 py-1.5 text-[12.5px] font-semibold text-slate-700 transition-colors hover:border-primary/40"
+                    >
+                      {o.title}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="px-5 py-2">
+              {related.length ? (
+                related.map((r) => (
+                  <div
+                    key={r.id}
+                    className="flex items-center gap-3 border-b border-primary/5 py-2.5 last:border-b-0"
+                  >
+                    <Link
+                      href={`/item?id=${r.id}`}
+                      className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-[#1A2E5A] hover:underline"
+                    >
+                      {r.title}
+                    </Link>
+                    <span className="shrink-0 text-[12px] tabular-nums text-slate-400">
+                      {whenLabel(r)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => unrelate(item.id, r.id)}
+                      aria-label={`Untie ${r.title}`}
+                      className="shrink-0 rounded p-1 text-slate-300 hover:bg-rose-50 hover:text-rose-600"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                ))
+              ) : (
+                <p className="py-4 text-[13px] leading-relaxed text-slate-400">
+                  Nothing tied in. A flight belongs to a trip, a cake belongs to a birthday,
+                  five tasks belong to the project they are for.
+                </p>
+              )}
+            </div>
+          </Card>
+
+          {inBudgets.length > 0 && (
+            <Card>
+              <CardHead title="Budgeted in" subtitle="This item's figures feed these" />
+              <div className="px-5 py-2">
+                {inBudgets.map((b) => (
+                  <Link
+                    key={b.id}
+                    href="/money"
+                    className="flex items-center gap-3 border-b border-primary/5 py-2.5 text-[13.5px] last:border-b-0 hover:underline"
+                  >
+                    <span className="font-semibold text-[#1A2E5A]">{budgetLabel(b, year)}</span>
+                    <span className="ml-auto tabular-nums text-slate-500">
+                      {money(item.spent)} of {money(item.budget)}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </Card>
+          )}
+
+          <Card>
+            <CardHead title="Filed against this" subtitle="Bookings, quotes and anything else" />
             <div className="px-5 py-2">
               {item.links.length ? (
                 item.links.map((l) => (
