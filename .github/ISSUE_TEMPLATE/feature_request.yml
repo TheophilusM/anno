@@ -1,0 +1,25 @@
+name: An idea
+description: Something Anno should do, or should do differently.
+labels: ["idea"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do
+      description: >
+        The situation rather than the feature, if you can. "I want to know
+        whether I can afford August" leads somewhere better than "add a chart".
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you had in mind
+    validations:
+      required: false
+  - type: markdown
+    attributes:
+      value: |
+        Worth knowing before you write: some things will be turned down on
+        principle, and CONTRIBUTING.md says which. A backend, a wider Google
+        scope, a paid tier and analytics are all out, however useful.

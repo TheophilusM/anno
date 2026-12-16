@@ -1,0 +1,46 @@
+name: Something is broken
+description: Anno did the wrong thing, or stopped doing anything.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please do not report a security problem here. Use the private advisory
+        form instead: https://github.com/TheophilusM/anno/security/advisories/new
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, and what Anno did instead of what you expected.
+    validations:
+      required: true
+  - type: dropdown
+    id: storage
+    attributes:
+      label: Where is your year saved
+      options:
+        - Google Drive
+        - This device only
+        - The sample year
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      placeholder: Chrome on Android, Safari on an iPhone, Firefox on a laptop
+    validations:
+      required: true
+  - type: textarea
+    id: console
+    attributes:
+      label: Anything in the browser console
+      description: Optional. Please remove anything you would not want public.
+      render: text
+  - type: checkboxes
+    id: data
+    attributes:
+      label: Before you post
+      options:
+        - label: I have taken out anything private - this issue is public, and your plans are yours.
+          required: true
