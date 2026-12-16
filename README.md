@@ -188,3 +188,16 @@ page, from https://aistudio.google.com/apikey, and it is sealed on their device.
   Most planners are amnesiac by design. This one does not have to be.
 - **Push notifications.** The calendar does the nagging for now, which is better
   anyway, because that is where people already look.
+
+## Open source
+
+MIT. Fork it, run your own copy, point it at your own Google client ID - there
+is no server of mine in the path, so a fork is a complete product rather than a
+client for something I host.
+
+If you want to run it for yourself rather than use the hosted one, that is the
+expected case, not a workaround. The hosted copy at
+https://anno-planner.vercel.app exists so that someone can try it without
+installing anything; it holds no data of yours either way.
+
+See CONTRIBUTING.md for what will and will not be merged.
