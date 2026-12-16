@@ -10,7 +10,7 @@
  * do with each other: granting access once, and picking items from then on.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CopyPlus,
   Eye,
@@ -25,7 +25,8 @@ import {
   Users,
 } from "lucide-react";
 import { usePlan } from "@/lib/plan-store";
-import { CATEGORIES, KINDS } from "@/lib/types";
+import { calendarConnected } from "@/lib/google-auth";
+import { CATEGORIES } from "@/lib/types";
 import { day, initials, money } from "@/lib/format";
 import { format } from "date-fns";
 import { Button, Card, CardHead, Input } from "@/components/ui/primitives";
@@ -33,7 +34,7 @@ import { Select } from "@/components/ui/Select";
 import { PageBanner } from "@/components/patterns/PageBanner";
 import { KPICard, KPIRow } from "@/components/patterns/KPICard";
 import { Filter, PageActions } from "@/components/patterns/PageActions";
-import { EmptyState, ItemRow, KindChip } from "@/components/patterns/ItemRow";
+import { EmptyState, KindChip } from "@/components/patterns/ItemRow";
 import { TabNavigation, type Tab } from "@/components/ui/TabNavigation";
 import { PAGE_SIZE, Pager } from "@/components/ui/Pager";
 
@@ -51,8 +52,6 @@ export default function SharingPage() {
     removePerson,
     setShared,
     copyShared,
-    refresh,
-    sync,
   } = usePlan();
 
   const [tab, setTab] = useState("mine");
@@ -61,14 +60,24 @@ export default function SharingPage() {
   const [page, setPage] = useState(0);
   const [picked, setPicked] = useState<string[]>([]);
   const [email, setEmail] = useState("");
+  const [ready, setReady] = useState(false);
+  const [review, setReview] = useState<"invite" | "share" | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
 
   const live = mode === "drive";
 
   useEffect(() => {
-    if (live) void loadSharing();
-  }, [live, loadSharing]);
+    setReady(false);
+    setReview(null);
+    const item = new URLSearchParams(window.location.search).get("item");
+    setPicked(item ? [item] : []);
+    if (live && calendarConnected()) void loadSharing().then(setReady);
+  }, [live, loadSharing, year]);
 
-  useEffect(() => setPage(0), [tab, query, only]);
+  useEffect(() => setPage(0), [tab, query, only, year]);
+  useEffect(() => {
+    if (review) dialog.current?.showModal();
+  }, [review]);
 
   const mine = useMemo(
     () =>
@@ -92,6 +101,9 @@ export default function SharingPage() {
   );
 
   const sharedCount = plan.items.filter((i) => i.sharedEventId).length;
+  const selected = plan.items.filter((i) => picked.includes(i.id));
+  const sharedSelection = selected.filter((i) => i.sharedEventId);
+  const preview = review === "invite" ? plan.items.filter((i) => i.sharedEventId) : selected;
   const owners = new Set(sharedWithMe.map((s) => s.owner)).size;
 
   const tabs: Tab[] = [
@@ -106,27 +118,58 @@ export default function SharingPage() {
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   }
 
+  async function reviewShare() {
+    // Someone may have changed access directly in Google since this page opened.
+    if (await loadSharing()) setReview("share");
+    else setReady(false);
+  }
+
   async function apply(on: boolean) {
-    if (!picked.length) return;
-    await setShared(picked, on);
+    const items = on ? selected : sharedSelection;
+    if (!items.length) return;
+    await setShared(items.map((i) => i.id), on);
     setPicked([]);
+    setPage(0);
+  }
+
+  if (!live || !ready) {
+    return (
+      <>
+        <PageBanner title="Sharing" description="Choose which plans to share with family or friends." icon={Users} />
+        <Card>
+          <EmptyState
+            title={live ? "Connect Google Calendar" : "Sharing needs a Google account"}
+            body={live
+              ? "Google asks for calendar access. Anno uses a separate calendar called Anno shared. Connecting does not share any plans."
+              : "Your plans stay in this browser. Sign in with Google to share selected plans and see what others share with you."}
+            action={live && (
+              <Button variant="primary" onClick={() => void loadSharing().then(setReady)} disabled={shareBusy}>
+                {shareBusy && <Loader2 size={15} className="animate-spin" />}
+                {shareBusy ? "Checking access" : calendarConnected() ? "Check access" : "Connect Google Calendar"}
+              </Button>
+            )}
+          />
+          {live && shareNote && <p role="status" className="px-5 pb-5 text-center text-sm text-muted-foreground">{shareNote}</p>}
+        </Card>
+      </>
+    );
   }
 
   return (
     <>
       <PageBanner
         title="Sharing"
-        description="Grant someone access once. After that you decide item by item what they see, and everything you do not tick stays yours alone."
+        description="Everyone invited sees the same shared calendar, across all years. You choose what goes on it."
         icon={Users}
-        onRefresh={() => void refresh()}
-        isSyncing={sync === "saving"}
+        onRefresh={() => { if (!shareBusy) void loadSharing().then(setReady); }}
+        isSyncing={shareBusy}
       />
 
       <KPIRow>
         <KPICard index={0} title="People" value={people.length} subtitle="can see your shared items" icon={Users} />
         <KPICard index={1} title="You share" value={sharedCount} subtitle={`of ${plan.items.length} items in ${year}`} icon={Share2} />
         <KPICard index={2} title="Shared with you" value={sharedWithMe.length} subtitle={`from ${owners} ${owners === 1 ? "person" : "people"}`} icon={Inbox} />
-        <KPICard index={3} title="Kept private" value={plan.items.length - sharedCount} subtitle="nobody else can see these" icon={Eye} />
+        <KPICard index={3} title="Private" value={plan.items.length - sharedCount} subtitle="outside the shared calendar" icon={Eye} />
       </KPIRow>
 
       <PageActions
@@ -169,23 +212,29 @@ export default function SharingPage() {
                 ]}
               />
             </Filter>
-            {picked.length > 0 && (
+            {selected.length > 0 && (
               <>
-                <Button onClick={() => void apply(false)} disabled={shareBusy}>
-                  Keep {picked.length} private
-                </Button>
-                <Button variant="primary" onClick={() => void apply(true)} disabled={shareBusy}>
-                  <Share2 size={15} /> Share {picked.length}
+                <Button variant="ghost" onClick={() => setPicked([])} disabled={shareBusy}>Clear</Button>
+                {sharedSelection.length > 0 && (
+                  <Button onClick={() => void apply(false)} disabled={shareBusy}>
+                    Stop sharing {sharedSelection.length}
+                  </Button>
+                )}
+                <Button variant="primary" onClick={() => void reviewShare()} disabled={shareBusy}>
+                  <Share2 size={15} /> Review {selected.length} to share
                 </Button>
               </>
             )}
-            {picked.length === 0 && (
+            {selected.length === 0 && (
               <Button
                 variant="primary"
-                disabled={!live || shareBusy || plan.items.length === 0}
-                onClick={() => void setShared(plan.items.map((i) => i.id), true)}
+                disabled={shareBusy || mine.length === 0}
+                onClick={() => {
+                  setPicked(mine.map((i) => i.id));
+                  void reviewShare();
+                }}
               >
-                <Share2 size={15} /> Share the whole year
+                <Share2 size={15} /> Review {mine.length} to share
               </Button>
             )}
           </>
@@ -194,27 +243,18 @@ export default function SharingPage() {
 
       <TabNavigation tabs={tabs} activeTab={tab} onTabChange={setTab} />
 
-      {!live && (
-        <Card>
-          <EmptyState
-            title="Sharing needs your Google account"
-            body="It works by granting someone access to a calendar in your account, so there is nothing to grant while you are looking at the demo."
-          />
-        </Card>
-      )}
-
-      {live && shareNote && (
-        <p className="rounded-xl border border-primary/15 bg-muted px-4 py-3 text-[13px] leading-relaxed text-muted-foreground">
+      {shareNote && (
+        <p role="status" className="rounded-xl border border-primary/15 bg-muted px-4 py-3 text-[13px] leading-relaxed text-muted-foreground">
           {shareNote}
         </p>
       )}
 
-      {live && tab === "mine" && (
+      {tab === "mine" && (
         <div className="grid gap-5 lg:grid-cols-[1.6fr_1fr]">
           <Card>
             <CardHead
               title={`${mine.length} item${mine.length === 1 ? "" : "s"}`}
-              subtitle="Tick what they should see"
+              subtitle="Tick items to share them or send the latest changes."
             />
             {paged.length === 0 ? (
               <EmptyState title="Nothing here" body="Nothing in the year matches what you are filtering on." />
@@ -271,15 +311,14 @@ export default function SharingPage() {
           </Card>
 
           <Card>
-            <CardHead title="Who can see them" subtitle="Granted once, then it stays" />
+            <CardHead title="Who has access" subtitle="One list for every year" />
             <div className="px-5 py-5">
               <form
                 className="flex gap-2"
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (!email.includes("@")) return;
-                  void addPerson(email);
-                  setEmail("");
+                  setReview("invite");
                 }}
               >
                 <div className="relative flex-1">
@@ -290,21 +329,20 @@ export default function SharingPage() {
                   <Input
                     className="pl-9"
                     type="email"
+                    aria-label="Google address"
                     placeholder="Their Google address"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                   />
                 </div>
-                <Button type="submit" variant="primary" disabled={shareBusy}>
+                <Button type="submit" variant="primary" aria-label="Review invitation" disabled={shareBusy || !email.trim()}>
                   {shareBusy ? <Loader2 size={15} className="animate-spin" /> : <UserPlus size={15} />}
                 </Button>
               </form>
 
               {people.length === 0 ? (
                 <p className="mt-4 text-[12.5px] leading-relaxed text-muted-foreground">
-                  Nobody yet. It has to be a Google address, because the permission is granted
-                  through Google rather than held by this app - which is also why revoking it
-                  works even if Anno never runs again.
+                  Nobody has access yet. Enter a Google address to invite someone.
                 </p>
               ) : (
                 <ul className="mt-4 space-y-2">
@@ -321,6 +359,7 @@ export default function SharingPage() {
                       </span>
                       <button
                         type="button"
+                        disabled={shareBusy}
                         onClick={() => void removePerson(p.ruleId)}
                         aria-label={`Remove ${p.email}`}
                         className="rounded p-1 text-muted-foreground/75 hover:bg-destructive/10 hover:text-destructive"
@@ -333,16 +372,15 @@ export default function SharingPage() {
               )}
 
               <p className="mt-5 border-t border-primary/5 pt-4 text-[12.5px] leading-[1.7] text-muted-foreground">
-                They see what you tick and nothing else - not the year, not the file, not the
-                items you leave alone. They cannot edit yours either. If they want one in their
-                own year they copy it, and the copy is theirs.
+                People can copy shared plans into their own year. Removing access leaves
+                those copies with them.
               </p>
             </div>
           </Card>
         </div>
       )}
 
-      {live && tab === "theirs" && (
+      {tab === "theirs" && (
         <Card>
           <CardHead
             title={`${theirs.length} shared with you`}
@@ -353,7 +391,7 @@ export default function SharingPage() {
               title="Nothing shared with you yet"
               body="When someone shares part of their year, it turns up here once Google has added their calendar to your account. Ask them to add your Google address on their own sharing page."
               action={
-                <Button onClick={() => void loadSharing()} disabled={shareBusy}>
+                <Button onClick={() => void loadSharing().then(setReady)} disabled={shareBusy}>
                   <RefreshCw size={15} className={shareBusy ? "animate-spin" : ""} /> Look again
                 </Button>
               }
@@ -397,6 +435,67 @@ export default function SharingPage() {
             </>
           )}
         </Card>
+      )}
+      {review && (
+        <dialog
+          ref={dialog}
+          data-modal-open
+          aria-labelledby="share-title"
+          onClose={() => setReview(null)}
+          className="m-auto max-h-[90dvh] w-[min(32rem,92vw)] rounded-2xl border border-border bg-card p-5 text-sm text-foreground shadow-xl backdrop:bg-black/60"
+        >
+          <h2 id="share-title" className="text-lg font-bold">
+            {review === "invite" ? "Review invitation" : "Review shared items"}
+          </h2>
+          {review === "invite" ? (
+            <p className="mt-3 break-words">
+              <strong>{email.trim()}</strong> will get read access to everything on Anno shared,
+              including past years and anything you share later. Google will send an invitation.
+            </p>
+          ) : (
+            <p className="mt-3 break-words">
+              {people.length > 0
+                ? <>Visible to <strong>{people.map((p) => p.email).join(", ")}</strong> and anyone you invite later.</>
+                : "Nobody has access yet. Anyone you invite later will see these items."}
+            </p>
+          )}
+          <p className="mt-3 leading-relaxed text-muted-foreground">
+            Each copy includes dates, times, place, kind, category, size, budget, total spent,
+            people, notes, checklist, links, reminders and repeat settings. Anyone with access
+            can keep a copy.
+          </p>
+          <p className="mt-4 font-semibold">
+            {review === "invite" ? `Already shared in ${year}` : `Selected in ${year}`} ({preview.length})
+          </p>
+          <ul className="mt-2 max-h-[28dvh] divide-y divide-border overflow-y-auto rounded-lg bg-muted px-3">
+            {preview.map((item) => (
+              <li key={item.id} className="flex justify-between gap-3 py-2">
+                <span className="break-words">{item.title}</span>
+                <span className="shrink-0 text-muted-foreground">{format(day(item.date), "d MMM")}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-xs text-muted-foreground">
+            To send later edits, share the updated items again.
+          </p>
+          <div className="mt-5 flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => dialog.current?.close()}>Cancel</Button>
+            <Button
+              variant="primary"
+              disabled={shareBusy}
+              onClick={async () => {
+                dialog.current?.close();
+                if (review === "invite") {
+                  if (await addPerson(email.trim())) setEmail("");
+                } else {
+                  await apply(true);
+                }
+              }}
+            >
+              {review === "invite" ? "Send invitation" : `Share ${preview.length}`}
+            </Button>
+          </div>
+        </dialog>
       )}
     </>
   );

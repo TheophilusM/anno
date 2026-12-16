@@ -22,9 +22,11 @@ import {
   X,
 } from "lucide-react";
 import { usePlan } from "@/lib/plan-store";
+import { calendarConnected } from "@/lib/google-auth";
 import { KINDS, type Kind } from "@/lib/types";
 import { KIND_COLOR } from "@/lib/colors";
 import {
+  candidateKey,
   listCalendars,
   readYearEvents,
   reviewPull,
@@ -41,6 +43,7 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
   const { plan, year, adoptFromCalendar } = usePlan();
   const [stage, setStage] = useState<Stage>("pick");
   const [calendars, setCalendars] = useState<RemoteCalendar[] | null>(null);
+  const [finding, setFinding] = useState(false);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [fresh, setFresh] = useState<Candidate[]>([]);
   const [already, setAlready] = useState<Candidate[]>([]);
@@ -49,6 +52,20 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
   const [adopted, setAdopted] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
+  async function findCalendars() {
+    setFinding(true);
+    setError(null);
+    try {
+      const list = await listCalendars();
+      setCalendars(list);
+      setChosen(new Set(list.filter((c) => c.primary).map((c) => c.id)));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not list your calendars.");
+    } finally {
+      setFinding(false);
+    }
+  }
+
   useEffect(() => {
     if (!open) return;
     setStage("pick");
@@ -56,15 +73,10 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
     setAlready([]);
     setAdopted(0);
     setError(null);
-
-    if (calendars) return;
-    listCalendars()
-      .then((list) => {
-        setCalendars(list);
-        setChosen(new Set(list.filter((c) => c.primary).map((c) => c.id)));
-      })
-      .catch((e) => setError(e instanceof Error ? e.message : "Could not list your calendars."));
-  }, [open, calendars]);
+    setCalendars(null);
+    setChosen(new Set());
+    if (calendarConnected()) void findCalendars();
+  }, [open, year]);
 
   useEffect(() => {
     if (!open) return;
@@ -85,8 +97,8 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
       const split = reviewPull(events, plan.items);
       setFresh(split.fresh);
       setAlready(split.already);
-      setTake(new Set(split.fresh.map((c) => c.eventId)));
-      setKinds(Object.fromEntries(split.fresh.map((c) => [c.eventId, c.kind])));
+      setTake(new Set(split.fresh.filter((c) => !c.possibleDuplicate).map(candidateKey)));
+      setKinds({});
       setStage("review");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not read your calendar.");
@@ -96,8 +108,8 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
 
   function adopt() {
     const picked = fresh
-      .filter((c) => take.has(c.eventId))
-      .map((c) => ({ ...c, kind: kinds[c.eventId] ?? c.kind }));
+      .filter((c) => take.has(candidateKey(c)))
+      .map((c) => ({ ...c, kind: kinds[candidateKey(c)] ?? c.kind }));
     setAdopted(adoptFromCalendar(picked));
     setStage("done");
   }
@@ -137,7 +149,7 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
               </h2>
               <p className="text-[11.5px] text-muted-foreground">
                 {stage === "review"
-                  ? `${fresh.length} new, ${already.length} already here`
+                  ? `${fresh.length} to review, ${already.length} already here`
                   : `Events that fall in ${year}`}
               </p>
             </div>
@@ -163,13 +175,19 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
           {stage === "pick" && (
             <>
               <p className="mb-3 text-[12.5px] leading-relaxed text-muted-foreground">
-                Which calendars should Anno look at? Your own Anno calendar is left out, so
-                what this app wrote never comes back in as something new.
+                Choose calendars to read. Anno copies the selected events into {year} and
+                leaves the originals untouched. Times are shown in your local time zone.
               </p>
-              {!calendars ? (
+              {finding ? (
                 <div className="flex items-center gap-2 py-8 text-[13px] text-muted-foreground/75">
                   <Loader2 size={15} className="animate-spin" /> Finding your calendars
                 </div>
+              ) : !calendars ? (
+                <Button variant="primary" onClick={() => void findCalendars()}>
+                  {error ? "Try again" : "Connect Google Calendar"}
+                </Button>
+              ) : !calendars.length ? (
+                <p className="text-[13px] text-muted-foreground">No other calendars found.</p>
               ) : (
                 <div className="space-y-1.5">
                   {calendars.map((c) => (
@@ -227,7 +245,7 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
                 <>
                   <div className="mb-3 flex items-center justify-between">
                     <p className="text-[12.5px] text-muted-foreground">
-                      Untick anything you do not want. The kind is a guess from the wording.
+                      Untick anything you do not want. Possible duplicates start unticked.
                     </p>
                     <button
                       type="button"
@@ -236,7 +254,7 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
                         setTake(
                           take.size === fresh.length
                             ? new Set()
-                            : new Set(fresh.map((c) => c.eventId)),
+                            : new Set(fresh.map(candidateKey)),
                         )
                       }
                     >
@@ -246,11 +264,12 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
 
                   <div className="space-y-1.5">
                     {fresh.map((c) => {
-                      const on = take.has(c.eventId);
-                      const kind = kinds[c.eventId] ?? c.kind;
+                      const key = candidateKey(c);
+                      const on = take.has(key);
+                      const kind = kinds[key] ?? c.kind;
                       return (
                         <div
-                          key={c.eventId}
+                          key={key}
                           className={cn(
                             "flex items-center gap-3 rounded-lg border px-3.5 py-2.5",
                             on ? "border-primary/20 bg-card" : "border-border bg-muted/60 opacity-60",
@@ -258,9 +277,10 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
                         >
                           <input
                             type="checkbox"
+                            aria-label={`Import ${c.title} on ${c.date} ${c.time ?? ""}`}
                             className="h-4 w-4 shrink-0 accent-[var(--primary)]"
                             checked={on}
-                            onChange={() => toggle(take, c.eventId, setTake)}
+                            onChange={() => toggle(take, key, setTake)}
                           />
                           <span
                             className="h-7 w-[3px] shrink-0 rounded-full"
@@ -270,17 +290,22 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
                             <div className="truncate text-[13px] font-semibold text-foreground">
                               {c.title}
                             </div>
-                            <div className="truncate text-[11.5px] text-muted-foreground">
+                            <div className="text-[11.5px] text-muted-foreground">
                               {c.date}
+                              {c.time && ` at ${c.time}`}
+                              {c.minutes && ` (${c.minutes} min)`}
                               {c.end ? ` to ${c.end}` : ""} &middot; {c.calendarName}
                               {c.where ? ` &middot; ${c.where}` : ""}
                             </div>
+                            {c.possibleDuplicate && (
+                              <p className="text-xs font-semibold text-[var(--warning)]">Possible duplicate</p>
+                            )}
                           </div>
                           <Select
                             aria-label="Kind"
                             className="w-32 shrink-0"
                             value={kind}
-                            onChange={(v) => setKinds({ ...kinds, [c.eventId]: v as Kind })}
+                            onChange={(v) => setKinds({ ...kinds, [key]: v as Kind })}
                             options={Object.entries(KINDS).map(([k, v]) => ({
                               value: k,
                               label: v.label,
@@ -300,8 +325,8 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
                   </summary>
                   <ul className="mt-2 space-y-1">
                     {already.slice(0, 40).map((c) => (
-                      <li key={c.eventId} className="truncate text-[12px] text-muted-foreground/75">
-                        {c.date} &middot; {c.title}
+                      <li key={candidateKey(c)} className="truncate text-[12px] text-muted-foreground/75">
+                        {c.date} {c.time} &middot; {c.title}
                       </li>
                     ))}
                   </ul>
@@ -329,10 +354,12 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
               <Button variant="ghost" onClick={onClose}>
                 Cancel
               </Button>
-              <Button variant="primary" onClick={() => void pull()} disabled={chosen.size === 0}>
-                <CalendarSync size={15} /> Read {chosen.size || ""} calendar
-                {chosen.size === 1 ? "" : "s"}
-              </Button>
+              {calendars && (
+                <Button variant="primary" onClick={() => void pull()} disabled={chosen.size === 0}>
+                  <CalendarSync size={15} /> Read {chosen.size || ""} calendar
+                  {chosen.size === 1 ? "" : "s"}
+                </Button>
+              )}
             </>
           )}
           {stage === "review" && (
