@@ -15,7 +15,7 @@ import { AppShell } from "@/components/layout/AppShell";
 
 function Booting() {
   return (
-    <div className="grid min-h-screen place-items-center bg-[#1A2E5A]">
+    <div className="grid min-h-screen place-items-center bg-primary">
       <div className="flex flex-col items-center gap-3 text-white/70">
         <span className="yp-pulse text-white/80"><AnnoMark size={46} plate={false} /></span>
         <span className="text-[13px] font-medium">Opening your year</span>

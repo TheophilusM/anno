@@ -100,8 +100,8 @@ export function InstallPrompt() {
   }
 
   return (
-    <div className="flex items-center gap-3 rounded-[12px] border border-primary/20 bg-[#1A2E5A] px-4 py-3 text-white shadow-sm sm:px-5">
-      <div className="hidden shrink-0 rounded-lg bg-white/10 p-2 sm:block">
+    <div className="flex items-center gap-3 rounded-[12px] border border-primary/20 bg-primary px-4 py-3 text-white shadow-sm sm:px-5">
+      <div className="hidden shrink-0 rounded-lg bg-card/10 p-2 sm:block">
         <Download size={16} />
       </div>
       <div className="min-w-0 flex-1">
@@ -122,7 +122,7 @@ export function InstallPrompt() {
         <Button
           size="sm"
           onClick={() => void install()}
-          className="shrink-0 border-white/25 bg-white/10 text-white hover:bg-white/20"
+          className="shrink-0 border-white/25 bg-card/10 text-white hover:bg-card/20"
         >
           Install
         </Button>
@@ -131,7 +131,7 @@ export function InstallPrompt() {
         type="button"
         onClick={dismiss}
         aria-label="Not now"
-        className="shrink-0 rounded-lg p-1.5 text-white/50 transition-colors hover:bg-white/10 hover:text-white"
+        className="shrink-0 rounded-lg p-1.5 text-white/50 transition-colors hover:bg-card/10 hover:text-white"
       >
         <X size={16} />
       </button>
@@ -165,24 +165,24 @@ export function InstallCard() {
       />
       <div className="px-5 py-5">
         {installed ? (
-          <p className="text-[13px] leading-[1.7] text-slate-600">
+          <p className="text-[13px] leading-[1.7] text-muted-foreground">
             You are running the installed app. It works without a connection for anything
             already loaded, and writes to Drive the moment there is one again.
           </p>
         ) : (
           <>
-            <p className="text-[13px] leading-[1.7] text-slate-600">
+            <p className="text-[13px] leading-[1.7] text-muted-foreground">
               Anno installs from the browser straight to the home screen or the dock - no
               store, no download, no account beyond the Google one you already signed in
               with. It is the same app, without a browser wrapped around it.
             </p>
 
             {apple ? (
-              <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-primary/15 bg-slate-50 px-3.5 py-3">
-                <SquarePlus size={16} className="mt-0.5 shrink-0 text-[#1A2E5A]" />
-                <p className="text-[12.5px] leading-relaxed text-slate-600">
+              <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-primary/15 bg-muted px-3.5 py-3">
+                <SquarePlus size={16} className="mt-0.5 shrink-0 text-primary" />
+                <p className="text-[12.5px] leading-relaxed text-muted-foreground">
                   On an iPhone it is Safari&apos;s own control: the share button, then{" "}
-                  <span className="font-semibold text-slate-800">Add to Home Screen</span>.
+                  <span className="font-semibold text-foreground">Add to Home Screen</span>.
                   Safari gives a page no way to do it for you, so there is no button here
                   that would work.
                 </p>
@@ -192,7 +192,7 @@ export function InstallCard() {
                 <Download size={15} /> Install Anno
               </Button>
             ) : (
-              <p className="mt-4 rounded-lg bg-slate-50 px-3 py-2.5 text-[12.5px] leading-relaxed text-slate-500">
+              <p className="mt-4 rounded-lg bg-muted px-3 py-2.5 text-[12.5px] leading-relaxed text-muted-foreground">
                 This browser has not offered an install yet. Chrome and Edge usually do once
                 a site has been used a couple of times, and the icon also appears at the
                 right-hand end of the address bar. Firefox does not install web apps on the
@@ -207,7 +207,7 @@ export function InstallCard() {
                   localStorage.removeItem(DISMISSED);
                   setBannerOff(false);
                 }}
-                className="mt-4 text-[12.5px] font-semibold text-[#3185D9] hover:underline"
+                className="mt-4 text-[12.5px] font-semibold text-[var(--info)] hover:underline"
               >
                 Show the reminder at the top of the page again
               </button>

@@ -9,22 +9,22 @@
  */
 
 export const REDSPHERE_THEME = {
-  PRIMARY: "#1A2E5A",
-  SUCCESS: "#279137",
-  WARNING: "#E39E09",
-  INFO: "#3185D9",
+  PRIMARY: "var(--primary)",
+  SUCCESS: "var(--success)",
+  WARNING: "var(--warning)",
+  INFO: "var(--info)",
   MUTED: "#E4E8F0",
-  SLATE_TEXT: "#69839B",
-  ROSE: "#E11D48",
-  EMERALD: "#10B981",
+  SLATE_TEXT: "var(--muted-foreground)",
+  ROSE: "var(--destructive)",
+  EMERALD: "var(--success)",
 } as const;
 
 /** One accent per item kind, used on chips, rails and the month grid. */
 export const KIND_COLOR: Record<string, string> = {
   celebration: "#C2410C",
-  trip: "#3185D9",
+  trip: "var(--info)",
   project: "#7C3AED",
-  milestone: "#10B981",
-  money: "#E39E09",
-  routine: "#69839B",
+  milestone: "var(--success)",
+  money: "var(--warning)",
+  routine: "var(--muted-foreground)",
 };

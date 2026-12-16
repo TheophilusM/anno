@@ -30,7 +30,7 @@ export function TabNavigation({
   return (
     <div
       className={cn(
-        "no-scrollbar flex gap-1 overflow-x-auto rounded-3xl border border-slate-300 bg-slate-100/50 p-1",
+        "no-scrollbar flex gap-1 overflow-x-auto rounded-3xl border border-border bg-muted/50 p-1",
         className,
       )}
     >
@@ -45,8 +45,8 @@ export function TabNavigation({
             className={cn(
               "flex shrink-0 items-center gap-2 rounded-2xl px-4 py-2 text-[13px] font-semibold transition-all",
               on
-                ? "border border-[#1A2E5A]/15 bg-white text-[#1A2E5A] shadow-sm"
-                : "border border-transparent text-[#69839B] hover:text-[#1A2E5A]",
+                ? "border border-primary/15 bg-card text-primary shadow-sm"
+                : "border border-transparent text-muted-foreground hover:text-primary",
             )}
           >
             <Icon size={15} />
@@ -55,7 +55,7 @@ export function TabNavigation({
               <span
                 className={cn(
                   "rounded-full px-1.5 py-0.5 text-[10px] tabular-nums",
-                  on ? "bg-[#1A2E5A]/10 text-[#1A2E5A]" : "bg-slate-200 text-slate-500",
+                  on ? "bg-primary/10 text-primary" : "bg-border text-muted-foreground",
                 )}
               >
                 {tab.count}

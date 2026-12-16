@@ -164,18 +164,18 @@ export function JsonDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-0 backdrop-blur-sm sm:items-center sm:p-5"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#0b0e14]/60 p-0 backdrop-blur-sm sm:items-center sm:p-5"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="yp-rise flex max-h-[92vh] w-full max-w-[680px] flex-col overflow-hidden rounded-t-[16px] border border-primary/20 bg-white shadow-2xl sm:rounded-[14px]">
+      <div className="yp-rise flex max-h-[92vh] w-full max-w-[680px] flex-col overflow-hidden rounded-t-[16px] border border-primary/20 bg-card shadow-2xl sm:rounded-[14px]">
         <div className="flex items-center justify-between border-b border-primary/10 px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="rounded-lg bg-[#1A2E5A]/10 p-1.5 text-[#1A2E5A]">
+            <div className="rounded-lg bg-primary/10 p-1.5 text-primary">
               <Braces size={16} />
             </div>
             <div>
-              <h2 className="text-[15px] font-bold tracking-tight text-slate-900">JSON console</h2>
-              <p className="text-[11.5px] text-slate-500">
+              <h2 className="text-[15px] font-bold tracking-tight text-foreground">JSON console</h2>
+              <p className="text-[11.5px] text-muted-foreground">
                 {subjects.length
                   ? `${subjects.length} item${subjects.length === 1 ? "" : "s"} in hand`
                   : `Bringing items into ${year}`}
@@ -186,7 +186,7 @@ export function JsonDialog({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="rounded-lg p-1.5 text-muted-foreground/75 hover:bg-muted hover:text-foreground/85"
           >
             <X size={17} />
           </button>
@@ -199,12 +199,12 @@ export function JsonDialog({
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
           {mode === "export" && (
             <>
-              <p className="mb-3 text-[12.5px] leading-relaxed text-slate-500">
+              <p className="mb-3 text-[12.5px] leading-relaxed text-muted-foreground">
                 The item as it stands. Timestamps and the calendar event are left out on
                 purpose - they belong to the app, not to you. Keep the id and a paste
                 updates this item; drop it and the paste makes a new one.
               </p>
-              <pre className="max-h-[320px] overflow-auto rounded-lg border border-primary/15 bg-slate-50 p-3.5 font-mono text-[12px] leading-[1.6] text-slate-700">
+              <pre className="max-h-[320px] overflow-auto rounded-lg border border-primary/15 bg-muted p-3.5 font-mono text-[12px] leading-[1.6] text-foreground/85">
                 {outgoing}
               </pre>
             </>
@@ -214,14 +214,14 @@ export function JsonDialog({
             <>
               {applied ? (
                 <div className="py-10 text-center">
-                  <CheckCircle2 size={34} className="mx-auto text-[#10B981]" />
-                  <div className="mt-3 text-[14px] font-semibold text-slate-800">
+                  <CheckCircle2 size={34} className="mx-auto text-[var(--success)]" />
+                  <div className="mt-3 text-[14px] font-semibold text-foreground">
                     {applied.creates.length > 0 &&
                       `${applied.creates.length} created`}
                     {applied.creates.length > 0 && applied.updates.length > 0 && ", "}
                     {applied.updates.length > 0 && `${applied.updates.length} updated`}
                   </div>
-                  <p className="mx-auto mt-1.5 max-w-[42ch] text-[13px] leading-relaxed text-slate-500">
+                  <p className="mx-auto mt-1.5 max-w-[42ch] text-[13px] leading-relaxed text-muted-foreground">
                     Saved to {year}. If you are signed in it is already on its way to your
                     Drive file.
                   </p>
@@ -241,7 +241,7 @@ export function JsonDialog({
                 </div>
               ) : (
                 <>
-                  <p className="mb-3 text-[12.5px] leading-relaxed text-slate-500">
+                  <p className="mb-3 text-[12.5px] leading-relaxed text-muted-foreground">
                     One object, an array of them, or a whole year file. Nothing is saved until
                     you have seen what it would do.
                   </p>
@@ -279,8 +279,8 @@ export function JsonDialog({
                   )}
 
                   {preview && (
-                    <div className="mt-3 rounded-lg border border-primary/15 bg-slate-50 px-3.5 py-3">
-                      <div className="text-[12.5px] font-semibold text-slate-700">
+                    <div className="mt-3 rounded-lg border border-primary/15 bg-muted px-3.5 py-3">
+                      <div className="text-[12.5px] font-semibold text-foreground/85">
                         This would {[
                           preview.creates.length ? `create ${preview.creates.length}` : "",
                           preview.updates.length ? `update ${preview.updates.length}` : "",
@@ -294,10 +294,10 @@ export function JsonDialog({
                             <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-800">
                               update
                             </span>
-                            <span className="truncate text-slate-600">
+                            <span className="truncate text-muted-foreground">
                               {existing.title}
                               {existing.title !== incoming.title && (
-                                <span className="text-slate-400"> to {incoming.title}</span>
+                                <span className="text-muted-foreground/75"> to {incoming.title}</span>
                               )}
                             </span>
                           </li>
@@ -307,9 +307,9 @@ export function JsonDialog({
                             <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-emerald-800">
                               new
                             </span>
-                            <span className="truncate text-slate-600">
+                            <span className="truncate text-muted-foreground">
                               {c.title}
-                              <span className="text-slate-400"> on {c.date}</span>
+                              <span className="text-muted-foreground/75"> on {c.date}</span>
                             </span>
                           </li>
                         ))}
@@ -323,12 +323,12 @@ export function JsonDialog({
 
           {mode === "prompt" && (
             <>
-              <p className="mb-3 text-[12.5px] leading-relaxed text-slate-500">
+              <p className="mb-3 text-[12.5px] leading-relaxed text-muted-foreground">
                 Copy this into a chat, say what you want changed at the bottom, and paste
                 what comes back into the Paste tab. The schema travels with it, so nothing
                 depends on you remembering the field names.
               </p>
-              <pre className="max-h-[320px] overflow-auto rounded-lg border border-primary/15 bg-slate-50 p-3.5 font-mono text-[12px] leading-[1.6] text-slate-700">
+              <pre className="max-h-[320px] overflow-auto rounded-lg border border-primary/15 bg-muted p-3.5 font-mono text-[12px] leading-[1.6] text-foreground/85">
                 {prompt}
               </pre>
             </>
@@ -340,7 +340,7 @@ export function JsonDialog({
             <span
               className={cn(
                 "text-[12px] font-semibold",
-                copied === "failed" ? "text-rose-600" : "text-[#10B981]",
+                copied === "failed" ? "text-rose-600" : "text-[var(--success)]",
               )}
             >
               {copied === "failed" ? "Could not reach the clipboard, so it is selected" : `${copied} copied`}

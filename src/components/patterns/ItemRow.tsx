@@ -39,8 +39,8 @@ export function WeightMark({ weight }: { weight: Item["weight"] }) {
     <span
       className={
         major
-          ? "inline-flex items-center rounded-md border border-[#E39E09]/30 bg-[#E39E09]/10 px-1.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-[#B57C07]"
-          : "inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400"
+          ? "inline-flex items-center rounded-md border border-[var(--warning)]/30 bg-[var(--warning)]/10 px-1.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-[var(--warning)]"
+          : "inline-flex items-center rounded-md border border-border bg-muted px-1.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground/75"
       }
     >
       {WEIGHTS[weight].label}
@@ -56,27 +56,27 @@ export function ItemRow({ item }: { item: Item }) {
   return (
     <Link
       href={`/item?id=${item.id}`}
-      className="flex items-start gap-3.5 border-b border-primary/5 px-4 py-3.5 transition-colors last:border-b-0 hover:bg-slate-50 sm:px-5"
+      className="flex items-start gap-3.5 border-b border-primary/5 px-4 py-3.5 transition-colors last:border-b-0 hover:bg-muted sm:px-5"
     >
       <div
         className="w-[52px] shrink-0 rounded-lg border py-1.5 text-center"
         style={{ borderColor: `${hex}33`, backgroundColor: `${hex}0A` }}
       >
-        <div className="text-[17px] font-bold leading-none tabular-nums text-slate-900">
+        <div className="text-[17px] font-bold leading-none tabular-nums text-foreground">
           {format(start, "d")}
         </div>
-        <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#69839B]">
+        <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
           {format(start, "MMM")}
         </div>
       </div>
 
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[14px] font-semibold tracking-tight text-slate-900">
+        <div className="truncate text-[14px] font-semibold tracking-tight text-foreground">
           {item.title}
         </div>
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[12px] text-slate-500">
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[12px] text-muted-foreground">
           <KindChip kind={item.kind} />
-          <span className="font-semibold text-[#69839B]">{CATEGORIES[item.category].label}</span>
+          <span className="font-semibold text-muted-foreground">{CATEGORIES[item.category].label}</span>
           <WeightMark weight={item.weight} />
           {item.where && <span className="truncate">{item.where}</span>}
           {item.end && <span className="tabular-nums">{whenLabel(item)}</span>}
@@ -90,7 +90,7 @@ export function ItemRow({ item }: { item: Item }) {
       </div>
 
       <div className="shrink-0 text-right">
-        <div className="text-[13px] font-bold tabular-nums text-slate-800">
+        <div className="text-[13px] font-bold tabular-nums text-foreground">
           {money(item.budget)}
         </div>
         <div className="mt-1.5 hidden sm:block">
@@ -112,8 +112,8 @@ export function EmptyState({
 }) {
   return (
     <div className="px-6 py-14 text-center">
-      <div className="text-[14px] font-semibold text-slate-700">{title}</div>
-      <p className="mx-auto mt-1.5 max-w-[44ch] text-[13px] leading-relaxed text-slate-500">
+      <div className="text-[14px] font-semibold text-foreground/85">{title}</div>
+      <p className="mx-auto mt-1.5 max-w-[44ch] text-[13px] leading-relaxed text-muted-foreground">
         {body}
       </p>
       {action && <div className="mt-5 flex justify-center">{action}</div>}

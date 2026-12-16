@@ -49,7 +49,7 @@ import { calendarUrl } from "@/lib/calendar";
 
 export default function ItemPageOuter() {
   return (
-    <Suspense fallback={<div className="py-20 text-center text-[13px] text-slate-400">Opening</div>}>
+    <Suspense fallback={<div className="py-20 text-center text-[13px] text-muted-foreground/75">Opening</div>}>
       <ItemPage />
     </Suspense>
   );
@@ -109,8 +109,8 @@ function ItemPage() {
     return (
       <Card>
         <div className="px-6 py-16 text-center">
-          <div className="text-[14px] font-semibold text-slate-700">That is not here</div>
-          <p className="mt-1.5 text-[13px] text-slate-500">
+          <div className="text-[14px] font-semibold text-foreground/85">That is not here</div>
+          <p className="mt-1.5 text-[13px] text-muted-foreground">
             It may have been deleted, or it belongs to another year.
           </p>
           <div className="mt-5 flex justify-center">
@@ -148,7 +148,7 @@ function ItemPage() {
       <div className="flex items-center justify-between">
         <Link
           href="/year"
-          className="inline-flex h-9 items-center gap-1 text-[13px] font-medium text-[#69839B] transition-colors hover:text-[#1A2E5A]"
+          className="inline-flex h-9 items-center gap-1 text-[13px] font-medium text-muted-foreground transition-colors hover:text-primary"
         >
           <ArrowLeft size={17} />
           Back to {year}
@@ -158,25 +158,25 @@ function ItemPage() {
 
       {/* page header */}
       <div
-        className="relative overflow-hidden rounded-[12px] border border-primary/20 bg-white px-5 py-5 shadow-sm sm:px-6"
+        className="relative overflow-hidden rounded-[12px] border border-primary/20 bg-card px-5 py-5 shadow-sm sm:px-6"
         style={{ borderLeftColor: hex, borderLeftWidth: 4 }}
       >
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <KindChip kind={item.kind} />
-              <span className="text-[12px] font-semibold text-[#69839B]">
+              <span className="text-[12px] font-semibold text-muted-foreground">
                 {CATEGORIES[item.category].label}
               </span>
               <WeightMark weight={item.weight} />
-              <span className="text-[12px] font-semibold tabular-nums text-slate-500">
+              <span className="text-[12px] font-semibold tabular-nums text-muted-foreground">
                 {whenLabel(item)}
               </span>
             </div>
-            <h1 className="mt-2.5 text-[22px] font-bold tracking-tight text-slate-900 sm:text-[26px]">
+            <h1 className="mt-2.5 text-[22px] font-bold tracking-tight text-foreground sm:text-[26px]">
               {item.title}
             </h1>
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-slate-500">
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
               {item.where && (
                 <span className="inline-flex items-center gap-1.5">
                   <MapPin size={14} /> {item.where}
@@ -244,7 +244,7 @@ function ItemPage() {
       </PageActions>
 
       {calendarNote && (
-        <p className="rounded-lg border border-primary/15 bg-white px-4 py-2.5 text-[12.5px] text-slate-600">
+        <p className="rounded-lg border border-primary/15 bg-card px-4 py-2.5 text-[12.5px] text-muted-foreground">
           {calendarNote}
         </p>
       )}
@@ -255,11 +255,11 @@ function ItemPage() {
             <CardHead title="What this is" />
             <div className="px-5 py-4">
               {item.note ? (
-                <p className="whitespace-pre-line text-[13.5px] leading-[1.7] text-slate-600">
+                <p className="whitespace-pre-line text-[13.5px] leading-[1.7] text-muted-foreground">
                   {item.note}
                 </p>
               ) : (
-                <p className="text-[13px] text-slate-400">
+                <p className="text-[13px] text-muted-foreground/75">
                   Nothing written down yet. The note is where the decision lives - what you
                   settled on and why, so you are not re-deciding it in six months.
                 </p>
@@ -274,7 +274,7 @@ function ItemPage() {
               right={
                 p ? (
                   <div className="hidden w-28 sm:block">
-                    <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+                    <div className="h-1.5 overflow-hidden rounded-full bg-muted">
                       <div
                         className="h-full rounded-full transition-all"
                         style={{ width: `${p.pct}%`, backgroundColor: hex }}
@@ -299,14 +299,14 @@ function ItemPage() {
                     {c.done ? (
                       <CheckCircle2 size={18} style={{ color: hex }} />
                     ) : (
-                      <Circle size={18} className="text-slate-300 hover:text-slate-400" />
+                      <Circle size={18} className="text-muted-foreground/50 hover:text-muted-foreground/75" />
                     )}
                   </button>
                   <span
                     className={
                       c.done
-                        ? "flex-1 text-[13.5px] text-slate-400 line-through"
-                        : "flex-1 text-[13.5px] text-slate-700"
+                        ? "flex-1 text-[13.5px] text-muted-foreground/75 line-through"
+                        : "flex-1 text-[13.5px] text-foreground/85"
                     }
                   >
                     {c.text}
@@ -315,7 +315,7 @@ function ItemPage() {
                     type="button"
                     onClick={() => removeCheck(item.id, c.id)}
                     aria-label="Remove"
-                    className="shrink-0 rounded p-1 text-slate-300 opacity-0 transition-opacity hover:text-rose-500 group-hover:opacity-100"
+                    className="shrink-0 rounded p-1 text-muted-foreground/50 opacity-0 transition-opacity hover:text-rose-500 group-hover:opacity-100"
                   >
                     <X size={14} />
                   </button>
@@ -355,7 +355,7 @@ function ItemPage() {
               }
             />
             {relating && (
-              <div className="border-b border-primary/10 bg-slate-50/60 px-5 py-3">
+              <div className="border-b border-primary/10 bg-muted/60 px-5 py-3">
                 <div className="flex flex-wrap gap-2">
                   {others.map((o) => (
                     <button
@@ -365,7 +365,7 @@ function ItemPage() {
                         relate(item.id, o.id);
                         setRelating(false);
                       }}
-                      className="rounded-lg border border-primary/20 bg-white px-3 py-1.5 text-[12.5px] font-semibold text-slate-700 transition-colors hover:border-primary/40"
+                      className="rounded-lg border border-primary/20 bg-card px-3 py-1.5 text-[12.5px] font-semibold text-foreground/85 transition-colors hover:border-primary/40"
                     >
                       {o.title}
                     </button>
@@ -382,25 +382,25 @@ function ItemPage() {
                   >
                     <Link
                       href={`/item?id=${r.id}`}
-                      className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-[#1A2E5A] hover:underline"
+                      className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-primary hover:underline"
                     >
                       {r.title}
                     </Link>
-                    <span className="shrink-0 text-[12px] tabular-nums text-slate-400">
+                    <span className="shrink-0 text-[12px] tabular-nums text-muted-foreground/75">
                       {whenLabel(r)}
                     </span>
                     <button
                       type="button"
                       onClick={() => unrelate(item.id, r.id)}
                       aria-label={`Untie ${r.title}`}
-                      className="shrink-0 rounded p-1 text-slate-300 hover:bg-rose-50 hover:text-rose-600"
+                      className="shrink-0 rounded p-1 text-muted-foreground/50 hover:bg-rose-50 hover:text-rose-600"
                     >
                       <X size={14} />
                     </button>
                   </div>
                 ))
               ) : (
-                <p className="py-4 text-[13px] leading-relaxed text-slate-400">
+                <p className="py-4 text-[13px] leading-relaxed text-muted-foreground/75">
                   Nothing tied in. A flight belongs to a trip, a cake belongs to a birthday,
                   five tasks belong to the project they are for.
                 </p>
@@ -418,8 +418,8 @@ function ItemPage() {
                     href="/money"
                     className="flex items-center gap-3 border-b border-primary/5 py-2.5 text-[13.5px] last:border-b-0 hover:underline"
                   >
-                    <span className="font-semibold text-[#1A2E5A]">{budgetLabel(b, year)}</span>
-                    <span className="ml-auto tabular-nums text-slate-500">
+                    <span className="font-semibold text-primary">{budgetLabel(b, year)}</span>
+                    <span className="ml-auto tabular-nums text-muted-foreground">
                       {money(item.spent)} of {money(item.budget)}
                     </span>
                   </Link>
@@ -437,14 +437,14 @@ function ItemPage() {
                     key={l.id}
                     className="flex items-center gap-3 border-b border-primary/5 py-2.5 text-[13.5px] last:border-b-0"
                   >
-                    <span className="truncate text-slate-700">{l.title}</span>
-                    <span className="ml-auto shrink-0 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-500">
+                    <span className="truncate text-foreground/85">{l.title}</span>
+                    <span className="ml-auto shrink-0 rounded-md bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
                       {l.source}
                     </span>
                   </div>
                 ))
               ) : (
-                <p className="py-4 text-[13px] leading-relaxed text-slate-400">
+                <p className="py-4 text-[13px] leading-relaxed text-muted-foreground/75">
                   Nothing linked yet. Connecting Gmail is what fills this in by itself -
                   the confirmation and the quote land here instead of in a search.
                 </p>
@@ -457,26 +457,26 @@ function ItemPage() {
           <Card>
             <CardHead title="Detail" />
             <dl className="grid grid-cols-[108px_1fr] gap-x-4 gap-y-3 px-5 py-4 text-[13.5px]">
-              <dt className="text-[#69839B]">When</dt>
-              <dd className="text-slate-800 tabular-nums">{whenLabel(item)}</dd>
-              <dt className="text-[#69839B]">Where</dt>
-              <dd className="text-slate-800">{item.where ?? "-"}</dd>
-              <dt className="text-[#69839B]">Budget</dt>
-              <dd className="text-slate-800 tabular-nums">{money(item.budget)}</dd>
-              <dt className="text-[#69839B]">Spent</dt>
-              <dd className="text-slate-800 tabular-nums">{money(item.spent)}</dd>
-              <dt className="text-[#69839B]">People</dt>
-              <dd className="text-slate-800">{item.people.length ? item.people.join(", ") : "-"}</dd>
-              <dt className="text-[#69839B]">Reminder</dt>
-              <dd className="text-slate-800">{item.remind}</dd>
-              <dt className="text-[#69839B]">Calendar</dt>
-              <dd className="text-slate-800">
+              <dt className="text-muted-foreground">When</dt>
+              <dd className="text-foreground tabular-nums">{whenLabel(item)}</dd>
+              <dt className="text-muted-foreground">Where</dt>
+              <dd className="text-foreground">{item.where ?? "-"}</dd>
+              <dt className="text-muted-foreground">Budget</dt>
+              <dd className="text-foreground tabular-nums">{money(item.budget)}</dd>
+              <dt className="text-muted-foreground">Spent</dt>
+              <dd className="text-foreground tabular-nums">{money(item.spent)}</dd>
+              <dt className="text-muted-foreground">People</dt>
+              <dd className="text-foreground">{item.people.length ? item.people.join(", ") : "-"}</dd>
+              <dt className="text-muted-foreground">Reminder</dt>
+              <dd className="text-foreground">{item.remind}</dd>
+              <dt className="text-muted-foreground">Calendar</dt>
+              <dd className="text-foreground">
                 {item.calendarEventId ? (
                   <a
                     href={calendarUrl()}
                     target="_blank"
                     rel="noreferrer"
-                    className="font-semibold text-[#3185D9] hover:underline"
+                    className="font-semibold text-[var(--info)] hover:underline"
                   >
                     In your Anno calendar
                   </a>
@@ -487,13 +487,13 @@ function ItemPage() {
             </dl>
             {item.budget > 0 && (
               <div className="border-t border-primary/5 px-5 py-4">
-                <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+                <div className="h-1.5 overflow-hidden rounded-full bg-muted">
                   <div
                     className="h-full rounded-full"
-                    style={{ width: `${pctSpent}%`, backgroundColor: pctSpent > 90 ? "#E11D48" : hex }}
+                    style={{ width: `${pctSpent}%`, backgroundColor: pctSpent > 90 ? "var(--destructive)" : hex }}
                   />
                 </div>
-                <p className="mt-2 text-[12px] text-slate-500">
+                <p className="mt-2 text-[12px] text-muted-foreground">
                   {pctSpent}% of the budget used, {money(Math.max(0, item.budget - item.spent))} left.
                 </p>
               </div>
@@ -505,7 +505,7 @@ function ItemPage() {
             <div className="px-5 py-4">
               {mode === "drive" ? (
                 <>
-                  <p className="text-[13px] leading-relaxed text-slate-600">
+                  <p className="text-[13px] leading-relaxed text-muted-foreground">
                     In <span className="font-semibold">anno-{year}.json</span>, in the
                     Anno folder of your own Google Drive. This device keeps a copy so the
                     page opens offline and writes back when you are connected.
@@ -515,14 +515,14 @@ function ItemPage() {
                       href={drive}
                       target="_blank"
                       rel="noreferrer"
-                      className="mt-3 inline-block text-[13px] font-semibold text-[#3185D9] hover:underline"
+                      className="mt-3 inline-block text-[13px] font-semibold text-[var(--info)] hover:underline"
                     >
                       Open the folder in Drive
                     </a>
                   )}
                 </>
               ) : (
-                <p className="text-[13px] leading-relaxed text-slate-600">
+                <p className="text-[13px] leading-relaxed text-muted-foreground">
                   In this browser only, because you are looking around rather than signed in.
                   Sign in with Google and it moves to a file in your own Drive.
                 </p>
@@ -537,14 +537,14 @@ function ItemPage() {
 
       {confirming && (
         <div
-          className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-5 backdrop-blur-sm"
+          className="fixed inset-0 z-50 grid place-items-center bg-[#0b0e14]/60 p-5 backdrop-blur-sm"
           onMouseDown={(e) => e.target === e.currentTarget && setConfirming(false)}
         >
-          <div className="yp-rise w-full max-w-[400px] rounded-[14px] border border-primary/20 bg-white p-6 shadow-2xl">
-            <h2 className="text-[16px] font-bold tracking-tight text-slate-900">
+          <div className="yp-rise w-full max-w-[400px] rounded-[14px] border border-primary/20 bg-card p-6 shadow-2xl">
+            <h2 className="text-[16px] font-bold tracking-tight text-foreground">
               Delete this?
             </h2>
-            <p className="mt-2 text-[13px] leading-relaxed text-slate-500">
+            <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
               {item.title} goes out of {year}, with its checklist and notes. This cannot be
               undone from here.
             </p>

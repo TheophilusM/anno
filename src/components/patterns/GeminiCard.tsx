@@ -81,7 +81,7 @@ export function GeminiCard() {
         }
       />
       <div className="px-5 py-5">
-        <p className="text-[13px] leading-[1.7] text-slate-600">
+        <p className="text-[13px] leading-[1.7] text-muted-foreground">
           Connect a key and you can talk to your year instead of filling in a form. Say what
           is happening and it gets added, moved or removed. Useful at a desk, genuinely
           useful with the phone in a cradle and both hands on the wheel.
@@ -96,13 +96,13 @@ export function GeminiCard() {
 
         {state.present ? (
           <>
-            <div className="mt-4 flex items-center gap-2.5 rounded-lg border border-primary/15 bg-slate-50 px-3.5 py-3">
+            <div className="mt-4 flex items-center gap-2.5 rounded-lg border border-primary/15 bg-muted px-3.5 py-3">
               {state.locked ? (
-                <Lock size={15} className="shrink-0 text-[#1A2E5A]" />
+                <Lock size={15} className="shrink-0 text-primary" />
               ) : (
-                <KeyRound size={15} className="shrink-0 text-[#1A2E5A]" />
+                <KeyRound size={15} className="shrink-0 text-primary" />
               )}
-              <span className="text-[12.5px] leading-relaxed text-slate-600">
+              <span className="text-[12.5px] leading-relaxed text-muted-foreground">
                 {state.locked
                   ? "Sealed with your passphrase. Nothing on this machine can open it without you."
                   : "Sealed with a device key that this browser will use but will not hand over."}
@@ -132,7 +132,7 @@ export function GeminiCard() {
                   type="button"
                   onClick={() => setShow(!show)}
                   aria-label={show ? "Hide the key" : "Show the key"}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-slate-400 hover:text-slate-700"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-muted-foreground/75 hover:text-foreground/85"
                 >
                   {show ? <EyeOff size={15} /> : <Eye size={15} />}
                 </button>
@@ -141,7 +141,7 @@ export function GeminiCard() {
                 href="https://aistudio.google.com/apikey"
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#3185D9] hover:underline"
+                className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--info)] hover:underline"
               >
                 Get one free in AI Studio
                 <ExternalLink size={12} />
@@ -151,12 +151,12 @@ export function GeminiCard() {
             <label className="flex cursor-pointer items-start gap-2.5">
               <input
                 type="checkbox"
-                className="mt-0.5 h-4 w-4 accent-[#1A2E5A]"
+                className="mt-0.5 h-4 w-4 accent-[var(--primary)]"
                 checked={usePass}
                 onChange={(e) => setUsePass(e.target.checked)}
                 disabled={!supported}
               />
-              <span className="text-[12.5px] leading-relaxed text-slate-600">
+              <span className="text-[12.5px] leading-relaxed text-muted-foreground">
                 Seal it with a passphrase as well. You type it once a session, and without it
                 the key cannot be opened even on this machine.
               </span>
@@ -173,7 +173,7 @@ export function GeminiCard() {
                   onChange={(e) => setPassphrase(e.target.value)}
                   placeholder="At least eight characters"
                 />
-                <p className="text-[12px] leading-relaxed text-slate-400">
+                <p className="text-[12px] leading-relaxed text-muted-foreground/75">
                   There is no recovery. Forget it and the key has to be pasted again, which
                   is a minute of your time and the reason it is safe.
                 </p>
@@ -198,7 +198,7 @@ export function GeminiCard() {
           </p>
         )}
 
-        <p className="mt-5 border-t border-primary/5 pt-4 text-[12.5px] leading-[1.7] text-slate-500">
+        <p className="mt-5 border-t border-primary/5 pt-4 text-[12.5px] leading-[1.7] text-muted-foreground">
           Keys are never written to Drive. They stay on this device, encrypted, and a key
           saved here does not follow you to another browser - paste it again there. That is
           the cost of not having a server to keep it on, and it is the right trade.

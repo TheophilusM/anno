@@ -13,17 +13,17 @@
 import { cn } from "@/lib/utils";
 
 const TONES: Record<string, { hex: string; dot: boolean }> = {
-  planned: { hex: "#69839B", dot: false },
-  "due soon": { hex: "#E39E09", dot: true },
-  happening: { hex: "#3185D9", dot: true },
-  ready: { hex: "#10B981", dot: true },
-  done: { hex: "#279137", dot: false },
-  overdue: { hex: "#E11D48", dot: true },
+  planned: { hex: "var(--muted-foreground)", dot: false },
+  "due soon": { hex: "var(--warning)", dot: true },
+  happening: { hex: "var(--info)", dot: true },
+  ready: { hex: "var(--success)", dot: true },
+  done: { hex: "var(--success)", dot: false },
+  overdue: { hex: "var(--destructive)", dot: true },
 };
 
 export function StatusPill({ status, className }: { status: string; className?: string }) {
   const key = status.trim().toLowerCase();
-  const tone = TONES[key] ?? { hex: "#69839B", dot: false };
+  const tone = TONES[key] ?? { hex: "var(--muted-foreground)", dot: false };
   return (
     <span
       className={cn(

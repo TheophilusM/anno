@@ -26,7 +26,7 @@ export function PageActions({
   return (
     <div
       className={cn(
-        "flex flex-col gap-3 rounded-xl border border-primary/20 bg-white/50 p-3 backdrop-blur sm:flex-row sm:flex-wrap sm:items-end",
+        "flex flex-col gap-3 rounded-xl border border-primary/20 bg-card/50 p-3 backdrop-blur sm:flex-row sm:flex-wrap sm:items-end",
         className,
       )}
     >
@@ -52,7 +52,7 @@ export function Filter({
     <div className="space-y-1.5">
       <label
         htmlFor={htmlFor}
-        className="block text-[11px] font-semibold uppercase tracking-wider text-[#69839B]"
+        className="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
       >
         {label}
       </label>

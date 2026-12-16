@@ -18,7 +18,7 @@ export function AnnoMark({
 }) {
   return (
     <svg width={size} height={size} viewBox="0 0 1024 1024" aria-hidden focusable="false">
-      {plate && <rect width="1024" height="1024" rx="225.28" fill="#1A2E5A" />}
+      {plate && <rect width="1024" height="1024" rx="225.28" fill="var(--primary)" />}
       <g transform="rotate(-32 512 512)">
         <ellipse
           cx="512"
@@ -29,7 +29,7 @@ export function AnnoMark({
           stroke="currentColor"
           strokeWidth="49"
         />
-        <circle cx="463.289" cy="321.869" r="69" fill="#E39E09" />
+        <circle cx="463.289" cy="321.869" r="69" fill="var(--warning)" />
       </g>
     </svg>
   );

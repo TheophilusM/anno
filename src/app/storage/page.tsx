@@ -75,7 +75,7 @@ export default function StoragePage() {
   const services = [
     {
       icon: FolderOpen,
-      hex: "#3185D9",
+      hex: "var(--info)",
       name: "Google Drive",
       state: live ? "Connected" : "Not connected",
       body: live
@@ -85,7 +85,7 @@ export default function StoragePage() {
     },
     {
       icon: CalendarCheck,
-      hex: "#10B981",
+      hex: "var(--success)",
       name: "Google Calendar",
       state: live ? (onCalendar ? `${onCalendar} written` : "Connected, nothing written") : "Not connected",
       body: live
@@ -95,7 +95,7 @@ export default function StoragePage() {
     },
     {
       icon: Mail,
-      hex: "#E39E09",
+      hex: "var(--warning)",
       name: "Gmail",
       state: "Not yet",
       body: "The one that will earn its keep: read-only access that finds the booking confirmation, the quote and the receipt, and files them against the thing they belong to. It needs a Google review before anyone other than the developer can switch it on, so it comes after the rest is being used.",
@@ -143,7 +143,7 @@ export default function StoragePage() {
       </PageActions>
 
       {calendarNote && (
-        <p className="rounded-lg border border-primary/15 bg-white px-4 py-2.5 text-[12.5px] text-slate-600">
+        <p className="rounded-lg border border-primary/15 bg-card px-4 py-2.5 text-[12.5px] text-muted-foreground">
           {calendarNote}
         </p>
       )}
@@ -164,7 +164,7 @@ export default function StoragePage() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <h3 className="text-[15px] font-bold tracking-tight text-slate-900">{name}</h3>
+                    <h3 className="text-[15px] font-bold tracking-tight text-foreground">{name}</h3>
                     <span
                       className="rounded-md border px-2 py-0.5 text-[11px] font-semibold"
                       style={{ color: hex, backgroundColor: `${hex}0D`, borderColor: `${hex}33` }}
@@ -172,13 +172,13 @@ export default function StoragePage() {
                       {state}
                     </span>
                   </div>
-                  <p className="mt-2 text-[13px] leading-[1.7] text-slate-600">{body}</p>
+                  <p className="mt-2 text-[13px] leading-[1.7] text-muted-foreground">{body}</p>
                   {link && (
                     <a
                       href={link.href}
                       target="_blank"
                       rel="noreferrer"
-                      className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#3185D9] hover:underline"
+                      className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--info)] hover:underline"
                     >
                       {link.label}
                       <ExternalLink size={13} />
@@ -196,7 +196,7 @@ export default function StoragePage() {
             <div className="px-5 py-5">
               {account ? (
                 <div className="flex items-center gap-3">
-                  <div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full bg-[#1A2E5A] text-[13px] font-bold text-white">
+                  <div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full bg-primary text-[13px] font-bold text-white">
                     {account.picture ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={account.picture} alt="" className="h-full w-full object-cover" />
@@ -205,14 +205,14 @@ export default function StoragePage() {
                     )}
                   </div>
                   <div className="min-w-0">
-                    <div className="truncate text-[14px] font-semibold text-slate-900">
+                    <div className="truncate text-[14px] font-semibold text-foreground">
                       {account.name}
                     </div>
-                    <div className="truncate text-[12.5px] text-slate-500">{account.email}</div>
+                    <div className="truncate text-[12.5px] text-muted-foreground">{account.email}</div>
                   </div>
                 </div>
               ) : (
-                <p className="text-[13px] leading-relaxed text-slate-600">
+                <p className="text-[13px] leading-relaxed text-muted-foreground">
                   Nobody. You are looking around with a worked year that lives in this browser
                   and goes no further.
                 </p>
@@ -220,18 +220,18 @@ export default function StoragePage() {
 
               <div className="mt-5 border-t border-primary/5 pt-4">
                 <dl className="grid grid-cols-[92px_1fr] gap-x-4 gap-y-2.5 text-[13px]">
-                  <dt className="text-[#69839B]">Storing in</dt>
-                  <dd className="text-slate-800">{live ? "Google Drive" : "This browser"}</dd>
-                  <dt className="text-[#69839B]">Last saved</dt>
-                  <dd className="text-slate-800 tabular-nums">
+                  <dt className="text-muted-foreground">Storing in</dt>
+                  <dd className="text-foreground">{live ? "Google Drive" : "This browser"}</dd>
+                  <dt className="text-muted-foreground">Last saved</dt>
+                  <dd className="text-foreground tabular-nums">
                     {sync === "error"
                       ? "failed"
                       : lastSaved
                         ? lastSaved.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
                         : "nothing changed yet"}
                   </dd>
-                  <dt className="text-[#69839B]">File</dt>
-                  <dd className="truncate text-slate-800">anno-{year}.json</dd>
+                  <dt className="text-muted-foreground">File</dt>
+                  <dd className="truncate text-foreground">anno-{year}.json</dd>
                 </dl>
               </div>
 
@@ -243,7 +243,7 @@ export default function StoragePage() {
 
           <Card>
             <CardHead title="What Anno can see" />
-            <div className="space-y-3 px-5 py-5 text-[13px] leading-[1.7] text-slate-600">
+            <div className="space-y-3 px-5 py-5 text-[13px] leading-[1.7] text-muted-foreground">
               <p>
                 The Drive permission is the narrow one: it only ever shows this app files it
                 created itself. The rest of your Drive is invisible to it, and always was.
@@ -260,7 +260,7 @@ export default function StoragePage() {
                 href="https://myaccount.google.com/permissions"
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 font-semibold text-[#3185D9] hover:underline"
+                className="inline-flex items-center gap-1.5 font-semibold text-[var(--info)] hover:underline"
               >
                 Review what you have granted
                 <ExternalLink size={13} />

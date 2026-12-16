@@ -53,8 +53,8 @@ export function NotifyCard() {
       />
       <div className="px-5 py-5">
         <div className="flex items-start gap-3">
-          <CalendarClock size={16} className="mt-0.5 shrink-0 text-[#1A2E5A]" />
-          <p className="text-[13px] leading-[1.7] text-slate-600">
+          <CalendarClock size={16} className="mt-0.5 shrink-0 text-primary" />
+          <p className="text-[13px] leading-[1.7] text-muted-foreground">
             The reminder you set on an item travels with it into Google Calendar, and Google
             alerts your phone. That is the one that reaches you with the screen off, and it
             works because it is not this app doing it - it is an app you already have
@@ -63,8 +63,8 @@ export function NotifyCard() {
         </div>
 
         <div className="mt-4 flex items-start gap-3">
-          <Bell size={16} className="mt-0.5 shrink-0 text-[#1A2E5A]" />
-          <p className="text-[13px] leading-[1.7] text-slate-600">
+          <Bell size={16} className="mt-0.5 shrink-0 text-primary" />
+          <p className="text-[13px] leading-[1.7] text-muted-foreground">
             Below that, Anno can raise its own notification for what is due today while it is
             open or installed. What it cannot do is reach you when it is closed. That needs a
             server holding a push subscription, and Anno does not have one - which is the same
@@ -78,7 +78,7 @@ export function NotifyCard() {
             browser&apos;s own site settings; a page cannot ask twice once it has been refused.
           </p>
         ) : state === "unavailable" ? (
-          <p className="mt-5 text-[12.5px] leading-relaxed text-slate-500">
+          <p className="mt-5 text-[12.5px] leading-relaxed text-muted-foreground">
             This browser has no notification support. The calendar reminders above still work.
           </p>
         ) : state === "on" ? (
@@ -100,7 +100,7 @@ export function NotifyCard() {
             >
               Show me now
             </Button>
-            <span className="text-[12.5px] text-slate-500">
+            <span className="text-[12.5px] text-muted-foreground">
               {coming} in the next week
             </span>
           </div>
