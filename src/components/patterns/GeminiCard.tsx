@@ -74,7 +74,7 @@ export function GeminiCard() {
         subtitle="Your own key, your own quota"
         right={
           state.present ? (
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-success/30 bg-success/10 px-2 py-0.5 text-[11px] font-semibold text-success">
               <CheckCircle2 size={12} /> Connected
             </span>
           ) : undefined
@@ -88,7 +88,7 @@ export function GeminiCard() {
         </p>
 
         {!supported && (
-          <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2.5 text-[12.5px] leading-relaxed text-amber-800">
+          <p className="mt-4 rounded-lg bg-accent/10 px-3 py-2.5 text-[12.5px] leading-relaxed text-accent">
             This browser has no Web Crypto, so a key could only be stored in the clear. Anno
             will not do that. Use a current Chrome, Edge, Safari or Firefox.
           </p>
@@ -191,9 +191,9 @@ export function GeminiCard() {
           </div>
         )}
 
-        {note && <p className="mt-3 text-[12.5px] font-semibold text-emerald-700">{note}</p>}
+        {note && <p className="mt-3 text-[12.5px] font-semibold text-success">{note}</p>}
         {failed && (
-          <p className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12.5px] leading-relaxed text-rose-700">
+          <p className="mt-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12.5px] leading-relaxed text-destructive">
             {failed}
           </p>
         )}

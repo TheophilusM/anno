@@ -22,7 +22,7 @@ const VARIANTS: Record<ButtonVariant, string> = {
   primary: "bg-primary text-white hover:bg-[#142448] shadow-sm",
   outline: "border border-primary/20 bg-card text-foreground/85 hover:bg-muted",
   ghost: "text-muted-foreground hover:text-primary hover:bg-muted",
-  danger: "border border-rose-200 bg-card text-rose-600 hover:bg-rose-50",
+  danger: "border border-destructive/30 bg-card text-destructive hover:bg-destructive/10",
 };
 
 const SIZES: Record<ButtonSize, string> = {

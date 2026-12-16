@@ -154,7 +154,7 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
           {error && (
-            <div className="mb-3 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-3 text-[12.5px] leading-relaxed text-rose-700">
+            <div className="mb-3 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-[12.5px] leading-relaxed text-destructive">
               <TriangleAlert size={14} className="mt-0.5 shrink-0" />
               {error}
             </div>

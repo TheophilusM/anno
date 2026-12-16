@@ -164,7 +164,7 @@ export function InstallCard() {
         subtitle="On the phone, on the desktop"
         right={
           installed ? (
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-success/30 bg-success/10 px-2 py-0.5 text-[11px] font-semibold text-success">
               <Check size={12} /> Installed
             </span>
           ) : undefined

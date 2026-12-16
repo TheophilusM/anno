@@ -253,7 +253,7 @@ export default function SharingPage() {
                           </div>
                         </div>
                         {i.sharedEventId ? (
-                          <span className="shrink-0 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                          <span className="shrink-0 rounded-md border border-success/30 bg-success/10 px-2 py-0.5 text-[11px] font-semibold text-success">
                             Shared
                           </span>
                         ) : (
@@ -323,7 +323,7 @@ export default function SharingPage() {
                         type="button"
                         onClick={() => void removePerson(p.ruleId)}
                         aria-label={`Remove ${p.email}`}
-                        className="rounded p-1 text-muted-foreground/75 hover:bg-rose-50 hover:text-rose-600"
+                        className="rounded p-1 text-muted-foreground/75 hover:bg-destructive/10 hover:text-destructive"
                       >
                         <Trash2 size={14} />
                       </button>

@@ -45,7 +45,7 @@ export function NotifyCard() {
         subtitle="On this device, and on your phone"
         right={
           state === "on" ? (
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-success/30 bg-success/10 px-2 py-0.5 text-[11px] font-semibold text-success">
               <BellRing size={12} /> On
             </span>
           ) : undefined
@@ -73,7 +73,7 @@ export function NotifyCard() {
         </div>
 
         {state === "blocked" ? (
-          <p className="mt-5 rounded-lg bg-amber-50 px-3 py-2.5 text-[12.5px] leading-relaxed text-amber-800">
+          <p className="mt-5 rounded-lg bg-accent/10 px-3 py-2.5 text-[12.5px] leading-relaxed text-accent">
             This browser is blocking notifications for the site. Turn them back on in the
             browser&apos;s own site settings; a page cannot ask twice once it has been refused.
           </p>

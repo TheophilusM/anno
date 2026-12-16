@@ -390,7 +390,7 @@ export function Assistant() {
                       {s.calls.map((c, k) => (
                         <span
                           key={k}
-                          className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-emerald-800"
+                          className="rounded bg-success/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-success"
                         >
                           {c.name.replace("_item", "")}
                         </span>
@@ -408,7 +408,7 @@ export function Assistant() {
             </div>
           )}
           {error && (
-            <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12.5px] leading-relaxed text-rose-700">
+            <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12.5px] leading-relaxed text-destructive">
               {error}
             </p>
           )}
@@ -437,7 +437,7 @@ export function Assistant() {
                   className={cn(
                     "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-colors",
                     listening
-                      ? "bg-rose-500 text-white"
+                      ? "bg-destructive/100 text-white"
                       : "border border-primary/20 bg-card text-primary hover:bg-muted",
                   )}
                 >

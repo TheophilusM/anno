@@ -119,7 +119,7 @@ export function SignInGate() {
           </button>
 
           {!googleConfigured && (
-            <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2.5 text-[12px] leading-relaxed text-amber-800">
+            <p className="mt-3 rounded-lg border border-accent/30 bg-accent/10 px-3 py-2.5 text-[12px] leading-relaxed text-accent">
               No OAuth client is set for this build, so Google sign in is switched off. Put a
               client ID in NEXT_PUBLIC_GOOGLE_CLIENT_ID and it turns on by itself. The demo
               below works either way.
@@ -127,7 +127,7 @@ export function SignInGate() {
           )}
 
           {failed && (
-            <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2.5 text-[12px] leading-relaxed text-rose-700">
+            <p className="mt-3 rounded-lg bg-destructive/10 px-3 py-2.5 text-[12px] leading-relaxed text-destructive">
               {failed}
             </p>
           )}

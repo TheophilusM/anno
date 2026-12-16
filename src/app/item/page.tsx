@@ -327,7 +327,7 @@ function ItemPage() {
                     type="button"
                     onClick={() => removeCheck(item.id, c.id)}
                     aria-label="Remove"
-                    className="shrink-0 rounded p-1 text-muted-foreground/50 opacity-0 transition-opacity hover:text-rose-500 group-hover:opacity-100"
+                    className="shrink-0 rounded p-1 text-muted-foreground/50 opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100"
                   >
                     <X size={14} />
                   </button>
@@ -414,7 +414,7 @@ function ItemPage() {
                       type="button"
                       onClick={() => unrelate(item.id, r.id)}
                       aria-label={`Untie ${r.title}`}
-                      className="shrink-0 rounded p-1 text-muted-foreground/50 hover:bg-rose-50 hover:text-rose-600"
+                      className="shrink-0 rounded p-1 text-muted-foreground/50 hover:bg-destructive/10 hover:text-destructive"
                     >
                       <X size={14} />
                     </button>

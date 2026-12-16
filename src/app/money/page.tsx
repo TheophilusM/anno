@@ -365,7 +365,7 @@ export default function MoneyPage() {
                         type="button"
                         onClick={() => removeLine(budget.id, l.id)}
                         aria-label={`Remove ${l.label}`}
-                        className="rounded p-1.5 text-muted-foreground/50 hover:bg-rose-50 hover:text-rose-600 sm:col-start-6"
+                        className="rounded p-1.5 text-muted-foreground/50 hover:bg-destructive/10 hover:text-destructive sm:col-start-6"
                       >
                         <Trash2 size={14} />
                       </button>
@@ -478,7 +478,7 @@ export default function MoneyPage() {
                       type="button"
                       onClick={() => removeIncome(budget.id, l.id)}
                       aria-label={`Remove ${l.label}`}
-                      className="rounded p-1.5 text-muted-foreground/50 hover:bg-rose-50 hover:text-rose-600"
+                      className="rounded p-1.5 text-muted-foreground/50 hover:bg-destructive/10 hover:text-destructive"
                     >
                       <Trash2 size={14} />
                     </button>

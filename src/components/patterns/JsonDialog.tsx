@@ -257,8 +257,8 @@ export function JsonDialog({
                   />
 
                   {parsed && !parsed.ok && (
-                    <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-3">
-                      <div className="flex items-center gap-2 text-[12.5px] font-semibold text-rose-700">
+                    <div className="mt-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3">
+                      <div className="flex items-center gap-2 text-[12.5px] font-semibold text-destructive">
                         <TriangleAlert size={14} />
                         {parsed.problems.length === 1
                           ? "One thing to fix"
@@ -266,9 +266,9 @@ export function JsonDialog({
                       </div>
                       <ul className="mt-2 space-y-1">
                         {parsed.problems.slice(0, 8).map((p, i) => (
-                          <li key={i} className="text-[12.5px] leading-relaxed text-rose-700">
+                          <li key={i} className="text-[12.5px] leading-relaxed text-destructive">
                             {p.path && (
-                              <code className="rounded bg-rose-100 px-1 py-0.5 font-mono text-[11.5px]">
+                              <code className="rounded bg-destructive/15 px-1 py-0.5 font-mono text-[11.5px]">
                                 {p.path}
                               </code>
                             )}{" "}
@@ -292,7 +292,7 @@ export function JsonDialog({
                       <ul className="mt-2 space-y-1.5">
                         {preview.updates.map(({ incoming, existing }) => (
                           <li key={existing.id} className="flex items-center gap-2 text-[12.5px]">
-                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-800">
+                            <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-accent">
                               update
                             </span>
                             <span className="truncate text-muted-foreground">
@@ -305,7 +305,7 @@ export function JsonDialog({
                         ))}
                         {preview.creates.map((c, i) => (
                           <li key={i} className="flex items-center gap-2 text-[12.5px]">
-                            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-emerald-800">
+                            <span className="rounded bg-success/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-success">
                               new
                             </span>
                             <span className="truncate text-muted-foreground">
@@ -341,7 +341,7 @@ export function JsonDialog({
             <span
               className={cn(
                 "text-[12px] font-semibold",
-                copied === "failed" ? "text-rose-600" : "text-[var(--success)]",
+                copied === "failed" ? "text-destructive" : "text-[var(--success)]",
               )}
             >
               {copied === "failed" ? "Could not reach the clipboard, so it is selected" : `${copied} copied`}
