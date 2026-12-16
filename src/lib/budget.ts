@@ -27,12 +27,24 @@ export function resolveLine(line: BudgetLine, items: Item[]): ResolvedLine {
   if (!item) return { ...line, item: null };
   return {
     ...line,
-    label: line.label || item.title,
+    label: item.title,
     planned: item.budget,
     actual: item.spent,
-    // An item with everything ticked off has been dealt with.
-    done: item.checklist.length > 0 ? item.checklist.every((c) => c.done) : line.done,
     item,
+  };
+}
+
+// A deleted plan must not take its spending history out of the budget.
+export function detachItem(budget: Budget, item: Item): Budget {
+  if (!budget.lines.some((l) => l.itemId === item.id)) return budget;
+  return {
+    ...budget,
+    lines: budget.lines.map((line) =>
+      line.itemId === item.id
+        ? { id: line.id, label: item.title, planned: item.budget, actual: item.spent, done: line.done }
+        : line,
+    ),
+    updatedAt: new Date().toISOString(),
   };
 }
 
@@ -52,20 +64,21 @@ export type Totals = {
 
 export function totals(budget: Budget, items: Item[]): Totals {
   const lines = budget.lines.map((l) => resolveLine(l, items));
-  const expected = budget.income.reduce((s, i) => s + i.expected, 0);
-  const received = budget.income.reduce((s, i) => s + i.received, 0);
-  const planned = lines.reduce((s, l) => s + l.planned, 0);
-  const actual = lines.reduce((s, l) => s + l.actual, 0);
+  const cents = (n: number) => Math.round(n * 100);
+  const expected = budget.income.reduce((s, i) => s + cents(i.expected), 0);
+  const received = budget.income.reduce((s, i) => s + cents(i.received), 0);
+  const planned = lines.reduce((s, l) => s + cents(l.planned), 0);
+  const actual = lines.reduce((s, l) => s + cents(l.actual), 0);
   return {
-    expected,
-    received,
-    planned,
-    actual,
-    headroom: expected - planned,
-    inHand: received - actual,
+    expected: expected / 100,
+    received: received / 100,
+    planned: planned / 100,
+    actual: actual / 100,
+    headroom: (expected - planned) / 100,
+    inHand: (received - actual) / 100,
     settled: lines.filter((l) => l.done).length,
     outstanding: lines.filter((l) => !l.done).length,
-    overspend: lines.reduce((s, l) => s + Math.max(0, l.actual - l.planned), 0),
+    overspend: lines.reduce((s, l) => s + Math.max(0, cents(l.actual) - cents(l.planned)), 0) / 100,
   };
 }
 
@@ -97,7 +110,7 @@ export function newLine(label = "", planned = 0): BudgetLine {
 }
 
 export function lineFromItem(item: Item): BudgetLine {
-  return { id: newId("bl"), label: item.title, planned: 0, actual: 0, done: false, itemId: item.id };
+  return { id: newId("bl"), label: item.title, planned: item.budget, actual: item.spent, done: false, itemId: item.id };
 }
 
 export function newIncome(label = "", expected = 0): IncomeLine {
@@ -105,11 +118,11 @@ export function newIncome(label = "", expected = 0): IncomeLine {
 }
 
 /** Items that fall inside a budget's period and are not already on it. */
-export function offerable(budget: Budget, items: Item[], year: number): Item[] {
+export function offerable(budget: Pick<Budget, "lines" | "month">, items: Item[], year: number): Item[] {
   const taken = new Set(budget.lines.map((l) => l.itemId).filter(Boolean));
   return items.filter((i) => {
     if (taken.has(i.id)) return false;
-    if (i.budget <= 0) return false;
+    if (i.budget <= 0 && i.spent <= 0) return false;
     if (!budget.month) return true;
     const month = Number(i.date.slice(5, 7));
     return i.date.startsWith(String(year)) && month === budget.month;

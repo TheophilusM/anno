@@ -22,9 +22,11 @@ export function day(iso: string): Date {
   return parseISO(iso);
 }
 
-export function money(n: number | null | undefined): string {
-  if (!n) return "-";
-  return "$" + n.toLocaleString();
+export function money(n: number | null | undefined, showZero = false): string {
+  if (n == null || (!n && !showZero)) return "-";
+  const amount = Math.round(Math.abs(n) * 100) / 100;
+  const decimals = Number.isInteger(amount) ? 0 : 2;
+  return (n < 0 && amount ? "-$" : "$") + amount.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 }
 
 /** "2.30pm" from "14:30". Nobody writes 14:30 on a reminder to themselves. */
@@ -58,18 +60,20 @@ export function progress(item: Item) {
   };
 }
 
-/**
- * The word shown on a detail page's status pill. It is derived rather than
- * stored, because a plan item has no state of its own worth keeping - it is
- * either behind you, close enough to act on, or just a decision for later.
- */
 export function itemStatus(item: Item, today = new Date()): string {
+  if (item.completedAt) return "Done";
+  const open = item.checklist.filter((c) => !c.done);
+  if (open.some((c) => c.due && differenceInCalendarDays(day(c.due), today) < 0)) return "Overdue";
   const end = day(item.end ?? item.date);
-  if (differenceInCalendarDays(end, today) < 0) return "Done";
-  const p = progress(item);
-  if (p && p.done === p.total && p.total > 0) return "Ready";
+  if (differenceInCalendarDays(end, today) < 0) {
+    // A past birthday is history. An unpaid bill still needs a decision.
+    return open.length || item.category === "task" || item.category === "project" || item.category === "goal"
+      ? "Overdue"
+      : "Past";
+  }
   const away = differenceInCalendarDays(day(item.date), today);
   if (away <= 0) return "Happening";
+  if (item.checklist.length && !open.length) return "Ready";
   if (away <= 30) return "Due soon";
   return "Planned";
 }
