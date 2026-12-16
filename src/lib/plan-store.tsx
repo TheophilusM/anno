@@ -148,10 +148,14 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
    * Always offer the next two years, whether or not a file exists for them.
    * A year planner you cannot point at next year is not much of one, and a
    * year with no file is simply a year with nothing in it yet.
+   *
+   * Earliest first. Time reads downwards everywhere else in here - months in
+   * a year, plans in a month - so a year list running backwards was the one
+   * place you had to stop and read which way it went.
    */
   const offer = useCallback(
     (known: number[], y: number) =>
-      [...new Set([...known, y, thisYear, thisYear + 1, thisYear + 2])].sort((a, b) => b - a),
+      [...new Set([...known, y, thisYear, thisYear + 1, thisYear + 2])].sort((a, b) => a - b),
     [],
   );
 
