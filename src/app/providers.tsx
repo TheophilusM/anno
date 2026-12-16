@@ -8,6 +8,7 @@
  */
 
 import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 import { PlanProvider, usePlan } from "@/lib/plan-store";
 import { AnnoMark } from "@/components/AnnoMark";
 import { SignInGate } from "@/components/SignInGate";
@@ -24,8 +25,14 @@ function Booting() {
   );
 }
 
+/* Pages anybody may read without signing in. Asking somebody to hand over
+ * Google access to find out what happens to their data is backwards. */
+const OPEN = ["/faq"];
+
 function Gate({ children }: { children: React.ReactNode }) {
   const { status } = usePlan();
+  const path = usePathname();
+  if (OPEN.includes(path)) return <>{children}</>;
   if (status === "booting") return <Booting />;
   if (status === "signed-out") return <SignInGate />;
   return <AppShell>{children}</AppShell>;

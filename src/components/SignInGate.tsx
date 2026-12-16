@@ -149,6 +149,12 @@ export function SignInGate() {
             Everything works, nothing leaves this browser, and you can sign in properly later
             without losing the look.
           </p>
+          <div className="mt-4 border-t border-border pt-3.5 text-[12px] text-muted-foreground">
+            <a href="/faq" className="font-medium text-primary underline underline-offset-2">
+              Where does my data go?
+            </a>{" "}
+            and the rest of the questions, answered before you sign in.
+          </div>
         </div>
       </div>
     </div>
