@@ -11,7 +11,7 @@
  * figure and no chance of the two disagreeing.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowDownRight,
@@ -46,6 +46,7 @@ import { Filter, PageActions } from "@/components/patterns/PageActions";
 import { EmptyState } from "@/components/patterns/ItemRow";
 import { ItemDialog } from "@/components/patterns/ItemDialog";
 import { TabNavigation, type Tab } from "@/components/ui/TabNavigation";
+import { BudgetDialog } from "@/components/patterns/BudgetDialog";
 import { Pager, PAGE_SIZE } from "@/components/ui/Pager";
 
 function Figure({ value, tone }: { value: number; tone?: "good" | "bad" }) {
@@ -93,7 +94,7 @@ export default function MoneyPage() {
   const [tab, setTab] = useState("plans");
   const [newMonth, setNewMonth] = useState("year");
   const [picking, setPicking] = useState(false);
-  const [includePlans, setIncludePlans] = useState(true);
+  const [starting, setStarting] = useState(false);
   const month = newMonth === "year" ? null : Number(newMonth);
   const plans = useMemo(() =>
     offerable({ month, lines: [] }, plan.items, year).sort((a, b) => a.date.localeCompare(b.date)),
@@ -147,10 +148,21 @@ export default function MoneyPage() {
     { id: "in", label: "Income", icon: ArrowUpRight, count: budget?.income.length ?? 0 },
   ];
 
-  function create() {
-    const made = addBudget(month);
-    if (includePlans && plans.length) patchBudget(made.id, { lines: plans.map(lineFromItem) });
+  /* The period the dialog asks about is its own, not the Plans filter's. */
+  const plansFor = useCallback(
+    (m: number | null) =>
+      offerable({ month: m, lines: [] }, plan.items, year).sort((a, b) =>
+        a.date.localeCompare(b.date),
+      ),
+    [plan.items, year],
+  );
+
+  function create(m: number | null, seed: boolean) {
+    const from = plansFor(m);
+    const made = addBudget(m);
+    if (seed && from.length) patchBudget(made.id, { lines: from.map(lineFromItem) });
     setChosen(made.id);
+    setStarting(false);
     setTab("out");
   }
 
@@ -215,13 +227,7 @@ export default function MoneyPage() {
       <PageActions>
         {showPlans ? (
           <>
-            {plans.length > 0 && (
-              <label className="flex min-h-10 items-center gap-2 text-[13px] text-foreground">
-                <input type="checkbox" className="h-4 w-4 accent-primary" checked={includePlans} onChange={(e) => setIncludePlans(e.target.checked)} />
-                Include these plans in the budget
-              </label>
-            )}
-            <Filter label="Period" htmlFor="m-new">
+            <Filter label="Showing" htmlFor="m-new">
               <Select
                 id="m-new"
                 value={newMonth}
@@ -233,8 +239,8 @@ export default function MoneyPage() {
                 ]}
               />
             </Filter>
-            <Button variant="primary" onClick={create}>
-              <Plus size={15} /> Create budget
+            <Button variant="primary" onClick={() => setStarting(true)}>
+              <Plus size={15} /> Start a budget
             </Button>
           </>
         ) : (
@@ -271,6 +277,14 @@ export default function MoneyPage() {
           </>
         )}
       </PageActions>
+
+      <BudgetDialog
+        open={starting}
+        year={year}
+        plansFor={plansFor}
+        onClose={() => setStarting(false)}
+        onCreate={create}
+      />
 
       {budget && <TabNavigation tabs={tabs} activeTab={tab} onTabChange={setTab} />}
 
