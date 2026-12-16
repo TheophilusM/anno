@@ -62,7 +62,7 @@ function asStrings(v: unknown): string[] {
 }
 
 export function Assistant() {
-  const { plan, year, account, addItem, patchItem, removeItem } = usePlan();
+  const { plan, year, account, addItem, addItemForDate, patchItem, removeItem } = usePlan();
   const [open, setOpen] = useState(false);
   const [said, setSaid] = useState<Said[]>([]);
   const [draft, setDraft] = useState("");
@@ -104,7 +104,9 @@ export function Assistant() {
         if (typeof a.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(a.date))
           return { ok: false, detail: "A date as yyyy-mm-dd is required." };
 
-        const made = addItem({
+        const target = Number(String(a.date).slice(0, 4));
+        const place = target && target !== year ? addItemForDate : addItem;
+        const made = place({
           kind,
           title: a.title.trim(),
           date: a.date,
@@ -126,6 +128,12 @@ export function Assistant() {
           links: [],
           remind: typeof a.remind === "string" && a.remind ? a.remind : "none",
         });
+        // addItemForDate resolves to the item, addItem is the item. The model
+        // only needs to be told it worked and which year it landed in.
+        if (made instanceof Promise) {
+          void made;
+          return { ok: true, detail: `Created it on ${a.date}, in the ${target} plan.` };
+        }
         return { ok: true, detail: `Created ${made.title} on ${made.date}, id ${made.id}.` };
       }
 
@@ -171,7 +179,7 @@ export function Assistant() {
       removeItem(id);
       return { ok: true, detail: `Deleted ${existing.title}.` };
     },
-    [addItem, patchItem, removeItem, plan.items],
+    [addItem, addItemForDate, patchItem, removeItem, plan.items, year],
   );
 
   /* ---- sending ---- */
@@ -248,7 +256,7 @@ export function Assistant() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Ask Anno"
-        className="fixed bottom-20 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[#1A2E5A] text-white shadow-xl transition-transform hover:scale-105 lg:bottom-6 lg:right-6"
+        className="fixed bottom-20 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-white shadow-xl transition-transform hover:scale-105 lg:bottom-6 lg:right-6"
       >
         <Sparkles size={22} />
       </button>
@@ -257,15 +265,15 @@ export function Assistant() {
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-50 flex justify-end p-0 sm:inset-auto sm:bottom-6 sm:right-6">
-      <div className="flex h-[78vh] w-full flex-col overflow-hidden rounded-t-[16px] border border-primary/20 bg-white shadow-2xl sm:h-[560px] sm:w-[400px] sm:rounded-[14px]">
+      <div className="flex h-[78vh] w-full flex-col overflow-hidden rounded-t-[16px] border border-primary/20 bg-card shadow-2xl sm:h-[560px] sm:w-[400px] sm:rounded-[14px]">
         <div className="flex items-center justify-between border-b border-primary/10 px-4 py-3">
           <div className="flex items-center gap-2.5">
-            <div className="rounded-lg bg-[#1A2E5A]/10 p-1.5 text-[#1A2E5A]">
+            <div className="rounded-lg bg-primary/10 p-1.5 text-primary">
               <Sparkles size={15} />
             </div>
             <div>
-              <h2 className="text-[14px] font-bold tracking-tight text-slate-900">Ask Anno</h2>
-              <p className="text-[11px] text-slate-500">Gemini, on your key, editing {year}</p>
+              <h2 className="text-[14px] font-bold tracking-tight text-foreground">Ask Anno</h2>
+              <p className="text-[11px] text-muted-foreground">Gemini, on your key, editing {year}</p>
             </div>
           </div>
           <div className="flex items-center gap-1">
@@ -279,7 +287,7 @@ export function Assistant() {
                 aria-label={aloud ? "Stop reading answers aloud" : "Read answers aloud"}
                 className={cn(
                   "rounded-lg p-1.5 transition-colors",
-                  aloud ? "bg-[#1A2E5A]/10 text-[#1A2E5A]" : "text-slate-400 hover:bg-slate-100",
+                  aloud ? "bg-primary/10 text-primary" : "text-muted-foreground/75 hover:bg-muted",
                 )}
               >
                 {aloud ? <Volume2 size={16} /> : <VolumeX size={16} />}
@@ -289,7 +297,7 @@ export function Assistant() {
               type="button"
               onClick={() => setOpen(false)}
               aria-label="Close"
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              className="rounded-lg p-1.5 text-muted-foreground/75 hover:bg-muted hover:text-foreground/85"
             >
               <X size={17} />
             </button>
@@ -299,11 +307,11 @@ export function Assistant() {
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
           {!vault.present ? (
             <div className="py-10 text-center">
-              <Lock size={28} className="mx-auto text-slate-300" />
-              <div className="mt-3 text-[13.5px] font-semibold text-slate-800">
+              <Lock size={28} className="mx-auto text-muted-foreground/50" />
+              <div className="mt-3 text-[13.5px] font-semibold text-foreground">
                 No Gemini key connected
               </div>
-              <p className="mx-auto mt-1.5 max-w-[34ch] text-[12.5px] leading-relaxed text-slate-500">
+              <p className="mx-auto mt-1.5 max-w-[34ch] text-[12.5px] leading-relaxed text-muted-foreground">
                 Anno uses your own key and your own free quota, so nothing you say here is
                 billed to anyone else or passes through a server of ours.
               </p>
@@ -315,8 +323,8 @@ export function Assistant() {
             </div>
           ) : needsPass ? (
             <div className="py-10">
-              <Lock size={26} className="mx-auto text-slate-300" />
-              <p className="mx-auto mt-3 max-w-[34ch] text-center text-[12.5px] leading-relaxed text-slate-500">
+              <Lock size={26} className="mx-auto text-muted-foreground/50" />
+              <p className="mx-auto mt-3 max-w-[34ch] text-center text-[12.5px] leading-relaxed text-muted-foreground">
                 Your key is sealed with a passphrase. It is needed once per session.
               </p>
               <form
@@ -343,7 +351,7 @@ export function Assistant() {
             </div>
           ) : said.length === 0 ? (
             <div className="py-6">
-              <p className="text-center text-[12.5px] leading-relaxed text-slate-500">
+              <p className="text-center text-[12.5px] leading-relaxed text-muted-foreground">
                 Say what you want done. It will be done, not described.
               </p>
               <div className="mt-4 space-y-1.5">
@@ -352,7 +360,7 @@ export function Assistant() {
                     key={p}
                     type="button"
                     onClick={() => void send(p)}
-                    className="w-full rounded-lg border border-primary/15 bg-slate-50/60 px-3 py-2 text-left text-[12.5px] text-slate-600 transition-colors hover:border-primary/30 hover:bg-white"
+                    className="w-full rounded-lg border border-primary/15 bg-muted/60 px-3 py-2 text-left text-[12.5px] text-muted-foreground transition-colors hover:border-primary/30 hover:bg-card"
                   >
                     {p}
                   </button>
@@ -369,8 +377,8 @@ export function Assistant() {
                   className={cn(
                     "max-w-[85%] rounded-2xl px-3.5 py-2 text-[13px] leading-relaxed",
                     s.who === "you"
-                      ? "bg-[#1A2E5A] text-white"
-                      : "border border-primary/15 bg-slate-50 text-slate-700",
+                      ? "bg-primary text-white"
+                      : "border border-primary/15 bg-muted text-foreground/85",
                   )}
                 >
                   {s.text}
@@ -392,7 +400,7 @@ export function Assistant() {
           )}
 
           {thinking && (
-            <div className="flex items-center gap-2 text-[12.5px] text-slate-400">
+            <div className="flex items-center gap-2 text-[12.5px] text-muted-foreground/75">
               <Loader2 size={14} className="animate-spin" /> Thinking
             </div>
           )}
@@ -413,7 +421,7 @@ export function Assistant() {
             }}
           >
             {listening && (
-              <p className="mb-2 px-1 text-[12px] italic text-slate-400">
+              <p className="mb-2 px-1 text-[12px] italic text-muted-foreground/75">
                 {heard || "Listening"}
               </p>
             )}
@@ -427,7 +435,7 @@ export function Assistant() {
                     "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-colors",
                     listening
                       ? "bg-rose-500 text-white"
-                      : "border border-primary/20 bg-white text-[#1A2E5A] hover:bg-slate-50",
+                      : "border border-primary/20 bg-card text-primary hover:bg-muted",
                   )}
                 >
                   {listening ? <Square size={15} /> : <Mic size={17} />}
@@ -443,7 +451,7 @@ export function Assistant() {
                 type="submit"
                 disabled={!draft.trim() || thinking}
                 aria-label="Send"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#1A2E5A] text-white transition-opacity disabled:opacity-40"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary text-white transition-opacity disabled:opacity-40"
               >
                 <ArrowUp size={17} />
               </button>

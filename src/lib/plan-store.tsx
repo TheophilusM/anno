@@ -75,6 +75,7 @@ type Store = {
   refresh: () => Promise<void>;
 
   addItem: (draft: Omit<Item, "id" | "createdAt" | "updatedAt">) => Item;
+  addItemForDate: (draft: Omit<Item, "id" | "createdAt" | "updatedAt">) => Promise<Item>;
   patchItem: (id: string, patch: Partial<Item>) => void;
   removeItem: (id: string) => void;
   toggleCheck: (itemId: string, entryId: string) => void;
@@ -296,6 +297,40 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       return made;
     },
     [mutate],
+  );
+
+  /*
+   * An item belongs to the year its date is in, not to whichever year happens
+   * to be open. Put a 2028 date on something while looking at 2027 and it is
+   * written to the 2028 file and that year is opened, so the thing you just
+   * made is in front of you rather than filed somewhere you did not choose.
+   */
+  const addItemForDate = useCallback(
+    async (draft: Omit<Item, "id" | "createdAt" | "updatedAt">): Promise<Item> => {
+      const target = Number(draft.date.slice(0, 4));
+      if (!target || target === year) return addItem(draft);
+
+      const now = new Date().toISOString();
+      const made: Item = { ...draft, id: newId(), createdAt: now, updatedAt: now };
+
+      if (mode === "drive") {
+        const found = await drive.readYear(target);
+        const base = found ? hydrate(found) : emptyYear(target);
+        await drive.writeYear({ ...base, items: [...base.items, made], updatedAt: now });
+      } else {
+        const key = `${DEMO_KEY}.${target}`;
+        const raw = localStorage.getItem(key);
+        const base = raw ? hydrate(JSON.parse(raw) as YearPlan) : emptyYear(target);
+        localStorage.setItem(
+          key,
+          JSON.stringify({ ...base, items: [...base.items, made], updatedAt: now }),
+        );
+      }
+
+      await openYear(target);
+      return made;
+    },
+    [addItem, year, mode, openYear],
   );
 
   const patchItem = useCallback(
@@ -691,6 +726,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       openYear,
       refresh,
       addItem,
+      addItemForDate,
       patchItem,
       removeItem,
       toggleCheck,
@@ -723,7 +759,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       status, mode, account, year, years, plan, sync, lastSaved, error,
       calendarBusy, calendarNote, people, sharedWithMe, shareBusy, shareNote,
       signIn, startDemo, signOut, openYear, refresh,
-      addItem, patchItem, removeItem, toggleCheck, addCheck, removeCheck, loadExamples, importItems, adoptFromCalendar,
+      addItem, addItemForDate, patchItem, removeItem, toggleCheck, addCheck, removeCheck, loadExamples, importItems, adoptFromCalendar,
       pushToCalendar, syncYearToCalendar,
       plan.budgets, addBudget, patchBudget, removeBudget, addLine, patchLine, removeLine,
       addIncome, patchIncome, removeIncome, relate, unrelate,
