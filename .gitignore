@@ -12,3 +12,6 @@ next-env.d.ts
 
 # Written and rewritten by `next dev` on every run.
 AGENTS.md
+
+.vercel
+.env*
