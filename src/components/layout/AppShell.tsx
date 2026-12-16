@@ -21,6 +21,7 @@ import {
   HardDriveDownload,
   LayoutDashboard,
   ListTree,
+  Users,
   LogOut,
   RefreshCw,
 } from "lucide-react";
@@ -35,6 +36,7 @@ const NAV = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
   { href: "/year", label: "The year", icon: Grid2x2 },
   { href: "/all", label: "Everything", icon: ListTree },
+  { href: "/shared", label: "Sharing", icon: Users },
   { href: "/storage", label: "Storage", icon: HardDriveDownload },
 ];
 

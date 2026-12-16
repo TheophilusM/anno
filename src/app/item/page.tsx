@@ -18,6 +18,8 @@ import {
   ArrowLeft,
   CalendarPlus,
   CheckCircle2,
+  EyeOff,
+  Share2,
   Circle,
   ListChecks,
   MapPin,
@@ -88,7 +90,10 @@ function ItemPage() {
   const params = useSearchParams();
   const router = useRouter();
   const id = params.get("id");
-  const { plan, year, mode, toggleCheck, addCheck, removeCheck, removeItem, pushToCalendar, calendarBusy, calendarNote } = usePlan();
+  const {
+    plan, year, mode, toggleCheck, addCheck, removeCheck, removeItem,
+    pushToCalendar, calendarBusy, calendarNote, setShared, shareBusy,
+  } = usePlan();
   const [editing, setEditing] = useState(false);
   const [task, setTask] = useState("");
   const [confirming, setConfirming] = useState(false);
@@ -187,6 +192,15 @@ function ItemPage() {
       </KPIRow>
 
       <PageActions>
+        {mode === "drive" && (
+          <Button
+            onClick={() => void setShared([item.id], !item.sharedEventId)}
+            disabled={shareBusy}
+          >
+            {item.sharedEventId ? <EyeOff size={15} /> : <Share2 size={15} />}
+            {item.sharedEventId ? "Keep this private" : "Share this one"}
+          </Button>
+        )}
         <Button onClick={() => setJson(true)}>
           <Braces size={15} /> JSON
         </Button>

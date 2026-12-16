@@ -87,6 +87,9 @@ export type Item = {
   remind: string;
   /** Set once the item has been written to the Anno calendar in Google. */
   calendarEventId?: string;
+
+  /** Set while the item is on the shared calendar. Absent means nobody sees it. */
+  sharedEventId?: string;
   createdAt: string;
   updatedAt: string;
 };

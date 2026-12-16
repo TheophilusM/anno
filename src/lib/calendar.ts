@@ -16,11 +16,14 @@ import { addDays, format, parseISO } from "date-fns";
 import { accessToken } from "./google-auth";
 import type { Item } from "./types";
 
-const API = "https://www.googleapis.com/calendar/v3";
+export const API = "https://www.googleapis.com/calendar/v3";
 const CALENDAR_NAME = "Anno";
+
+/** The calendar sharing writes to. Kept here so the pull can refuse to read it. */
+export const SHARE_NAME = "Anno shared";
 const CAL_KEY = "anno.calendarId";
 
-async function call(url: string, init: RequestInit = {}, retry = true): Promise<Response> {
+export async function call(url: string, init: RequestInit = {}, retry = true): Promise<Response> {
   const token = await accessToken();
   const res = await fetch(url, {
     ...init,
@@ -195,7 +198,13 @@ export async function listCalendars(): Promise<RemoteCalendar[]> {
   return (body.items ?? [])
     // Never offer the calendar this app writes to. Pulling our own output back
     // in is how a planner starts arguing with itself.
-    .filter((c: { id: string; summary?: string }) => c.id !== mine && c.summary !== CALENDAR_NAME)
+    // A shared calendar holds items someone has already decided to share with
+    // you. Pulling it in as well would make a second, unlinked copy of every
+    // one of them.
+    .filter(
+      (c: { id: string; summary?: string }) =>
+        c.id !== mine && c.summary !== CALENDAR_NAME && c.summary !== SHARE_NAME,
+    )
     .map((c: { id: string; summary?: string; primary?: boolean; backgroundColor?: string }) => ({
       id: c.id,
       name: c.summary ?? c.id,

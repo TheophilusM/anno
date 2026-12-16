@@ -28,6 +28,7 @@ import {
 import * as auth from "./google-auth";
 import * as drive from "./drive";
 import * as calendar from "./calendar";
+import * as share from "./share";
 import { seedYear } from "./seed";
 import { applyImport as foldIn, type ItemExport } from "./item-json";
 import {
@@ -58,6 +59,11 @@ type Store = {
   calendarBusy: boolean;
   calendarNote: string | null;
 
+  people: share.Person[];
+  sharedWithMe: share.SharedIn[];
+  shareBusy: boolean;
+  shareNote: string | null;
+
   signIn: () => Promise<void>;
   startDemo: () => void;
   signOut: () => void;
@@ -75,6 +81,12 @@ type Store = {
   adoptFromCalendar: (picked: calendar.Candidate[]) => number;
   pushToCalendar: (itemId: string) => Promise<void>;
   syncYearToCalendar: () => Promise<void>;
+
+  loadSharing: () => Promise<void>;
+  addPerson: (email: string) => Promise<void>;
+  removePerson: (ruleId: string) => Promise<void>;
+  setShared: (ids: string[], shared: boolean) => Promise<void>;
+  copyShared: (shared: share.SharedIn) => void;
 };
 
 const Ctx = createContext<Store | null>(null);
@@ -95,6 +107,10 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [calendarBusy, setCalendarBusy] = useState(false);
   const [calendarNote, setCalendarNote] = useState<string | null>(null);
+  const [people, setPeople] = useState<share.Person[]>([]);
+  const [sharedWithMe, setSharedWithMe] = useState<share.SharedIn[]>([]);
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareNote, setShareNote] = useState<string | null>(null);
 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const modeRef = useRef<StorageMode>("local");
@@ -391,6 +407,105 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     }
   }, [mutate, plan.items]);
 
+  /* ---- sharing ---- */
+
+  const loadSharing = useCallback(async () => {
+    if (mode !== "drive") return;
+    setShareBusy(true);
+    setShareNote(null);
+    try {
+      const [who, theirs] = await Promise.all([
+        share.listPeople(),
+        share.readSharedWithMe(year),
+      ]);
+      setPeople(who);
+      setSharedWithMe(share.hydrateShared(theirs, year));
+    } catch (e) {
+      setShareNote(e instanceof Error ? e.message : "Could not reach Calendar.");
+    } finally {
+      setShareBusy(false);
+    }
+  }, [mode, year]);
+
+  const addPerson = useCallback(async (email: string) => {
+    setShareBusy(true);
+    setShareNote(null);
+    try {
+      const made = await share.addPerson(email);
+      setPeople((p) => [...p.filter((x) => x.email !== made.email), made]);
+      setShareNote(`${made.email} can now see what you share. Google has told them.`);
+    } catch (e) {
+      setShareNote(e instanceof Error ? e.message : "Could not add them.");
+    } finally {
+      setShareBusy(false);
+    }
+  }, []);
+
+  const removePerson = useCallback(async (ruleId: string) => {
+    setShareBusy(true);
+    setShareNote(null);
+    try {
+      await share.removePerson(ruleId);
+      setPeople((p) => p.filter((x) => x.ruleId !== ruleId));
+      setShareNote("Access removed. They keep nothing.");
+    } catch (e) {
+      setShareNote(e instanceof Error ? e.message : "Could not remove them.");
+    } finally {
+      setShareBusy(false);
+    }
+  }, []);
+
+  const setShared = useCallback(
+    async (ids: string[], shared: boolean) => {
+      setShareBusy(true);
+      setShareNote(null);
+      try {
+        const picked = plan.items.filter((i) => ids.includes(i.id));
+        if (shared) {
+          const written = new Map<string, string>();
+          for (const item of picked) {
+            written.set(item.id, await share.shareItem(item, year));
+          }
+          mutate((items) =>
+            items.map((i) =>
+              written.has(i.id) ? { ...i, sharedEventId: written.get(i.id)! } : i,
+            ),
+          );
+          setShareNote(
+            `${picked.length} item${picked.length === 1 ? "" : "s"} shared.` +
+              (people.length === 0 ? " Nobody can see them until you add someone." : ""),
+          );
+        } else {
+          for (const item of picked) await share.unshareItem(item);
+          mutate((items) =>
+            items.map((i) => {
+              if (!ids.includes(i.id)) return i;
+              const { sharedEventId, ...rest } = i;
+              void sharedEventId;
+              return rest;
+            }),
+          );
+          setShareNote(
+            `${picked.length} item${picked.length === 1 ? "" : "s"} taken back. Nobody can see them now.`,
+          );
+        }
+      } catch (e) {
+        setShareNote(e instanceof Error ? e.message : "Could not reach Calendar.");
+      } finally {
+        setShareBusy(false);
+      }
+    },
+    [mutate, plan.items, year, people.length],
+  );
+
+  const copyShared = useCallback(
+    (incoming: share.SharedIn) => {
+      addItem(share.asMyOwn(incoming));
+      setShareNote(`${incoming.item.title} is now yours as well, and theirs is untouched.`);
+    },
+    [addItem],
+  );
+
   const loadExamples = useCallback(() => {
     const next = seedYear(year);
     commit(next);
@@ -410,6 +525,10 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       googleConfigured: auth.googleConfigured,
       calendarBusy,
       calendarNote,
+      people,
+      sharedWithMe,
+      shareBusy,
+      shareNote,
       signIn,
       startDemo,
       signOut,
@@ -426,13 +545,19 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       adoptFromCalendar,
       pushToCalendar,
       syncYearToCalendar,
+      loadSharing,
+      addPerson,
+      removePerson,
+      setShared,
+      copyShared,
     }),
     [
       status, mode, account, year, years, plan, sync, lastSaved, error,
-      calendarBusy, calendarNote,
+      calendarBusy, calendarNote, people, sharedWithMe, shareBusy, shareNote,
       signIn, startDemo, signOut, openYear, refresh,
       addItem, patchItem, removeItem, toggleCheck, addCheck, removeCheck, loadExamples, importItems, adoptFromCalendar,
       pushToCalendar, syncYearToCalendar,
+      loadSharing, addPerson, removePerson, setShared, copyShared,
     ],
   );
 
