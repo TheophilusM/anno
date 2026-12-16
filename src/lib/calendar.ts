@@ -7,14 +7,13 @@
  * A separate calendar named Anno rather than writing into the primary one, so
  * the whole lot can be hidden, shared or deleted in one move and nothing the
  * app does can touch an existing appointment.
- *
- * Events are all-day. A plan item is a day or a window, never a 2pm meeting,
- * and giving it a time would be inventing detail the user never entered.
  */
 
 import { addDays, format, parseISO } from "date-fns";
-import { calendarToken } from "./google-auth";
+import { calendarToken, forgetCalendarToken } from "./google-auth";
+import { leadMinutes } from "./reminders";
 import type { Item } from "./types";
+export { calendarReminderLabel } from "./reminders";
 
 export const API = "https://www.googleapis.com/calendar/v3";
 const CALENDAR_NAME = "Anno";
@@ -22,6 +21,16 @@ const CALENDAR_NAME = "Anno";
 /** The calendar sharing writes to. Kept here so the pull can refuse to read it. */
 export const SHARE_NAME = "Anno shared";
 const CAL_KEY = "anno.calendarId";
+
+class CalendarError extends Error {
+  constructor(readonly status: number) {
+    super(`Calendar could not complete the request (${status}). Try again.`);
+  }
+}
+
+export function missingEvent(error: unknown): boolean {
+  return error instanceof CalendarError && (error.status === 404 || error.status === 410);
+}
 
 export async function call(url: string, init: RequestInit = {}, retry = true): Promise<Response> {
   const token = await calendarToken();
@@ -33,14 +42,11 @@ export async function call(url: string, init: RequestInit = {}, retry = true): P
       Authorization: `Bearer ${token}`,
     },
   });
-  if (res.status === 401 && retry) {
-    sessionStorage.removeItem("anno.token");
-    return call(url, init, false);
+  if (res.status === 401) {
+    forgetCalendarToken();
+    if (retry) return call(url, init, false);
   }
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`Calendar said ${res.status}: ${body.slice(0, 180)}`);
-  }
+  if (!res.ok) throw new CalendarError(res.status);
   return res;
 }
 
@@ -48,9 +54,11 @@ export async function ensureCalendar(): Promise<string> {
   const cached = localStorage.getItem(CAL_KEY);
   if (cached) {
     try {
-      await call(`${API}/calendars/${encodeURIComponent(cached)}`);
-      return cached;
-    } catch {
+      const calendar = await (await call(`${API}/users/me/calendarList/${encodeURIComponent(cached)}`)).json();
+      if (!calendar.primary && calendar.accessRole === "owner") return cached;
+      localStorage.removeItem(CAL_KEY);
+    } catch (error) {
+      if (!missingEvent(error)) throw error;
       localStorage.removeItem(CAL_KEY);
     }
   }
@@ -58,7 +66,7 @@ export async function ensureCalendar(): Promise<string> {
   const list = await call(`${API}/users/me/calendarList?minAccessRole=owner`);
   const body = await list.json();
   const found = (body.items ?? []).find(
-    (c: { summary?: string; id: string }) => c.summary === CALENDAR_NAME,
+    (c: { summary?: string; primary?: boolean }) => c.summary === CALENDAR_NAME && !c.primary,
   );
   if (found) {
     localStorage.setItem(CAL_KEY, found.id);
@@ -77,72 +85,81 @@ export async function ensureCalendar(): Promise<string> {
   return id;
 }
 
-/** How many minutes before the event Google should nudge, from the item's own wording. */
-function leadMinutes(remind: string): number | null {
-  const m = remind.toLowerCase();
-  if (m === "none") return null;
-  if (m.startsWith("on the day")) return 9 * 60;
-  const weeks = /(\d+)\s*week/.exec(m);
-  if (weeks) return Number(weeks[1]) * 7 * 24 * 60;
-  const months = /(\d+)\s*month/.exec(m);
-  if (months) return Number(months[1]) * 30 * 24 * 60;
-  const days = /(\d+)\s*day/.exec(m);
-  if (days) return Number(days[1]) * 24 * 60;
-  return 24 * 60;
-}
-
-function body(item: Item) {
-  const lead = leadMinutes(item.remind);
-  const reminders = lead === null
-    ? { useDefault: false }
-    : { useDefault: false, overrides: [{ method: "popup" as const, minutes: lead }] };
-
-  const shared = {
-    summary: item.title,
-    description: item.note || undefined,
-    location: item.where || undefined,
-    reminders,
-  };
-
-  /*
-   * An item with a clock time becomes a timed event, which is the only kind a
-   * phone will alert you about minutes beforehand. Everything else stays an
-   * all-day event, because a birthday at 00:00 is a lie the calendar then
-   * repeats on your lock screen.
-   */
+export function eventDates(item: Item) {
   if (item.time && !item.end) {
     const start = new Date(`${item.date}T${item.time}:00`);
     const finish = new Date(start.getTime() + (item.minutes ?? 60) * 60000);
     return {
-      ...shared,
       start: { dateTime: start.toISOString() },
       end: { dateTime: finish.toISOString() },
     };
   }
 
-  const end = item.end ?? item.date;
-  const endPlus = new Date(`${end}T00:00:00Z`);
-  endPlus.setUTCDate(endPlus.getUTCDate() + 1);
   return {
-    ...shared,
     start: { date: item.date },
-    end: { date: endPlus.toISOString().slice(0, 10) },
+    end: { date: format(addDays(parseISO(item.end ?? item.date), 1), "yyyy-MM-dd") },
   };
 }
 
+export function downloadIcs(item: Item) {
+  const dates = eventDates(item);
+  const stamp = (utc: string) => utc.replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+  const text = (s: string) => s.replace(/[\\,;]/g, "\\$&").replace(/\r\n?|\n/g, "\\n");
+  const edge = (value: typeof dates.start) =>
+    value.dateTime !== undefined ? ":" + stamp(value.dateTime) : ";VALUE=DATE:" + stamp(value.date);
+  const lead = leadMinutes(item.remind);
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Anno//EN",
+    "BEGIN:VEVENT",
+    `UID:${text(item.id)}@anno`,
+    `DTSTAMP:${stamp(new Date().toISOString())}`,
+    "DTSTART" + edge(dates.start),
+    "DTEND" + edge(dates.end),
+    `SUMMARY:${text(item.title)}`,
+    item.where ? `LOCATION:${text(item.where)}` : "",
+    `DESCRIPTION:${text(item.note)}`,
+    ...(lead === null ? [] : [
+      "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${text(item.title)}`,
+      `TRIGGER:-PT${lead}M`, "END:VALARM",
+    ]),
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ].filter(Boolean);
+  const file = new Blob([lines.join("\r\n") + "\r\n"], { type: "text/calendar;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(file);
+  a.download = `${item.title.replace(/[^\w]+/g, "-").toLowerCase()}.ics`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
 export async function pushItem(item: Item): Promise<string> {
-  const calendarId = encodeURIComponent(await ensureCalendar());
-  const payload = JSON.stringify(body(item));
+  return writeEvent(item, await ensureCalendar());
+}
+
+async function writeEvent(item: Item, target: string): Promise<string> {
+  if (item.sourceCalendarId === target) throw new Error("Choose a different source calendar.");
+  const calendarId = encodeURIComponent(target);
+  const lead = leadMinutes(item.remind);
+  const payload = JSON.stringify({
+    summary: item.title,
+    description: item.note,
+    location: item.where ?? "",
+    reminders: { useDefault: false, overrides: lead === null ? [] : [{ method: "popup", minutes: lead }] },
+    ...eventDates(item),
+  });
 
   if (item.calendarEventId) {
     try {
-      const res = await call(`${API}/calendars/${calendarId}/events/${item.calendarEventId}`, {
+      const res = await call(`${API}/calendars/${calendarId}/events/${encodeURIComponent(item.calendarEventId)}`, {
         method: "PATCH",
         body: payload,
       });
       return (await res.json()).id as string;
-    } catch {
-      // The event was deleted in Google. Fall through and make a new one.
+    } catch (error) {
+      if (!missingEvent(error)) throw error;
     }
   }
 
@@ -155,28 +172,39 @@ export async function pushItem(item: Item): Promise<string> {
 
 export async function removeItem(item: Item): Promise<void> {
   if (!item.calendarEventId) return;
-  const calendarId = encodeURIComponent(await ensureCalendar());
+  // Older plans used calendarEventId for both imports and exports. Any deletion
+  // must stay on the dedicated Anno calendar, never the original calendar.
+  const target = await ensureCalendar();
+  if (target === item.sourceCalendarId) return;
+  const calendarId = encodeURIComponent(target);
   try {
-    await call(`${API}/calendars/${calendarId}/events/${item.calendarEventId}`, {
+    await call(`${API}/calendars/${calendarId}/events/${encodeURIComponent(item.calendarEventId)}`, {
       method: "DELETE",
     });
-  } catch {
-    // Already gone is the outcome we wanted.
+  } catch (error) {
+    if (!missingEvent(error)) throw error;
   }
 }
 
 export type PushResult = { id: string; eventId: string }[];
 
+export function canSync(item: Item): boolean {
+  return !item.sourceEventId || Boolean(item.calendarEventId);
+}
+
 /** The whole year in one go. Sequential on purpose - Google rate limits bursts. */
 export async function pushYear(
   items: Item[],
-  onProgress?: (done: number, total: number) => void,
+  onProgress?: (done: number, total: number, written: PushResult[number]) => void,
 ): Promise<PushResult> {
   const out: PushResult = [];
-  for (let i = 0; i < items.length; i++) {
-    const eventId = await pushItem(items[i]!);
-    out.push({ id: items[i]!.id, eventId });
-    onProgress?.(i + 1, items.length);
+  const selected = items.filter(canSync);
+  if (!selected.length) return out;
+  const target = await ensureCalendar();
+  for (const item of selected) {
+    const written = { id: item.id, eventId: await writeEvent(item, target) };
+    out.push(written);
+    onProgress?.(out.length, selected.length, written);
   }
   return out;
 }
@@ -203,7 +231,7 @@ export type RemoteCalendar = {
 export async function listCalendars(): Promise<RemoteCalendar[]> {
   const res = await call(`${API}/users/me/calendarList`);
   const body = await res.json();
-  const mine = await ensureCalendar();
+  const mine = localStorage.getItem(CAL_KEY);
   return (body.items ?? [])
     // Never offer the calendar this app writes to. Pulling our own output back
     // in is how a planner starts arguing with itself.
@@ -229,11 +257,18 @@ export type Candidate = {
   title: string;
   date: string;
   end: string | null;
+  time: string | null;
+  minutes: number | null;
   where: string | null;
   note: string;
   kind: Item["kind"];
   allDay: boolean;
+  possibleDuplicate?: boolean;
 };
+
+export function candidateKey(c: Candidate): string {
+  return `${c.calendarId}|${c.eventId}`;
+}
 
 /**
  * A guess at what sort of thing an event is, from the words people actually
@@ -256,13 +291,6 @@ function guessKind(title: string, description: string): Item["kind"] {
   return "milestone";
 }
 
-function dayOf(edge: { date?: string; dateTime?: string } | undefined): string | null {
-  if (!edge) return null;
-  if (edge.date) return edge.date;
-  if (edge.dateTime) return edge.dateTime.slice(0, 10);
-  return null;
-}
-
 type GoogleEvent = {
   id: string;
   status?: string;
@@ -278,8 +306,8 @@ export async function readYearEvents(
   calendars: RemoteCalendar[],
   year: number,
 ): Promise<Candidate[]> {
-  const timeMin = `${year}-01-01T00:00:00Z`;
-  const timeMax = `${year + 1}-01-01T00:00:00Z`;
+  const timeMin = new Date(year, 0, 1).toISOString();
+  const timeMax = new Date(year + 1, 0, 1).toISOString();
   const out: Candidate[] = [];
 
   for (const cal of calendars) {
@@ -298,22 +326,18 @@ export async function readYearEvents(
 
       for (const e of (body.items ?? []) as GoogleEvent[]) {
         if (e.status === "cancelled") continue;
-        const start = dayOf(e.start);
+        const instant = e.start?.dateTime ? parseISO(e.start.dateTime) : null;
+        const start = instant ? format(instant, "yyyy-MM-dd") : e.start?.date;
         if (!start || !start.startsWith(String(year))) continue;
         const title = (e.summary ?? "").trim();
         if (!title) continue;
 
-        const allDay = Boolean(e.start?.date);
-        // Google's all-day end is exclusive, so a one-day event ends the next
-        // morning. Pull it back a day, and drop it entirely when that leaves
-        // the same day we started on.
-        let end = dayOf(e.end);
-        if (allDay && end) {
-          const d = new Date(`${end}T00:00:00Z`);
-          d.setUTCDate(d.getUTCDate() - 1);
-          end = d.toISOString().slice(0, 10);
-        }
-        if (end === start) end = null;
+        // A timed appointment can cross midnight. Keep its duration so writing
+        // it back never turns it into two complete days.
+        const minutes = instant && e.end?.dateTime
+          ? Math.max(1, Math.round((Date.parse(e.end.dateTime) - instant.getTime()) / 60000))
+          : null;
+        const end = e.end?.date ? format(addDays(parseISO(e.end.date), -1), "yyyy-MM-dd") : null;
 
         out.push({
           eventId: e.id,
@@ -321,50 +345,42 @@ export async function readYearEvents(
           calendarName: cal.name,
           title,
           date: start,
-          end,
+          end: end === start ? null : end,
+          time: instant ? format(instant, "HH:mm") : null,
+          minutes,
           where: e.location?.trim() || null,
           note: (e.description ?? "").trim(),
           kind: guessKind(title, e.description ?? ""),
-          allDay,
+          allDay: !instant,
         });
       }
       pageToken = body.nextPageToken;
     } while (pageToken);
   }
 
-  return out.sort((a, b) => a.date.localeCompare(b.date));
+  return out.sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? "").localeCompare(b.time ?? ""));
 }
 
 export type PullReview = { fresh: Candidate[]; already: Candidate[] };
 
-/**
- * Split what Google returned into what is new and what is already here.
- *
- * Two tests, because one is not enough. The event id catches anything pulled or
- * pushed before and survives a rename. Title plus start date catches the case
- * the id cannot: an item typed into Anno by hand that happens to be the same
- * occasion, which is exactly what a second pull of someone's birthday looks
- * like. Both are scoped to the year on screen, so the same birthday next year
- * is correctly seen as new.
- */
 export function reviewPull(candidates: Candidate[], existing: Item[]): PullReview {
-  const seenIds = new Set(existing.map((i) => i.calendarEventId).filter(Boolean) as string[]);
-  const seenTitles = new Set(
-    existing.map((i) => `${i.title.trim().toLowerCase()}|${i.date}`),
-  );
-
+  const seenIds = new Set(existing.filter((i) => i.sourceEventId).map((i) => `${i.sourceCalendarId}|${i.sourceEventId}`));
+  const legacyIds = new Set(existing.filter((i) => !i.sourceEventId).map((i) => i.calendarEventId));
+  const slot = (i: Item | Candidate) => `${i.title.trim().toLowerCase()}|${i.date}|${i.time ?? ""}`;
+  const slots = new Set(existing.map(slot));
   const fresh: Candidate[] = [];
   const already: Candidate[] = [];
-  const withinThisPull = new Set<string>();
 
   for (const c of candidates) {
-    const key = `${c.title.trim().toLowerCase()}|${c.date}`;
-    const known = seenIds.has(c.eventId) || seenTitles.has(key) || withinThisPull.has(key);
-    if (known) {
+    const key = candidateKey(c);
+    if (seenIds.has(key)) {
       already.push(c);
     } else {
-      fresh.push(c);
-      withinThisPull.add(key);
+      // The same title and time on two calendars can be two different events.
+      const possibleDuplicate = slots.has(slot(c)) || legacyIds.has(c.eventId);
+      fresh.push(possibleDuplicate ? { ...c, possibleDuplicate } : c);
+      seenIds.add(key);
+      slots.add(slot(c));
     }
   }
 

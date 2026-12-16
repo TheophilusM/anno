@@ -43,7 +43,7 @@ const CAL_TOKEN_KEY = "anno.token.cal";
 const CAL_GRANTED_KEY = "anno.cal.ok";
 const ACCOUNT_KEY = "anno.account";
 
-export type TokenState = { token: string; expiresAt: number };
+export type TokenState = { token: string; expiresAt: number; sub?: string };
 
 type TokenClient = {
   requestAccessToken: (overrides?: { prompt?: string }) => void;
@@ -52,6 +52,7 @@ type TokenClient = {
 type GisTokenResponse = {
   access_token?: string;
   expires_in?: number;
+  scope?: string;
   error?: string;
 };
 
@@ -63,6 +64,7 @@ declare global {
           initTokenClient: (config: {
             client_id: string;
             scope: string;
+            login_hint?: string;
             callback: (response: GisTokenResponse) => void;
             error_callback?: (error: { type?: string }) => void;
           }) => TokenClient;
@@ -87,47 +89,54 @@ function loadGis(): Promise<void> {
     el.async = true;
     el.defer = true;
     el.onload = () => resolve();
-    el.onerror = () => reject(new Error("Could not reach Google sign in."));
+    el.onerror = () => {
+      scriptPromise = null;
+      reject(new Error("Could not reach Google sign in."));
+    };
     document.head.appendChild(el);
   });
   return scriptPromise;
 }
 
-const clients = new Map<string, TokenClient>();
-let pending: ((r: GisTokenResponse) => void) | null = null;
+// Sharing reads the people and their events together. Both need the result of one popup.
+const pending = new Map<string, Promise<TokenState>>();
 
-async function getClient(scope: string): Promise<TokenClient> {
-  await loadGis();
-  const found = clients.get(scope);
-  if (found) return found;
-  const made = window.google!.accounts.oauth2.initTokenClient({
-    client_id: clientId,
-    scope,
-    callback: (response) => pending?.(response),
-    error_callback: (error) => pending?.({ error: error?.type ?? "popup_closed" }),
-  });
-  clients.set(scope, made);
-  return made;
-}
-
-function requestToken(prompt: string, scope = BASE, key = TOKEN_KEY): Promise<TokenState> {
-  return new Promise(async (resolve, reject) => {
-    const c = await getClient(scope);
-    pending = (response) => {
-      pending = null;
-      if (response.error || !response.access_token) {
-        reject(new Error(response.error ?? "No token returned."));
-        return;
+function requestToken(prompt: string, scope = BASE, key = TOKEN_KEY, account = storedAccount()): Promise<TokenState> {
+  const active = pending.get(key);
+  if (active) return active;
+  const request: Promise<TokenState> = loadGis()
+    .then(() => new Promise<GisTokenResponse>((resolve, reject) => {
+      const client = window.google!.accounts.oauth2.initTokenClient({
+        client_id: clientId,
+        scope,
+        login_hint: account?.sub,
+        callback: resolve,
+        error_callback: (error) => reject(new Error(error.type ?? "popup_closed")),
+      });
+      client.requestAccessToken({ prompt });
+    }))
+    .then(async (response) => {
+      if (response.error || !response.access_token) throw new Error(response.error ?? "No token returned.");
+      if (key === CAL_TOKEN_KEY && response.scope && !response.scope.split(" ").includes(CALENDAR)) {
+        throw new Error("Calendar access was not granted.");
       }
+      if (account && (await fetchProfile(response.access_token)).sub !== account.sub) {
+        throw new Error(`Choose ${account.email} to continue with this plan.`);
+      }
+      if (pending.get(key) !== request) throw new Error("Signed out.");
       const state: TokenState = {
         token: response.access_token,
         expiresAt: Date.now() + (response.expires_in ?? 3600) * 1000 - 60_000,
+        sub: account?.sub,
       };
       sessionStorage.setItem(key, JSON.stringify(state));
-      resolve(state);
-    };
-    c.requestAccessToken({ prompt });
-  });
+      return state;
+    })
+    .finally(() => {
+      if (pending.get(key) === request) pending.delete(key);
+    });
+  pending.set(key, request);
+  return request;
 }
 
 function cachedToken(key = TOKEN_KEY): TokenState | null {
@@ -135,6 +144,7 @@ function cachedToken(key = TOKEN_KEY): TokenState | null {
     const raw = sessionStorage.getItem(key);
     if (!raw) return null;
     const state = JSON.parse(raw) as TokenState;
+    if (state.sub !== storedAccount()?.sub) return null;
     return state.expiresAt > Date.now() ? state : null;
   } catch {
     return null;
@@ -161,6 +171,14 @@ export function calendarGranted(): boolean {
   } catch {
     return false;
   }
+}
+
+export function calendarConnected(): boolean {
+  return Boolean(cachedToken(CAL_TOKEN_KEY));
+}
+
+export function forgetCalendarToken() {
+  sessionStorage.removeItem(CAL_TOKEN_KEY);
 }
 
 /**
@@ -210,8 +228,10 @@ async function fetchProfile(token: string): Promise<Profile> {
 
 /** Full sign in. Shows the Google consent screen the first time. */
 export async function signIn(): Promise<Profile> {
-  const state = await requestToken("consent");
+  const state = await requestToken("consent", BASE, TOKEN_KEY, null);
   const profile = await fetchProfile(state.token);
+  if (storedAccount()?.sub !== profile.sub) clearCalendar();
+  sessionStorage.setItem(TOKEN_KEY, JSON.stringify({ ...state, sub: profile.sub }));
   localStorage.setItem(ACCOUNT_KEY, JSON.stringify(profile));
   return profile;
 }
@@ -228,8 +248,16 @@ export async function restore(): Promise<Profile | null> {
   }
 }
 
+function clearCalendar() {
+  forgetCalendarToken();
+  localStorage.removeItem(CAL_GRANTED_KEY);
+  localStorage.removeItem("anno.calendarId");
+  localStorage.removeItem("anno.shareCalendarId");
+}
+
 export function signOut() {
-  sessionStorage.removeItem(CAL_TOKEN_KEY);
+  pending.clear();
+  clearCalendar();
   const cached = cachedToken();
   if (cached && window.google) {
     window.google.accounts.oauth2.revoke(cached.token);

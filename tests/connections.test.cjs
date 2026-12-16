@@ -1,0 +1,184 @@
+/*
+ * Module: Calendar and sharing tests
+ * Purpose: check consent, event identity and what survives a failed Google request.
+ * Author: Theophilus Muganhu
+ * Implemented: 2026-12-16
+ */
+const { test, beforeEach } = require("node:test");
+const assert = require("node:assert/strict");
+const load = require("./load.cjs");
+
+const item = {
+  id: "dentist", title: "Dentist", date: "2027-02-17", time: "08:00", minutes: 30,
+  end: null, remind: "On the day", note: "Follow up", checklist: [], budget: 30,
+};
+const auth = { "./google-auth": { calendarToken: async () => "test" } };
+const calendar = load("lib/calendar", auth);
+const share = load("lib/share", auth);
+let requests;
+
+function storage() {
+  const data = new Map();
+  return {
+    getItem: (key) => data.get(key) ?? null,
+    setItem: (key, value) => data.set(key, value),
+    removeItem: (key) => data.delete(key),
+  };
+}
+
+beforeEach(() => {
+  Object.defineProperty(globalThis, "localStorage", { value: storage(), configurable: true });
+  Object.defineProperty(globalThis, "sessionStorage", { value: storage(), configurable: true });
+  localStorage.setItem("anno.calendarId", "mine");
+  localStorage.setItem("anno.shareCalendarId", "shared");
+  requests = [];
+});
+
+function google(...responses) {
+  global.fetch = async (url, init = {}) => {
+    if (url.includes("/calendarList/")) return Response.json({ accessRole: "owner" });
+    requests.push({ url, method: init.method, body: init.body && JSON.parse(init.body) });
+    assert.ok(responses.length, "Unexpected Google request");
+    const next = responses.shift();
+    return typeof next === "number" ? new Response(null, { status: next }) : Response.json(next);
+  };
+}
+
+test("the two sharing reads wait on one Calendar prompt", { timeout: 2000 }, async () => {
+  let prompts = 0;
+  global.window = { google: { accounts: { oauth2: {
+    initTokenClient: ({ callback }) => ({
+      requestAccessToken() {
+        prompts++;
+        queueMicrotask(() => callback({ access_token: "calendar" }));
+      },
+    }),
+  } } } };
+  const gis = load("lib/google-auth");
+  const live = load("lib/share", { "./google-auth": gis });
+  google({ items: [] }, { items: [] });
+  assert.equal(gis.calendarConnected(), false);
+  await Promise.all([live.listPeople(), live.readSharedWithMe(2027)]);
+  assert.equal(prompts, 1);
+  assert.equal(gis.calendarConnected(), true);
+});
+
+test("a Calendar retry forgets the Calendar token and leaves Drive connected", async () => {
+  sessionStorage.setItem("anno.token", "drive");
+  let token = "expired";
+  const api = load("lib/calendar", { "./google-auth": {
+    calendarToken: async () => token,
+    forgetCalendarToken: () => { token = "new"; },
+  } });
+  google(401, { items: [] });
+  await api.listCalendars();
+  assert.equal(token, "new");
+  assert.equal(sessionStorage.getItem("anno.token"), "drive");
+});
+
+test("a different Google account cannot supply the current plan's Calendar token", async () => {
+  localStorage.setItem("anno.account", JSON.stringify({ sub: "first", email: "first@example.com" }));
+  global.window = { google: { accounts: { oauth2: {
+    initTokenClient: ({ callback }) => ({
+      requestAccessToken: () => callback({ access_token: "other" }),
+    }),
+  } } } };
+  google({ sub: "second" });
+  const gis = load("lib/google-auth");
+  await assert.rejects(gis.calendarToken());
+  assert.equal(gis.calendarConnected(), false);
+});
+
+test("same name, same date, two appointments and one overnight journey", async () => {
+  const event = (id, start, end) => ({
+    id, summary: "Dentist", start: { dateTime: start.toISOString() }, end: { dateTime: end.toISOString() },
+  });
+  google({ items: [
+    event("a", new Date(2027, 1, 17, 8), new Date(2027, 1, 17, 8, 30)),
+    event("b", new Date(2027, 1, 17, 16), new Date(2027, 1, 17, 17)),
+    event("c", new Date(2027, 1, 17, 23), new Date(2027, 1, 18, 1)),
+  ] });
+  const events = await calendar.readYearEvents([{ id: "work", name: "Work" }], 2027);
+  const { fresh } = calendar.reviewPull(events, []);
+  assert.deepEqual(fresh.map((c) => [c.time, c.minutes, c.end]), [
+    ["08:00", 30, null], ["16:00", 60, null], ["23:00", 120, null],
+  ]);
+  const existing = { ...item, sourceCalendarId: "work", sourceEventId: "a" };
+  assert.equal(calendar.reviewPull(events, [existing]).already.length, 1);
+  const sameSlot = { ...events[0], calendarId: "home" };
+  assert.equal(calendar.reviewPull([sameSlot], [existing]).fresh[0].possibleDuplicate, true);
+  assert.notEqual(calendar.candidateKey(sameSlot), calendar.candidateKey(events[0]));
+});
+
+test("sync skips imports, preserves an appointment time and signals each successful write", async () => {
+  google({ id: "copy" }, 503);
+  const results = [];
+  await assert.rejects(calendar.pushYear([
+    { ...item, sourceCalendarId: "work", sourceEventId: "source" },
+    item, { ...item, calendarEventId: "earlier" },
+  ], (done, total, saved) => results.push([done, total, saved.eventId])), /503/);
+  assert.deepEqual(results, [[1, 2, "copy"]]);
+  assert.deepEqual(requests.map((r) => r.method), ["POST", "PATCH"]);
+  assert.equal(requests[0].body.start.dateTime, new Date(2027, 1, 17, 8).toISOString());
+  assert.equal(requests[0].body.reminders.overrides[0].minutes, 0);
+});
+
+test("Calendar and file exports respect the day boundary and reminder choice", async () => {
+  google({ id: "a" }, { id: "b" });
+  await calendar.pushItem({ ...item, time: null, remind: "3 months before" });
+  await calendar.pushItem({ ...item, remind: "none" });
+  assert.equal(requests[0].body.end.date, "2027-02-18");
+  assert.equal(requests[0].body.reminders.overrides[0].minutes, 40320);
+  assert.deepEqual(requests[1].body.reminders.overrides, []);
+  let file;
+  global.document = { createElement: () => ({ click() {} }) };
+  URL.createObjectURL = (blob) => { file = blob; return "blob:example"; };
+  calendar.downloadIcs({ ...item, remind: "15 minutes before" });
+  const ics = await file.text();
+  assert.match(ics, /DTSTART:\d{8}T\d{6}Z/);
+  assert.match(ics, /TRIGGER:-PT15M/);
+});
+
+test("deleting an import leaves the source alone, legacy IDs only target Anno", async () => {
+  google(404);
+  await calendar.removeItem({ ...item, sourceCalendarId: "work", sourceEventId: "a" });
+  assert.equal(requests.length, 0);
+  await calendar.removeItem({ ...item, calendarEventId: "a" });
+  assert.match(requests[0].url, /\/calendars\/mine\/events\/a$/);
+});
+
+test("unshare succeeds only after deletion or confirmation the event is gone", async () => {
+  google(503, 403, 404, 410, 204);
+  const shared = { ...item, sharedEventId: "test" };
+  await assert.rejects(share.unshareItem(shared), /503/);
+  await assert.rejects(share.unshareItem(shared), /403/);
+  for (let i = 0; i < 3; i++) await share.unshareItem(shared);
+  assert.ok(requests.every((r) => r.method === "DELETE"));
+});
+
+test("the sharing preview includes the full audience across pages, including domain grants", async () => {
+  google(
+    { items: [{ id: "a", role: "reader", scope: { type: "user", value: "a@example.com" } }], nextPageToken: "more" },
+    { items: [
+      { id: "b", role: "reader", scope: { type: "domain", value: "example.com" } },
+      { id: "c", role: "owner", scope: { type: "user", value: "me@example.com" } },
+    ] },
+  );
+  const people = await share.listPeople();
+  assert.deepEqual(people.map((p) => p.email), ["a@example.com", "domain example.com"]);
+});
+
+test("a failed update never creates a second share and internal identifiers stay private", async () => {
+  google(503);
+  await assert.rejects(share.shareItem({
+    ...item, sharedEventId: "abc", sourceCalendarId: "personal", sourceEventId: "a",
+    calendarEventId: "b", related: ["other"], repeatDefaults: { note: "Private" },
+  }, 2027), /503/);
+  assert.equal(requests.length, 1);
+  const snapshot = JSON.parse(requests[0].body.extendedProperties.shared.anno0);
+  assert.equal(snapshot.note, item.note);
+  assert.equal(snapshot.budget, item.budget);
+  for (const key of ["sharedEventId", "calendarEventId", "sourceCalendarId", "sourceEventId", "related", "repeatDefaults"]) {
+    assert.equal(key in snapshot, false);
+  }
+});

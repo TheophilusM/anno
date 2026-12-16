@@ -15,8 +15,8 @@
  * model for calendars, the grant is a single ACL rule, and an item survives the
  * trip whole because a Calendar event carries arbitrary key-value data in
  * extendedProperties.shared, which is visible to everybody who can see the
- * event. So: one "Anno shared" calendar per person, granted once, and each
- * shared item is an event on it carrying its own JSON.
+ * event. One "Anno shared" calendar per owner means everyone invited to it
+ * sees the same items, including anything shared in an earlier year.
  *
  * What this deliberately is not is two-way editing. The owner writes, everyone
  * else reads and can copy an item into their own year. Reconciling simultaneous
@@ -24,7 +24,7 @@
  * larger piece of work, and pretending otherwise would lose somebody's changes.
  */
 
-import { API, SHARE_NAME, call } from "./calendar";
+import { API, SHARE_NAME, call, eventDates, missingEvent } from "./calendar";
 import { hydrate, newId, type Item, type YearPlan } from "./types";
 
 const SHARE_KEY = "anno.shareCalendarId";
@@ -37,8 +37,15 @@ const SHARE_KEY = "anno.shareCalendarId";
  */
 const CHUNK = 900;
 
+function sharedFields(item: Item) {
+  const { kind, category, weight, title, date, end, time, minutes, where, budget, spent,
+    people, note, checklist, links, remind, repeat, repeatUntil } = item;
+  return { kind, category, weight, title, date, end, time, minutes, where, budget, spent,
+    people, note, checklist, links, remind, repeat, repeatUntil };
+}
+
 function pack(item: Item, year: number): Record<string, string> {
-  const json = JSON.stringify(item);
+  const json = JSON.stringify({ id: item.id, ...sharedFields(item) });
   const out: Record<string, string> = { annoYear: String(year), annoId: item.id };
   for (let i = 0; i * CHUNK < json.length; i++) {
     out[`anno${i}`] = json.slice(i * CHUNK, (i + 1) * CHUNK);
@@ -66,15 +73,20 @@ function unpack(props: Record<string, string> | undefined): Item | null {
 export async function ensureShareCalendar(): Promise<string> {
   const cached = localStorage.getItem(SHARE_KEY);
   if (cached) {
-    const res = await call(`${API}/calendars/${encodeURIComponent(cached)}`).catch(() => null);
-    if (res) return cached;
-    localStorage.removeItem(SHARE_KEY);
+    try {
+      const calendar = await (await call(`${API}/users/me/calendarList/${encodeURIComponent(cached)}`)).json();
+      if (!calendar.primary && calendar.accessRole === "owner") return cached;
+      localStorage.removeItem(SHARE_KEY);
+    } catch (error) {
+      if (!missingEvent(error)) throw error;
+      localStorage.removeItem(SHARE_KEY);
+    }
   }
 
   const list = await (await call(`${API}/users/me/calendarList`)).json();
   const found = (list.items ?? []).find(
-    (c: { summary?: string; accessRole?: string }) =>
-      c.summary === SHARE_NAME && c.accessRole === "owner",
+    (c: { summary?: string; accessRole?: string; primary?: boolean }) =>
+      c.summary === SHARE_NAME && c.accessRole === "owner" && !c.primary,
   );
   if (found) {
     localStorage.setItem(SHARE_KEY, found.id);
@@ -101,17 +113,22 @@ export type Person = { ruleId: string; email: string; role: string };
 
 export async function listPeople(): Promise<Person[]> {
   const cal = await ensureShareCalendar();
-  const body = await (await call(`${API}/calendars/${encodeURIComponent(cal)}/acl`)).json();
-  return (body.items ?? [])
-    .filter((r: { scope?: { type?: string; value?: string } }) => r.scope?.type === "user")
-    .map((r: { id: string; role: string; scope: { value: string } }) => ({
-      ruleId: r.id,
-      email: r.scope.value,
-      role: r.role,
-    }))
-    // The owner's own rule is always there and removing it is not a thing
-    // anyone means to do.
-    .filter((p: Person) => p.role !== "owner");
+  const people: Person[] = [];
+  const url = new URL(`${API}/calendars/${encodeURIComponent(cal)}/acl`);
+  let pageToken: string | undefined;
+  do {
+    if (pageToken) url.searchParams.set("pageToken", pageToken);
+    const body = await (await call(url.toString())).json();
+    for (const rule of body.items ?? []) {
+      if (["none", "owner", "freeBusyReader"].includes(rule.role)) continue;
+      // A grant made directly in Google can cover a whole group or domain.
+      const { type, value } = rule.scope;
+      const email = type === "default" ? "Anyone (public)" : type === "user" ? value : `${type} ${value}`;
+      people.push({ ruleId: rule.id, email, role: rule.role });
+    }
+    pageToken = body.nextPageToken;
+  } while (pageToken);
+  return people;
 }
 
 export async function addPerson(email: string): Promise<Person> {
@@ -135,33 +152,31 @@ export async function removePerson(ruleId: string): Promise<void> {
 /* ---------- what you share ---------- */
 
 function eventBody(item: Item, year: number) {
-  const end = item.end ?? item.date;
-  const endPlus = new Date(`${end}T00:00:00Z`);
-  endPlus.setUTCDate(endPlus.getUTCDate() + 1);
   return {
     summary: item.title,
-    description: item.note || undefined,
-    location: item.where || undefined,
-    start: { date: item.date },
-    end: { date: endPlus.toISOString().slice(0, 10) },
+    description: item.note,
+    location: item.where ?? "",
+    ...eventDates(item),
     transparency: "transparent",
     extendedProperties: { shared: pack(item, year) },
   };
 }
 
-/** Returns the event id to store on the item, so the next write patches it. */
 export async function shareItem(item: Item, year: number): Promise<string> {
   const cal = await ensureShareCalendar();
   const base = `${API}/calendars/${encodeURIComponent(cal)}/events`;
 
   if (item.sharedEventId) {
-    const res = await call(`${base}/${encodeURIComponent(item.sharedEventId)}`, {
-      method: "PATCH",
-      body: JSON.stringify(eventBody(item, year)),
-    }).catch(() => null);
-    // Gone because the owner deleted it in Google Calendar directly. Make a
-    // new one rather than leaving the item looking shared when it is not.
-    if (res) return item.sharedEventId;
+    try {
+      // Replace the snapshot so shortening a note cannot leave old chunks behind.
+      await call(`${base}/${encodeURIComponent(item.sharedEventId)}`, {
+        method: "PUT",
+        body: JSON.stringify(eventBody(item, year)),
+      });
+      return item.sharedEventId;
+    } catch (error) {
+      if (!missingEvent(error)) throw error;
+    }
   }
 
   const made = await (
@@ -173,12 +188,14 @@ export async function shareItem(item: Item, year: number): Promise<string> {
 export async function unshareItem(item: Item): Promise<void> {
   if (!item.sharedEventId) return;
   const cal = await ensureShareCalendar();
-  await call(
-    `${API}/calendars/${encodeURIComponent(cal)}/events/${encodeURIComponent(item.sharedEventId)}`,
-    { method: "DELETE" },
-  ).catch(() => {
-    // Already gone is the state we wanted.
-  });
+  try {
+    await call(
+      `${API}/calendars/${encodeURIComponent(cal)}/events/${encodeURIComponent(item.sharedEventId)}`,
+      { method: "DELETE" },
+    );
+  } catch (error) {
+    if (!missingEvent(error)) throw error;
+  }
 }
 
 /* ---------- what others share with you ---------- */
@@ -216,8 +233,6 @@ export async function readSharedWithMe(year: number): Promise<SharedIn[]> {
       const url = new URL(`${API}/calendars/${encodeURIComponent(cal.id)}/events`);
       url.searchParams.set("singleEvents", "true");
       url.searchParams.set("maxResults", "250");
-      url.searchParams.set("timeMin", `${year}-01-01T00:00:00Z`);
-      url.searchParams.set("timeMax", `${year + 1}-01-01T00:00:00Z`);
       url.searchParams.set("sharedExtendedProperty", `annoYear=${year}`);
       if (pageToken) url.searchParams.set("pageToken", pageToken);
 
@@ -227,7 +242,7 @@ export async function readSharedWithMe(year: number): Promise<SharedIn[]> {
         if (!item) continue;
         out.push({
           item,
-          owner: ev.organizer?.email ?? ev.creator?.email ?? cal.summary,
+          owner: ev.creator?.email ?? ev.organizer?.email ?? cal.summary,
           calendarId: cal.id,
           calendarName: cal.summary,
         });
@@ -245,12 +260,7 @@ export async function readSharedWithMe(year: number): Promise<SharedIn[]> {
  * with itself over which calendar event it owns.
  */
 export function asMyOwn(shared: SharedIn): Omit<Item, "id" | "createdAt" | "updatedAt"> {
-  const { id, createdAt, updatedAt, calendarEventId, sharedEventId, ...rest } = shared.item;
-  void id;
-  void createdAt;
-  void updatedAt;
-  void calendarEventId;
-  void sharedEventId;
+  const rest = sharedFields(shared.item);
   return {
     ...rest,
     checklist: rest.checklist.map((c) => ({ ...c, id: newId("c") })),
