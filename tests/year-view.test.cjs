@@ -1,0 +1,42 @@
+/*
+ * Module: year view tests
+ * Purpose: check availability, costs and deadlines against the worked year.
+ * Author: Theophilus Muganhu
+ * Implemented: 2026-12-16
+ */
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const load = require("./load.cjs");
+const { monthsOf, upcoming, nextTasks } = load("lib/year-view");
+const { seedYear } = load("lib/seed");
+
+test("March and June are occupied without charging twice", () => {
+  const months = monthsOf(2027, seedYear(2027).items);
+  assert.equal(months[2].continuing, 2);
+  assert.equal(months[2].budget, 0);
+  assert.equal(months[5].continuing, 1);
+  assert.equal(months[8].active.length, 0);
+  assert.equal(months.reduce((s, m) => s + m.budget, 0), 11800);
+});
+
+test("upcoming includes ongoing plans but excludes finished dates and explicit completions", () => {
+  const { items } = seedYear(2027);
+  const next = upcoming(items, "2027-03-06");
+  assert.equal(next.some(i => i.kind === "money" && i.date < "2027-03-06"), false);
+  assert.equal(next.filter(i => i.kind === "trip").length, 2);
+  assert.equal(upcoming(items, "2027-03-07").filter(i => i.kind === "trip").length, 1);
+  assert.equal(upcoming(items, "2027-12-31").length, 0);
+  const first = next[0];
+  first.completedAt = "2027-03-05";
+  assert.ok(!upcoming(items, "2027-03-06").includes(first));
+});
+
+test("preparation has its own deadline", () => {
+  const { items } = seedYear(2027);
+  const trip = items.find(i => i.kind === "trip");
+  const task = trip.checklist.find(c => !c.done);
+  task.due = "2027-01-02";
+  assert.equal(nextTasks(items)[0].task, task);
+  task.done = true;
+  assert.equal(nextTasks(items)[0].item.title, "School fees, term one");
+});
