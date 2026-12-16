@@ -62,7 +62,8 @@ export const KIND_CATEGORY: Record<Kind, Category> = {
   routine: "task",
 };
 
-export type ChecklistEntry = { id: string; text: string; done: boolean };
+export type ChecklistEntry = { id: string; text: string; done: boolean; due?: string | null };
+export type Expense = { id: string; label: string; amount: number };
 
 export type LinkEntry = {
   id: string;
@@ -93,6 +94,8 @@ export type Item = {
   weight: Weight;
   budget: number;
   spent: number;
+  expenses?: Expense[];
+  completedAt?: string | null;
   people: string[];
   note: string;
   checklist: ChecklistEntry[];
@@ -100,6 +103,8 @@ export type Item = {
   remind: string;
   /** Set once the item has been written to the Anno calendar in Google. */
   calendarEventId?: string;
+  sourceCalendarId?: string;
+  sourceEventId?: string;
 
   /** Set while the item is on the shared calendar. Absent means nobody sees it. */
   sharedEventId?: string;
@@ -109,6 +114,12 @@ export type Item = {
 
   /** Ties a copy back to the item the series started from. */
   seriesId?: string;
+  seriesChangedAt?: string;
+  repeatUntil?: string | null;
+  repeatSkipped?: string[];
+  repeatAnchor?: string;
+  /** Series values before an exception to a single occurrence. */
+  repeatDefaults?: Partial<Item>;
 
   /*
    * Other items this one is tied to - the trip the flight belongs to, the
@@ -164,6 +175,7 @@ export type YearPlan = {
   year: number;
   items: Item[];
   budgets?: Budget[];
+  skipped?: string[];
   updatedAt: string;
 };
 
@@ -174,8 +186,8 @@ export type Account = {
   picture: string | null;
 };
 
-/** Where the plan file is kept. Local is the fallback when Drive is not connected. */
-export type StorageMode = "drive" | "local";
+/** Where the plan file is kept. Local holds the demo. Device holds personal browser data. */
+export type StorageMode = "drive" | "local" | "device";
 
 export function emptyYear(year: number): YearPlan {
   return {
