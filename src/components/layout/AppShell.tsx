@@ -98,7 +98,7 @@ function ThemeToggle({ tight }: { tight?: boolean }) {
 function SaveDot() {
   const { sync, mode } = usePlan();
   const colour =
-    sync === "error" ? "var(--destructive)" : sync === "saving" ? "var(--warning)" : "var(--success)";
+    sync === "error" || sync === "conflict" ? "var(--destructive)" : sync === "saving" ? "var(--warning)" : "var(--success)";
 
   return (
     <span className="flex items-center gap-2 text-[12px] font-medium text-muted-foreground">
@@ -110,14 +110,14 @@ function SaveDot() {
       ) : (
         <CloudOff size={13} />
       )}
-      <span className="hidden sm:inline">{mode === "drive" ? "Drive" : "This device"}</span>
+      <span className="text-[11px] sm:text-xs">{mode === "drive" ? (sync === "saving" ? "Saving" : "Drive") : mode === "device" ? "Device" : "Demo"}</span>
     </span>
   );
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  const { account, year, years, openYear, signOut, refresh, sync } = usePlan();
+  const { account, year, years, openYear, signOut, refresh, sync, error, saveNow, recoverDrive, mode } = usePlan();
   const [wide, setWide] = useState(true);
 
   useEffect(() => setWide(localStorage.getItem(RAIL_KEY) !== "0"), []);
@@ -215,7 +215,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 onClick={signOut}
                 className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[12px] font-semibold text-sidebar-muted hover:bg-white/8 hover:text-sidebar-foreground"
               >
-                <LogOut size={15} /> Leave the demo
+                <LogOut size={15} /> {mode === "device" ? "Close planner" : "Leave the demo"}
               </button>
             ))}
         </div>
@@ -254,6 +254,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
+        {error && (
+          <div role="alert" className="flex flex-wrap items-center gap-2 border-b border-destructive/40 bg-card px-4 py-2 text-sm">
+            <span className="min-w-0 flex-1 text-destructive">{error}</span>
+            {sync === "error" && <button className="rounded-lg border border-border px-3 py-2" onClick={() => void saveNow()}>Retry save</button>}
+            {sync === "conflict" && (
+              <button className="rounded-lg border border-border px-3 py-2" onClick={() => void recoverDrive()}>
+                Download edits and open latest
+              </button>
+            )}
+            {sync === "error" && <Link href="/storage" className="underline">Export a backup</Link>}
+          </div>
+        )}
         <main className="min-w-0 flex-1 overflow-y-auto pb-20 lg:pb-0">
           <div className="space-y-5 p-4 sm:p-6">{children}</div>
         </main>
