@@ -6,14 +6,8 @@
  * Author: Theophilus Muganhu
  * Implemented: 2026-12-16
  *
- * There is no server, so this is the whole application state. Writes are
- * debounced because every checkbox tick would otherwise be a Drive round trip,
- * and the save is fire-and-forget with a visible status rather than a spinner
- * that blocks the page.
- *
- * Demo mode keeps the same shape against localStorage. It exists so the app is
- * worth looking at before anyone signs in, and so it still works when Google is
- * unreachable.
+ * Local changes go to disk at once. Only the Drive request waits, so closing
+ * the tab before the timer fires leaves a draft to pick up on the next visit.
  */
 
 import {
@@ -30,7 +24,13 @@ import * as drive from "./drive";
 import * as calendar from "./calendar";
 import * as share from "./share";
 import * as budgetLib from "./budget";
-import { missingIn } from "./repeat";
+import {
+  updateOccurrence, updateSeries, endSeries as stopRepeating, skipOccurrence, skipKey, expandMonthly,
+} from "./repeat";
+import {
+  clearDraft, defaultYear, keepDraft, lastYear, openFile, rememberYear,
+  saveFile, thisYear, writeLocal, type Home, type YearFile,
+} from "./year-storage";
 import { seedYear } from "./seed";
 import { applyImport as foldIn, type ItemExport } from "./item-json";
 import {
@@ -48,7 +48,7 @@ import {
 } from "./types";
 
 type Status = "booting" | "signed-out" | "ready";
-type Sync = "idle" | "saving" | "saved" | "error";
+type Sync = "idle" | "saving" | "saved" | "error" | "conflict";
 
 type Store = {
   status: Status;
@@ -71,15 +71,21 @@ type Store = {
 
   signIn: () => Promise<void>;
   startDemo: () => void;
-  signOut: () => void;
+  startLocal: () => void;
+  replacePlan: (next: YearPlan) => void;
+  recoverDrive: () => Promise<boolean>;
+  signOut: () => Promise<void>;
   openYear: (year: number) => Promise<void>;
   refresh: () => Promise<void>;
-  saveNow: () => Promise<void>;
+  saveNow: () => Promise<boolean>;
 
   addItem: (draft: Omit<Item, "id" | "createdAt" | "updatedAt">) => Item;
   addItemForDate: (draft: Omit<Item, "id" | "createdAt" | "updatedAt">) => Promise<Item>;
-  patchItem: (id: string, patch: Partial<Item>) => void;
-  removeItem: (id: string) => void;
+  patchItem: (id: string, patch: Partial<Item>) => Promise<void>;
+  patchSeries: (id: string, patch: Partial<Item>) => Promise<void>;
+  endSeries: (id: string) => void;
+  removeItem: (id: string) => Promise<void>;
+  setTaskDue: (itemId: string, entryId: string, due: string | null) => void;
   toggleCheck: (itemId: string, entryId: string) => void;
   addCheck: (itemId: string, text: string) => void;
   removeCheck: (itemId: string, entryId: string) => void;
@@ -102,8 +108,8 @@ type Store = {
   relate: (a: string, b: string) => void;
   unrelate: (a: string, b: string) => void;
 
-  loadSharing: () => Promise<void>;
-  addPerson: (email: string) => Promise<void>;
+  loadSharing: () => Promise<boolean>;
+  addPerson: (email: string) => Promise<boolean>;
   removePerson: (ruleId: string) => Promise<void>;
   setShared: (ids: string[], shared: boolean) => Promise<void>;
   copyShared: (shared: share.SharedIn) => void;
@@ -111,9 +117,7 @@ type Store = {
 
 const Ctx = createContext<Store | null>(null);
 
-const DEMO_KEY = "anno.demo";
-const thisYear = new Date().getFullYear();
-const defaultYear = thisYear + 1;
+const LOCAL_MODE = "anno.demo.on";
 
 export function PlanProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<Status>("booting");
@@ -143,243 +147,301 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  const active = useRef<YearFile | null>(null);
+  const opening = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /* Whatever the debounced save is holding, so it can be forced out early. */
-  const waiting = useRef<YearPlan | null>(null);
-  const modeRef = useRef<StorageMode>("local");
-  modeRef.current = mode;
+  const writing = useRef<Promise<boolean> | null>(null);
+  const busy = useRef(false);
+  busy.current = calendarBusy || shareBusy;
 
-  /* ---- persistence ---- */
+  // A calendar or assistant callback may finish after the user left its year.
+  const currentFile = useCallback(() => {
+    const file = active.current;
+    if (file?.home.mode !== mode || file.home.owner !== account?.sub || file.plan.year !== year) return null;
+    return file;
+  }, [mode, account?.sub, year]);
 
-  const flush = useCallback(async (next: YearPlan) => {
-    setSync("saving");
-    try {
-      if (modeRef.current === "drive") {
-        await drive.writeYear(next);
-      } else {
-        localStorage.setItem(`${DEMO_KEY}.${next.year}`, JSON.stringify(next));
-      }
-      waiting.current = null;
-      setSync("saved");
-      setLastSaved(new Date());
-      setError(null);
-    } catch (e) {
-      setSync("error");
-      setError(e instanceof Error ? e.message : "Could not save.");
-    }
+  const failed = useCallback((e: unknown) => {
+    setSync(e instanceof drive.YearConflict ? "conflict" : "error");
+    setError(e instanceof Error ? e.message : "Could not save this year.");
   }, []);
 
-  const commit = useCallback(
-    (next: YearPlan) => {
-      setPlan(next);
-      waiting.current = next;
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => void flush(next), 900);
-    },
-    [flush],
-  );
+  const saved = useCallback(() => {
+    setSync("saved");
+    setLastSaved(new Date());
+    setError(null);
+  }, []);
 
-  const mutateBudgets = useCallback(
-    (fn: (budgets: Budget[]) => Budget[]) => {
-      setPlan((current) => {
-        const next: YearPlan = {
-          ...current,
-          budgets: fn(current.budgets ?? []),
-          updatedAt: new Date().toISOString(),
-        };
-        waiting.current = next;
-        if (timer.current) clearTimeout(timer.current);
-        timer.current = setTimeout(() => void flush(next), 900);
-        return next;
+  const saveNow = useCallback((): Promise<boolean> => {
+    if (timer.current) clearTimeout(timer.current);
+    if (writing.current) return writing.current;
+    const file = active.current;
+    if (!file?.dirty) return Promise.resolve(true);
+
+    setSync("saving");
+    writing.current = saveFile(file)
+      .then(() => {
+        if (active.current !== file || file.dirty) return false;
+        saved();
+        return true;
+      })
+      .catch((e) => {
+        if (active.current === file) failed(e);
+        return false;
+      })
+      .finally(() => {
+        if (active.current === file) writing.current = null;
       });
-    },
-    [flush],
-  );
+    return writing.current;
+  }, [failed, saved]);
 
-  const mutate = useCallback(
-    (fn: (items: Item[]) => Item[]) => {
-      setPlan((current) => {
-        const next: YearPlan = {
-          ...current,
-          items: fn(current.items),
-          updatedAt: new Date().toISOString(),
-        };
-        waiting.current = next;
-        if (timer.current) clearTimeout(timer.current);
-        timer.current = setTimeout(() => void flush(next), 900);
-        return next;
-      });
-    },
-    [flush],
-  );
-
-  /**
-   * Push out whatever the debounce is still holding. Called before the app
-   * reloads itself onto a new build, so the last nine hundred milliseconds of
-   * typing do not go with it.
-   */
-  const saveNow = useCallback(async () => {
-    if (timer.current) {
-      clearTimeout(timer.current);
-      timer.current = null;
-    }
-    const held = waiting.current;
-    if (held) await flush(held);
-  }, [flush]);
-
-  /* ---- loading ---- */
-
-  /*
-   * The job a server would run on New Year's Eve, done when the year is
-   * opened instead. Every earlier year that exists is read for things that
-   * repeat, and whatever this year is missing gets written into it. Matched
-   * on series and date, so opening the year again adds nothing.
-   */
-  const carryForward = useCallback(
-    async (y: number, current: YearPlan, earlierYears: number[]): Promise<YearPlan> => {
-      const before = earlierYears.filter((e) => e < y).sort((a, b) => b - a);
-      if (!before.length) return current;
-
-      const earlier: Item[] = [];
-      for (const e of before) {
-        try {
-          if (modeRef.current === "drive") {
-            const found = await drive.readYear(e);
-            if (found) earlier.push(...hydrate(found).items);
-          } else {
-            const raw = localStorage.getItem(`${DEMO_KEY}.${e}`);
-            if (raw) earlier.push(...hydrate(JSON.parse(raw) as YearPlan).items);
-          }
-        } catch {
-          // A year that will not read is a year with nothing to carry. Losing
-          // a repeat is bad; refusing to open the year at all is worse.
-        }
+  const commit = useCallback((next: YearPlan) => {
+    const file = active.current;
+    if (!file || file.plan.year !== next.year) return;
+    file.plan = next;
+    file.dirty = true;
+    setPlan(next);
+    if (file.home.mode !== "drive") {
+      try {
+        writeLocal(file);
+        saved();
+      } catch (e) {
+        failed(e);
+        if (e instanceof drive.YearConflict) keepDraft(file);
       }
-
-      const fresh = missingIn(y, current.items, earlier);
-      if (!fresh.length) return current;
-
-      const next: YearPlan = {
-        ...current,
-        items: [...current.items, ...fresh],
-        updatedAt: new Date().toISOString(),
-      };
-      void flush(next);
-      return next;
-    },
-    [flush],
-  );
-
-  const loadFromDrive = useCallback(
-    async (y: number) => {
-      const found = await drive.readYear(y);
-      const base = found ? hydrate(found) : emptyYear(y);
-      setPlan(base);
-      setYear(y);
-      const list = await drive.listYears();
-      setYears(offer(list, y));
-      setPlan(await carryForward(y, base, offer(list, y)));
-    },
-    [carryForward, offer],
-  );
-
-  const loadFromLocal = useCallback((y: number) => {
-    try {
-      const raw = localStorage.getItem(`${DEMO_KEY}.${y}`);
-      /*
-       * The seeded year is the demo's starting point, not a template. A later
-       * year starts empty so carrying forward has something real to prove.
-       */
-      const base = raw
-        ? hydrate(JSON.parse(raw) as YearPlan)
-        : y === defaultYear
-          ? seedYear(y)
-          : emptyYear(y);
-      // Write it now. Held only in memory, the seeded year has nothing for a
-      // later year to carry forward from.
-      if (!raw) localStorage.setItem(`${DEMO_KEY}.${y}`, JSON.stringify(base));
-      setPlan(base);
-      void carryForward(y, base, offer([], y)).then(setPlan);
-    } catch {
-      setPlan(seedYear(y));
+      return;
     }
-    setYear(y);
-    setYears(offer([defaultYear], y));
-  }, [carryForward, offer]);
 
-  /* ---- boot ---- */
+    try {
+      keepDraft(file);
+    } catch {
+      // A full browser store means we cannot wait for the debounce.
+      void saveNow();
+      return;
+    }
+    setSync("saving");
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => void saveNow(), 900);
+  }, [failed, saveNow, saved]);
+
+  const replacePlan = useCallback((next: YearPlan) => {
+    if (!currentFile()) throw new Error("Open the year again before restoring its backup.");
+    if (next.year !== year) throw new Error(`Open ${next.year} before restoring its backup.`);
+    const base = hydrate(next);
+    commit({
+      ...base,
+      items: expandMonthly(base.items, base.skipped),
+      updatedAt: new Date().toISOString(),
+    });
+  }, [year, commit, currentFile]);
+
+  const mutateBudgets = useCallback((fn: (budgets: Budget[]) => Budget[]) => {
+    const current = currentFile()?.plan;
+    if (!current) return;
+    commit({ ...current, budgets: fn(current.budgets ?? []), updatedAt: new Date().toISOString() });
+  }, [commit, currentFile]);
+
+  const mutate = useCallback((
+    fn: (items: Item[]) => Item[],
+    budgets?: (current: Budget[]) => Budget[],
+    skip?: string,
+  ) => {
+    const current = currentFile()?.plan;
+    if (!current) return;
+    const skipped = skip ? [...(current.skipped ?? []), skip] : current.skipped;
+    commit({
+      ...current,
+      skipped,
+      items: expandMonthly(fn(current.items), skipped),
+      budgets: budgets ? budgets(current.budgets ?? []) : current.budgets,
+      updatedAt: new Date().toISOString(),
+    });
+  }, [commit, currentFile]);
+
+  useEffect(() => {
+    const retry = () => {
+      if (active.current?.home.mode === "drive") void saveNow();
+    };
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, [saveNow]);
+
+  const show = useCallback(({ file, years }: Awaited<ReturnType<typeof openFile>>) => {
+    const y = file.plan.year;
+    rememberYear(file.home, y);
+    active.current = file;
+    setPlan(file.plan);
+    setYear(y);
+    setYears(offer(years, y));
+    setError(null);
+    setSync("idle");
+    setLastSaved(null);
+    if (file.dirty) commit(file.plan);
+  }, [commit, offer]);
+
+  const switchYear = useCallback(async (y: number, append?: Item) => {
+    const source = currentFile();
+    if (busy.current) {
+      setError("Wait for Calendar to finish before opening another year.");
+      return false;
+    }
+    const request = ++opening.current;
+    if (!source || !(await saveNow()) || request !== opening.current) return false;
+    const original = source.plan;
+    try {
+      const target = await openFile(source.home, y);
+      if (request !== opening.current || source.plan !== original || busy.current) return false;
+      if (append) {
+        const base = target.file.plan;
+        target.file.plan = {
+          ...base,
+          items: expandMonthly([...base.items, append], base.skipped),
+          updatedAt: new Date().toISOString(),
+        };
+        target.file.dirty = true;
+      }
+      show(target);
+      return true;
+    } catch (e) {
+      if (request === opening.current) {
+        setError(e instanceof Error ? e.message : `Could not open ${y}.`);
+      }
+      return false;
+    }
+  }, [saveNow, show, currentFile]);
+
+  const openYear = useCallback(async (y: number) => {
+    await switchYear(y);
+  }, [switchYear]);
+  const refresh = useCallback(() => openYear(year), [openYear, year]);
+
+  const transferItem = useCallback(async (moved: Item, items: Item[], budgets: Budget[]) => {
+    const source = currentFile();
+    const request = ++opening.current;
+    if (!source || !(await saveNow())) throw new Error("Save this year before moving the plan.");
+    const check = () => {
+      if (request !== opening.current || source.plan !== plan || busy.current) {
+        throw new Error("This year changed while moving the plan. Check both years before retrying.");
+      }
+    };
+    check();
+    const y = Number(moved.date.slice(0, 4));
+    const target = await openFile(source.home, y);
+    check();
+    const base = target.file.plan;
+    if (base.items.some((i) => i.id === moved.id)) {
+      throw new Error(`A copy is already in ${y}. Check both years before moving it again.`);
+    }
+    target.file.plan = {
+      ...base, items: expandMonthly([...base.items, moved], base.skipped),
+      updatedAt: new Date().toISOString(),
+    };
+    target.file.dirty = true;
+    // Two year files cannot be saved atomically. A failed move must leave
+    // at least one copy of the plan.
+    await saveFile(target.file);
+    check();
+    commit({ ...plan, items, budgets, updatedAt: new Date().toISOString() });
+    if (!(await saveNow())) throw new Error(`Copied to ${y}. Retry saving this year to finish the move.`);
+    if (request === opening.current) show(target);
+  }, [commit, plan, saveNow, show, currentFile]);
+
+  const recoverDrive = useCallback(async () => {
+    const file = currentFile();
+    if (!file?.dirty || writing.current || busy.current) return false;
+    const request = ++opening.current;
+    const draft = file.plan;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(draft, null, 2)], { type: "application/json" }));
+    a.download = `anno-${draft.year}-unsaved.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    try {
+      const latest = await openFile(file.home, draft.year, true);
+      if (request !== opening.current || file.plan !== draft || writing.current || busy.current) return false;
+      clearDraft(file);
+      show(latest);
+      return true;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not open the latest version.");
+      return false;
+    }
+  }, [show, currentFile]);
+
+  const enter = useCallback(async (home: Home, profile: Account | null = null) => {
+    const request = ++opening.current;
+    const target = await openFile(home, lastYear(home));
+    if (request !== opening.current) return;
+    if (home.mode === "drive") localStorage.removeItem(LOCAL_MODE);
+    else localStorage.setItem(LOCAL_MODE, home.mode === "local" ? "1" : "device");
+    show(target);
+    setAccount(profile);
+    setMode(home.mode);
+    setStatus("ready");
+  }, [show]);
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      if (localStorage.getItem(DEMO_KEY + ".on") === "1") {
-        setMode("local");
-        modeRef.current = "local";
-        loadFromLocal(defaultYear);
-        if (!cancelled) setStatus("ready");
+    async function boot() {
+      const local = localStorage.getItem(LOCAL_MODE);
+      if (local === "1" || local === "device") {
+        await enter({ mode: local === "1" ? "local" : "device" });
         return;
       }
-      if (!auth.googleConfigured) {
-        if (!cancelled) setStatus("signed-out");
-        return;
-      }
-      try {
-        const profile = await auth.restore();
-        if (!profile) throw new Error("no session");
-        setAccount(profile);
-        setMode("drive");
-        modeRef.current = "drive";
-        await loadFromDrive(defaultYear);
-        if (!cancelled) setStatus("ready");
-      } catch {
-        if (!cancelled) setStatus("signed-out");
-      }
-    })();
+      const profile = auth.googleConfigured && await auth.restore();
+      if (cancelled) return;
+      if (profile) await enter({ mode: "drive", owner: profile.sub }, profile);
+      else setStatus("signed-out");
+    }
+    void boot().catch((e) => {
+      if (cancelled) return;
+      setError(e instanceof Error ? e.message : "Could not open your year.");
+      setStatus("signed-out");
+    });
     return () => {
       cancelled = true;
+      opening.current++;
     };
-  }, [loadFromDrive, loadFromLocal]);
-
-  /* ---- actions ---- */
+  }, [enter]);
 
   const signIn = useCallback(async () => {
     setError(null);
+    const request = ++opening.current;
     const profile = await auth.signIn();
-    setAccount(profile);
-    setMode("drive");
-    modeRef.current = "drive";
-    localStorage.removeItem(DEMO_KEY + ".on");
-    await drive.ensureFolder();
-    await loadFromDrive(defaultYear);
-    setStatus("ready");
-  }, [loadFromDrive]);
+    if (request !== opening.current) return;
+    await enter({ mode: "drive", owner: profile.sub }, profile);
+  }, [enter]);
 
   const startDemo = useCallback(() => {
-    localStorage.setItem(DEMO_KEY + ".on", "1");
-    setMode("local");
-    modeRef.current = "local";
-    setAccount(null);
-    loadFromLocal(defaultYear);
-    setStatus("ready");
-  }, [loadFromLocal]);
+    void enter({ mode: "local" }).catch(failed);
+  }, [enter, failed]);
 
-  const signOut = useCallback(() => {
-    auth.signOut();
-    localStorage.removeItem(DEMO_KEY + ".on");
+  const startLocal = useCallback(() => {
+    void enter({ mode: "device" }).catch(failed);
+  }, [enter, failed]);
+
+  const signOut = useCallback(async () => {
+    const file = currentFile();
+    const request = ++opening.current;
+    if (!file || (file.dirty && !(await saveNow())) || request !== opening.current) return;
+    if (busy.current) {
+      setError("Wait for Calendar to finish before signing out.");
+      return;
+    }
+    if (timer.current) clearTimeout(timer.current);
+    active.current = null;
+    writing.current = null;
+    if (file.home.mode === "drive") auth.signOut();
+    localStorage.removeItem(LOCAL_MODE);
     setAccount(null);
     setPlan(emptyYear(defaultYear));
+    setPeople([]);
+    setSharedWithMe([]);
+    setCalendarNote(null);
+    setShareNote(null);
+    setError(null);
     setStatus("signed-out");
-  }, []);
-
-  const openYear = useCallback(
-    async (y: number) => {
-      if (modeRef.current === "drive") await loadFromDrive(y);
-      else loadFromLocal(y);
-    },
-    [loadFromDrive, loadFromLocal],
-  );
-
-  const refresh = useCallback(() => openYear(year), [openYear, year]);
+  }, [currentFile, saveNow]);
 
   const addItem = useCallback(
     (draft: Omit<Item, "id" | "createdAt" | "updatedAt">) => {
@@ -405,38 +467,88 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       const now = new Date().toISOString();
       const made: Item = { ...draft, id: newId(), createdAt: now, updatedAt: now };
 
-      if (mode === "drive") {
-        const found = await drive.readYear(target);
-        const base = found ? hydrate(found) : emptyYear(target);
-        await drive.writeYear({ ...base, items: [...base.items, made], updatedAt: now });
-      } else {
-        const key = `${DEMO_KEY}.${target}`;
-        const raw = localStorage.getItem(key);
-        const base = raw ? hydrate(JSON.parse(raw) as YearPlan) : emptyYear(target);
-        localStorage.setItem(
-          key,
-          JSON.stringify({ ...base, items: [...base.items, made], updatedAt: now }),
-        );
-      }
-
-      await openYear(target);
+      if (!(await switchYear(target, made))) throw new Error("Could not open that year. Check your connection and try again.");
       return made;
     },
-    [addItem, year, mode, openYear],
+    [addItem, year, switchYear],
   );
 
   const patchItem = useCallback(
-    (id: string, patch: Partial<Item>) =>
-      mutate((items) =>
-        items.map((i) =>
-          i.id === id ? { ...i, ...patch, updatedAt: new Date().toISOString() } : i,
-        ),
-      ),
-    [mutate],
+    async (id: string, patch: Partial<Item>) => {
+      const item = plan.items.find((i) => i.id === id);
+      if (!item) throw new Error("Open the year this plan belongs to first.");
+      if (patch.date && Number(patch.date.slice(0, 4)) !== year) {
+        if (item.seriesId || (item.repeat && item.repeat !== "none")) {
+          throw new Error("Recurring plans can only move within their year.");
+        }
+        if (item.sharedEventId || item.calendarEventId) {
+          throw new Error("Remove this plan from its connected calendars before moving it to another year.");
+        }
+        await transferItem(
+          { ...item, ...patch, related: [], updatedAt: new Date().toISOString() },
+          plan.items.filter((i) => i.id !== id).map((i) => ({
+            ...i, related: i.related?.filter((other) => other !== id),
+          })),
+          (plan.budgets ?? []).map((b) => budgetLib.detachItem(b, item)),
+        );
+        return;
+      }
+      mutate((items) => items.map((i) => i.id === id ? updateOccurrence(i, patch) : i));
+    },
+    [mutate, plan, year, transferItem],
+  );
+
+  const linked = useMemo(() => {
+    const ids = new Set<string>();
+    for (const b of plan.budgets ?? []) {
+      for (const line of b.lines) if (line.itemId) ids.add(line.itemId);
+    }
+    for (const item of plan.items) {
+      for (const id of item.related ?? []) ids.add(id);
+    }
+    return ids;
+  }, [plan]);
+
+  const patchSeries = useCallback(
+    async (id: string, patch: Partial<Item>) => {
+      if (patch.date && Number(patch.date.slice(0, 4)) !== year) {
+        throw new Error("Recurring plans can only move within their year.");
+      }
+      mutate((items) => updateSeries(items, id, patch, linked));
+    },
+    [mutate, linked, year],
+  );
+
+  const endSeries = useCallback(
+    (id: string) => mutate((items) => stopRepeating(items, id, linked)),
+    [mutate, linked],
   );
 
   const removeItem = useCallback(
-    (id: string) => mutate((items) => items.filter((i) => i.id !== id)),
+    async (id: string) => {
+      const item = plan.items.find((i) => i.id === id);
+      if (!item) return;
+      if (mode === "drive") {
+        if (item.sharedEventId) await share.unshareItem(item);
+        if (item.calendarEventId) await calendar.removeItem(item);
+      }
+      mutate(
+        (items) => skipOccurrence(items, id).map((other) => other.related?.includes(id)
+          ? { ...other, related: other.related.filter((i) => i !== id) } : other),
+        (budgets) => budgets.map((b) => budgetLib.detachItem(b, item)),
+        item.seriesId || (item.repeat && item.repeat !== "none") ? skipKey(item) : undefined,
+      );
+    },
+    [mutate, plan.items, mode],
+  );
+
+  const setTaskDue = useCallback(
+    (itemId: string, entryId: string, due: string | null) =>
+      mutate((items) => items.map((i) => i.id !== itemId ? i : {
+        ...i,
+        updatedAt: new Date().toISOString(),
+        checklist: i.checklist.map((c) => c.id === entryId ? { ...c, due } : c),
+      })),
     [mutate],
   );
 
@@ -464,7 +576,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
         items.map((i) =>
           i.id !== itemId
             ? i
-            : { ...i, checklist: [...i.checklist, { id: newId("c"), text, done: false }] },
+            : { ...i, updatedAt: new Date().toISOString(), checklist: [...i.checklist, { id: newId("c"), text, done: false }] },
         ),
       ),
     [mutate],
@@ -474,7 +586,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     (itemId: string, entryId: string) =>
       mutate((items) =>
         items.map((i) =>
-          i.id !== itemId ? i : { ...i, checklist: i.checklist.filter((c) => c.id !== entryId) },
+          i.id !== itemId ? i : { ...i, updatedAt: new Date().toISOString(), checklist: i.checklist.filter((c) => c.id !== entryId) },
         ),
       ),
     [mutate],
@@ -485,11 +597,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     [mutate],
   );
 
-  /**
-   * Bring chosen Google events in as items, each carrying the event id it came
-   * from so a later pull recognises it and a later push updates rather than
-   * duplicates.
-   */
+  // The source belongs to the user's calendar. A published copy has its own id.
   const adoptFromCalendar = useCallback(
     (picked: calendar.Candidate[]) => {
       const now = new Date().toISOString();
@@ -502,7 +610,9 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
           date: c.date,
           end: c.end,
           where: c.where,
-          category: KIND_CATEGORY[c.kind] ?? "event",
+          time: c.time,
+          minutes: c.minutes,
+          category: c.time ? "appointment" as const : KIND_CATEGORY[c.kind],
           weight: "normal" as const,
           budget: 0,
           spent: 0,
@@ -511,7 +621,8 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
           checklist: [],
           links: [],
           remind: "none",
-          calendarEventId: c.eventId,
+          sourceCalendarId: c.calendarId,
+          sourceEventId: c.eventId,
           createdAt: now,
           updatedAt: now,
         })),
@@ -548,15 +659,12 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     setCalendarBusy(true);
     setCalendarNote(null);
     try {
-      const written = await calendar.pushYear(plan.items, (done, total) =>
-        setCalendarNote(`Writing ${done} of ${total}`),
-      );
-      const byId = new Map(written.map((w) => [w.id, w.eventId]));
-      mutate((items) =>
-        items.map((i) =>
-          byId.has(i.id) ? { ...i, calendarEventId: byId.get(i.id)! } : i,
-        ),
-      );
+      const written = await calendar.pushYear(plan.items.filter(calendar.canSync), (done, total, saved) => {
+        setCalendarNote(`Writing ${done} of ${total}`);
+        mutate((items) => items.map((i) =>
+          i.id === saved.id ? { ...i, calendarEventId: saved.eventId } : i,
+        ));
+      });
       setCalendarNote(
         `${written.length} item${written.length === 1 ? "" : "s"} written to your Anno calendar.`,
       );
@@ -693,7 +801,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   /* ---- sharing ---- */
 
   const loadSharing = useCallback(async () => {
-    if (mode !== "drive") return;
+    if (mode !== "drive") return false;
     setShareBusy(true);
     setShareNote(null);
     try {
@@ -703,8 +811,10 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       ]);
       setPeople(who);
       setSharedWithMe(share.hydrateShared(theirs, year));
+      return true;
     } catch (e) {
       setShareNote(e instanceof Error ? e.message : "Could not reach Calendar.");
+      return false;
     } finally {
       setShareBusy(false);
     }
@@ -716,9 +826,11 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     try {
       const made = await share.addPerson(email);
       setPeople((p) => [...p.filter((x) => x.email !== made.email), made]);
-      setShareNote(`${made.email} can now see what you share. Google has told them.`);
+      setShareNote(`${made.email} can now see the shared calendar.`);
+      return true;
     } catch (e) {
       setShareNote(e instanceof Error ? e.message : "Could not add them.");
+      return false;
     } finally {
       setShareBusy(false);
     }
@@ -730,7 +842,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     try {
       await share.removePerson(ruleId);
       setPeople((p) => p.filter((x) => x.ruleId !== ruleId));
-      setShareNote("Access removed. They keep nothing.");
+      setShareNote("Access removed. Copies already made stay with them.");
     } catch (e) {
       setShareNote(e instanceof Error ? e.message : "Could not remove them.");
     } finally {
@@ -744,34 +856,23 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       setShareNote(null);
       try {
         const picked = plan.items.filter((i) => ids.includes(i.id));
-        if (shared) {
-          const written = new Map<string, string>();
-          for (const item of picked) {
-            written.set(item.id, await share.shareItem(item, year));
+        for (const item of picked) {
+          if (shared) {
+            const eventId = await share.shareItem(item, year);
+            mutate((items) => items.map((i) =>
+              i.id === item.id ? { ...i, sharedEventId: eventId } : i,
+            ));
+          } else {
+            await share.unshareItem(item);
+            mutate((items) => items.map((i) =>
+              i.id === item.id ? { ...i, sharedEventId: undefined } : i,
+            ));
           }
-          mutate((items) =>
-            items.map((i) =>
-              written.has(i.id) ? { ...i, sharedEventId: written.get(i.id)! } : i,
-            ),
-          );
-          setShareNote(
-            `${picked.length} item${picked.length === 1 ? "" : "s"} shared.` +
-              (people.length === 0 ? " Nobody can see them until you add someone." : ""),
-          );
-        } else {
-          for (const item of picked) await share.unshareItem(item);
-          mutate((items) =>
-            items.map((i) => {
-              if (!ids.includes(i.id)) return i;
-              const { sharedEventId, ...rest } = i;
-              void sharedEventId;
-              return rest;
-            }),
-          );
-          setShareNote(
-            `${picked.length} item${picked.length === 1 ? "" : "s"} taken back. Nobody can see them now.`,
-          );
         }
+        const count = `${picked.length} item${picked.length === 1 ? "" : "s"}`;
+        setShareNote(shared
+          ? count + " shared." + (people.length ? "" : " Add someone to give them access.")
+          : count + " removed from the shared calendar. Existing copies are unaffected.");
       } catch (e) {
         setShareNote(e instanceof Error ? e.message : "Could not reach Calendar.");
       } finally {
@@ -814,6 +915,9 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       shareNote,
       signIn,
       startDemo,
+      startLocal,
+      replacePlan,
+      recoverDrive,
       signOut,
       openYear,
       refresh,
@@ -821,6 +925,9 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       addItem,
       addItemForDate,
       patchItem,
+      patchSeries,
+      endSeries,
+      setTaskDue,
       removeItem,
       toggleCheck,
       addCheck,
@@ -851,7 +958,8 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     [
       status, mode, account, year, years, plan, sync, lastSaved, error,
       calendarBusy, calendarNote, people, sharedWithMe, shareBusy, shareNote,
-      signIn, startDemo, signOut, openYear, refresh, saveNow,
+      signIn, startDemo, startLocal, replacePlan, recoverDrive, signOut, openYear, refresh, saveNow,
+      patchSeries, endSeries, setTaskDue,
       addItem, addItemForDate, patchItem, removeItem, toggleCheck, addCheck, removeCheck, loadExamples, importItems, adoptFromCalendar,
       pushToCalendar, syncYearToCalendar,
       plan.budgets, addBudget, patchBudget, removeBudget, addLine, patchLine, removeLine,

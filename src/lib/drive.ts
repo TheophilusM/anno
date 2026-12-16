@@ -13,7 +13,7 @@
  * a search here can never see the rest of someone's Drive.
  */
 
-import { accessToken } from "./google-auth";
+import { accessToken, storedAccount } from "./google-auth";
 import type { YearPlan } from "./types";
 
 const FOLDER_NAME = "Anno";
@@ -21,18 +21,27 @@ const FOLDER_MIME = "application/vnd.google-apps.folder";
 const API = "https://www.googleapis.com/drive/v3";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3";
 
-export type DriveFile = { id: string; name: string; modifiedTime: string };
+type DriveFile = { id: string; version: string };
 
-async function call(url: string, init: RequestInit = {}, retry = true): Promise<Response> {
+export class YearConflict extends Error {
+  constructor() {
+    super("Another copy of this year has changed. Download your edits before opening the latest version.");
+  }
+}
+
+async function call(owner: string, url: string, init: RequestInit = {}, retry = true): Promise<Response> {
   const token = await accessToken();
+  if (storedAccount()?.sub !== owner) throw new Error("Sign in again to save this year.");
   const res = await fetch(url, {
+    cache: "no-store",
     ...init,
     headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}` },
   });
   if (res.status === 401 && retry) {
     sessionStorage.removeItem("anno.token");
-    return call(url, init, false);
+    return call(owner, url, init, false);
   }
+  if (res.status === 412 || res.status === 409) throw new YearConflict();
   if (!res.ok) {
     const body = await res.text();
     throw new Error(`Drive said ${res.status}: ${body.slice(0, 180)}`);
@@ -40,89 +49,94 @@ async function call(url: string, init: RequestInit = {}, retry = true): Promise<
   return res;
 }
 
-let folderId: string | null = null;
+let folder: { owner: string; id: string } | null = null;
 
 /** The Anno folder, made on the first save if it is not there yet. */
-export async function ensureFolder(): Promise<string> {
-  if (folderId) return folderId;
-
-  const cached = localStorage.getItem("anno.folderId");
-  if (cached) {
-    try {
-      await call(`${API}/files/${cached}?fields=id,trashed`);
-      folderId = cached;
-      return cached;
-    } catch {
-      localStorage.removeItem("anno.folderId");
-    }
-  }
+async function ensureFolder(owner: string): Promise<string> {
+  if (folder?.owner === owner) return folder.id;
 
   const q = encodeURIComponent(
     `name='${FOLDER_NAME}' and mimeType='${FOLDER_MIME}' and trashed=false`,
   );
-  const found = await call(`${API}/files?q=${q}&fields=files(id,name)`);
+  const found = await call(owner, `${API}/files?q=${q}&fields=files(id,name)`);
   const body = await found.json();
   if (body.files?.length) {
-    folderId = body.files[0].id;
+    folder = { owner, id: body.files[0].id };
   } else {
-    const made = await call(`${API}/files?fields=id`, {
+    const made = await call(owner, `${API}/files?fields=id`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: FOLDER_NAME, mimeType: FOLDER_MIME }),
     });
-    folderId = (await made.json()).id;
+    folder = { owner, id: (await made.json()).id };
   }
-  localStorage.setItem("anno.folderId", folderId!);
-  return folderId!;
+  return folder.id;
 }
 
 function fileName(year: number) {
   return `anno-${year}.json`;
 }
 
-async function findFile(year: number): Promise<DriveFile | null> {
-  const parent = await ensureFolder();
+async function findFile(owner: string, year: number): Promise<DriveFile | null> {
+  const parent = await ensureFolder(owner);
   const q = encodeURIComponent(
     `name='${fileName(year)}' and '${parent}' in parents and trashed=false`,
   );
-  const res = await call(`${API}/files?q=${q}&fields=files(id,name,modifiedTime)`);
+  const res = await call(owner, `${API}/files?q=${q}&fields=files(id,version)`);
   const body = await res.json();
+  if (body.files?.length > 1) {
+    throw new Error(`There are several copies of ${fileName(year)} in Drive. Keep one under that name and retry.`);
+  }
   return body.files?.[0] ?? null;
 }
 
 /** Every year the user has a file for, newest first. */
-export async function listYears(): Promise<number[]> {
-  const parent = await ensureFolder();
+export async function listYears(owner: string): Promise<number[]> {
+  const parent = await ensureFolder(owner);
   const q = encodeURIComponent(`'${parent}' in parents and trashed=false`);
-  const res = await call(`${API}/files?q=${q}&fields=files(id,name)&orderBy=name desc`);
+  const res = await call(owner, `${API}/files?q=${q}&fields=files(id,name)&orderBy=name desc`);
   const body = await res.json();
   return (body.files ?? [])
-    .map((f: DriveFile) => Number(/anno-(\d{4})\.json/.exec(f.name)?.[1]))
+    .map((f: { name: string }) => Number(/^anno-(\d{4})\.json$/.exec(f.name)?.[1]))
     .filter((n: number) => Number.isFinite(n))
     .sort((a: number, b: number) => b - a);
 }
 
-export async function readYear(year: number): Promise<YearPlan | null> {
-  const file = await findFile(year);
-  if (!file) return null;
-  const res = await call(`${API}/files/${file.id}?alt=media`);
-  return (await res.json()) as YearPlan;
+function revision(file: DriveFile): string {
+  if (!file.id || !file.version) throw new Error("Drive did not return a file version.");
+  return `${file.id}:${file.version}`;
 }
 
-export async function writeYear(plan: YearPlan): Promise<void> {
-  const payload = JSON.stringify({ ...plan, updatedAt: new Date().toISOString() }, null, 2);
-  const existing = await findFile(plan.year);
+export async function readYear(owner: string, year: number) {
+  const file = await findFile(owner, year);
+  if (!file) return { plan: null, version: null };
+  const res = await call(owner, `${API}/files/${file.id}?alt=media`);
+  const plan = await res.json() as YearPlan;
+  if (plan.year !== year) throw new Error(`Check the year in ${fileName(year)} before opening it.`);
+  return { plan, version: revision(file) };
+}
+
+export async function writeYear(owner: string, plan: YearPlan, base: string | null): Promise<string> {
+  const payload = JSON.stringify(plan, null, 2);
+  const existing = await findFile(owner, plan.year);
+  if ((existing ? revision(existing) : null) !== base) throw new YearConflict();
 
   if (existing) {
-    await call(`${UPLOAD}/files/${existing.id}?uploadType=media`, {
+    // A listing can lag behind a save on another device. Check the file itself
+    // and send its validator as well when Drive exposes one to the browser.
+    const current = await call(owner, `${API}/files/${existing.id}?fields=id,version,trashed`);
+    const file = await current.json();
+    if (file.trashed || revision(file) !== base) throw new YearConflict();
+    const etag = current.headers.get("ETag");
+    const saved = await call(owner, `${UPLOAD}/files/${existing.id}?uploadType=media&fields=id,version`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(etag ? { "If-Match": etag } : {}) },
       body: payload,
     });
-    return;
+    return revision(await saved.json());
   }
 
-  const parent = await ensureFolder();
+  const parent = await ensureFolder(owner);
   const boundary = "anno" + Math.random().toString(36).slice(2);
   const metadata = JSON.stringify({
     name: fileName(plan.year),
@@ -134,15 +148,17 @@ export async function writeYear(plan: YearPlan): Promise<void> {
     `--${boundary}\r\nContent-Type: application/json\r\n\r\n${payload}\r\n` +
     `--${boundary}--`;
 
-  await call(`${UPLOAD}/files?uploadType=multipart&fields=id`, {
+  const saved = await call(owner, `${UPLOAD}/files?uploadType=multipart&fields=id,version`, {
     method: "POST",
     headers: { "Content-Type": `multipart/related; boundary=${boundary}` },
     body,
   });
+  return revision(await saved.json());
 }
 
 /** A link the user can open to see the folder in Drive for themselves. */
 export function folderUrl(): string | null {
-  const id = folderId ?? localStorage.getItem("anno.folderId");
-  return id ? `https://drive.google.com/drive/folders/${id}` : null;
+  return folder && folder.owner === storedAccount()?.sub
+    ? `https://drive.google.com/drive/folders/${folder.id}`
+    : null;
 }

@@ -6,18 +6,7 @@
  * Author: Theophilus Muganhu
  * Implemented: 2026-12-16
  *
- * It saves first and then reloads, rather than reloading and hoping. A plan
- * saves on a nine-hundred-millisecond debounce, so a reload timed badly would
- * take the last sentence somebody typed with it.
- *
- * There is a five-second count before it goes, and a button to go sooner. The
- * count is not a confirmation - the update is happening either way - it is so
- * that a page vanishing and coming back is something the person watched rather
- * than something that happened to them. Five seconds is also enough to finish
- * reading a line.
- *
- * It holds off while a dialog is open. Reloading somebody out of a half-filled
- * form to deliver a bug fix is a worse bug than the one being fixed.
+ * A newer build can wait for a failed save or a half-filled form.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -28,20 +17,29 @@ import { dropCaches, watchForUpdates } from "@/lib/updates";
 const SECONDS = 5;
 
 export function UpdateGate() {
-  const { saveNow } = usePlan();
+  const { saveNow, sync } = usePlan();
+  const blocked = sync === "error" || sync === "conflict";
   const [ready, setReady] = useState(false);
   const [left, setLeft] = useState(SECONDS);
   const [going, setGoing] = useState(false);
   const fired = useRef(false);
 
   const apply = useCallback(async () => {
-    if (fired.current) return;
+    if (fired.current || blocked || document.querySelector("[data-modal-open]")) return;
     fired.current = true;
     setGoing(true);
-    await saveNow();
-    await dropCaches();
-    window.location.reload();
-  }, [saveNow]);
+    if (await saveNow()) {
+      await dropCaches();
+      // A user can still type while the service worker checks for updates.
+      if (!document.querySelector("[data-modal-open]") && await saveNow()) {
+        window.location.reload();
+        return;
+      }
+    }
+    fired.current = false;
+    setGoing(false);
+    setLeft(SECONDS);
+  }, [saveNow, blocked]);
 
   useEffect(() => {
     const watcher = watchForUpdates(() => setReady(true));
@@ -49,24 +47,18 @@ export function UpdateGate() {
   }, []);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || blocked || going) return;
 
     const tick = setInterval(() => {
-      // A dialog on screen means somebody is in the middle of something.
       if (document.querySelector("[data-modal-open]")) return;
-      setLeft((n) => {
-        if (n <= 1) {
-          void apply();
-          return 0;
-        }
-        return n - 1;
-      });
+      if (left <= 1) void apply();
+      else setLeft(left - 1);
     }, 1000);
 
     return () => clearInterval(tick);
-  }, [ready, apply]);
+  }, [ready, blocked, going, left, apply]);
 
-  if (!ready) return null;
+  if (!ready || blocked) return null;
 
   return (
     <div

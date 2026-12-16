@@ -1,0 +1,136 @@
+/*
+ * Module: persistence tests
+ * Purpose: guard against losing an edit on refresh, year switch or a second device.
+ * Author: Theophilus Muganhu
+ * Implemented: 2026-12-16
+ */
+const { test, beforeEach } = require("node:test");
+const assert = require("node:assert/strict");
+const load = require("./load.cjs");
+
+beforeEach(() => {
+  const data = new Map();
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      get length() { return data.size; },
+      key: (i) => [...data.keys()][i] ?? null,
+      getItem: (key) => data.get(key) ?? null,
+      setItem: (key, value) => data.set(key, value),
+      removeItem: (key) => data.delete(key),
+    },
+  });
+});
+
+const device = { mode: "device" };
+const demo = { mode: "local" };
+const anna = { mode: "drive", owner: "anna" };
+const pat = { mode: "drive", owner: "pat" };
+
+test("the last year belongs to the workspace and Google account", async () => {
+  const { rememberYear, lastYear, openFile, defaultYear } = load("lib/year-storage");
+  rememberYear(demo, 2029);
+  rememberYear(device, 2031);
+  rememberYear(anna, 2025);
+  rememberYear(pat, 2028);
+  assert.deepEqual([demo, device, anna, pat].map(lastYear), [2029, 2031, 2025, 2028]);
+  assert.ok((await openFile(demo, defaultYear)).file.plan.items.length);
+  assert.equal((await openFile(device, defaultYear)).file.plan.items.length, 0);
+});
+
+test("a local edit is durable immediately and a stale tab cannot replace it", async () => {
+  const { openFile, writeLocal } = load("lib/year-storage");
+  const first = (await openFile(device, 2027)).file;
+  const stale = (await openFile(device, 2027)).file;
+  first.plan.items.push({ id: "rent", repeat: "monthly", date: "2027-01-31", budget: 100 });
+  writeLocal(first);
+  assert.throws(() => writeLocal(stale), /Another copy/);
+  const next = (await openFile(device, 2028)).file;
+  assert.equal(next.plan.items.length, 12);
+  writeLocal(next);
+  const reopened = (await openFile(device, 2027)).file;
+  assert.equal(reopened.plan.items.length, 12);
+  assert.equal(reopened.plan.items.reduce((n, i) => n + i.budget, 0), 1200);
+  writeLocal(reopened);
+  assert.equal((await openFile(device, 2027)).file.dirty, false);
+});
+
+test("failed saves retain the original Drive version and only the owner can resume", async () => {
+  let offline = true;
+  const { openFile, keepDraft, saveFile } = load("lib/year-storage", {
+    "./drive": {
+      listYears: async () => [],
+      readYear: async () => ({ plan: null, version: null }),
+      writeYear: async (owner, plan, version) => {
+        assert.equal(owner, "anna");
+        assert.equal(version, "file:4");
+        assert.equal(plan.items[0].title, "School fees");
+        if (offline) throw new Error("offline");
+        return "file:5";
+      },
+    },
+  });
+  const { file } = await openFile(anna, 2027);
+  file.plan.items.push({ title: "School fees" });
+  file.version = "file:4";
+  file.dirty = true;
+  keepDraft(file);
+  await assert.rejects(saveFile(file), /offline/);
+  assert.equal((await openFile(pat, 2027)).file.plan.items.length, 0);
+  assert.equal((await openFile(anna, 2027, true)).file.plan.items.length, 0);
+  const resumed = (await openFile(anna, 2027)).file;
+  assert.equal(resumed.dirty, true);
+  offline = false;
+  await saveFile(resumed);
+  assert.equal(resumed.version, "file:5");
+  assert.equal(resumed.dirty, false);
+  assert.equal(localStorage.length, 0);
+});
+
+test("an edit made during an upload follows it using the new version", async () => {
+  const calls = [];
+  const { openFile, keepDraft, saveFile } = load("lib/year-storage", {
+    "./drive": {
+      listYears: async () => [],
+      readYear: async () => ({ plan: null, version: null }),
+      writeYear: async (owner, plan, version) => {
+        calls.push([plan.updatedAt, version]);
+        return "file:" + calls.length;
+      },
+    },
+  });
+  const { file } = await openFile(anna, 2027);
+  file.plan.updatedAt = "first";
+  file.dirty = true;
+  keepDraft(file);
+  const pending = saveFile(file);
+  file.plan = { ...file.plan, updatedAt: "second" };
+  keepDraft(file);
+  await pending;
+  assert.deepEqual(calls, [["first", null], ["second", "file:1"]]);
+  assert.equal(localStorage.length, 0);
+});
+
+test("a stale revision, a concurrent create and a replaced file all stop the write", async (t) => {
+  const drive = load("lib/drive", {
+    "./google-auth": { accessToken: async () => "mock", storedAccount: () => ({ sub: "anna" }) },
+  });
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    requests.push(options.method || "GET");
+    if (url.includes("fields=files(id,name)")) return Response.json({ files: [{ id: "folder" }] });
+    if (url.includes("fields=files(id,version)")) return Response.json({ files: [{ id: "f", version: "2" }] });
+    if (options.method === "PATCH") {
+      assert.equal(options.headers["If-Match"], '"abc"');
+      return new Response(null, { status: 412 });
+    }
+    return Response.json({ id: "f", version: "2" }, { headers: { ETag: '"abc"' } });
+  });
+  for (const version of ["f:1", null, "other:2"]) {
+    await assert.rejects(drive.writeYear("anna", { year: 2027 }, version), drive.YearConflict);
+  }
+  await assert.rejects(drive.writeYear("pat", { year: 2027 }, "f:2"), /Sign in again/);
+  assert.ok(requests.every((method) => method === "GET"));
+  await assert.rejects(drive.writeYear("anna", { year: 2027 }, "f:2"), drive.YearConflict);
+  assert.equal(requests.at(-1), "PATCH");
+});
