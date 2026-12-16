@@ -76,6 +76,13 @@ subscription, and not having one is the point.
 **Installs as an app.** From inside the app, not from a browser menu, with the
 offer staying on the Storage page after it has been dismissed.
 
+**Recurring things.** A birthday or a renewal carries into every later year.
+There is no server to run a job on New Year's Eve, so the same work happens
+when a year is opened: read the years that exist, find what repeats, write in
+what is missing. Real copies rather than projections, with nothing ticked and
+no calendar event carried over, because last year's rent being paid says
+nothing about this year's. Forwards only.
+
 **A JSON console.** Take one item out as JSON, hand it to a model with the
 schema that travels with it, paste what comes back. Nothing is applied until the
 paste has been read and what it would do is on screen.
@@ -85,6 +92,12 @@ Bulawayo" and it is in the year. Gemini, on your own API key and your own free
 quota, calling tools the app executes - the model never touches the plan
 directly. Dictation through the Web Speech API, so it works with a phone in a
 cradle.
+
+## Light and dark
+
+Two themes off one set of names. Dark is a grey-blue rather than black, light is
+a cool paper rather than flat white, and `color-scheme` sits on the root so
+Chrome does not force-darken the light theme on a machine set to dark.
 
 ## Security, and what it is not
 
