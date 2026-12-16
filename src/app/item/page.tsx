@@ -21,6 +21,7 @@ import {
   Circle,
   ListChecks,
   MapPin,
+  Braces,
   Pencil,
   Plus,
   Timer,
@@ -38,6 +39,7 @@ import { PageActions } from "@/components/patterns/PageActions";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { KindChip } from "@/components/patterns/ItemRow";
 import { ItemDialog } from "@/components/patterns/ItemDialog";
+import { JsonDialog } from "@/components/patterns/JsonDialog";
 import { folderUrl } from "@/lib/drive";
 import { calendarUrl } from "@/lib/calendar";
 
@@ -90,6 +92,7 @@ function ItemPage() {
   const [editing, setEditing] = useState(false);
   const [task, setTask] = useState("");
   const [confirming, setConfirming] = useState(false);
+  const [json, setJson] = useState(false);
 
   const item = useMemo(() => plan.items.find((i) => i.id === id) ?? null, [plan.items, id]);
 
@@ -180,6 +183,9 @@ function ItemPage() {
       </KPIRow>
 
       <PageActions>
+        <Button onClick={() => setJson(true)}>
+          <Braces size={15} /> JSON
+        </Button>
         <Button
           onClick={() => (mode === "drive" ? void pushToCalendar(item.id) : downloadIcs(item))}
           disabled={calendarBusy}
@@ -408,6 +414,7 @@ function ItemPage() {
       </div>
 
       <ItemDialog open={editing} editing={item} onClose={() => setEditing(false)} />
+      <JsonDialog open={json} subjects={[item]} onClose={() => setJson(false)} />
 
       {confirming && (
         <div

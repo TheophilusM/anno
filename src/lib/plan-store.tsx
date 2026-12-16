@@ -29,6 +29,7 @@ import * as auth from "./google-auth";
 import * as drive from "./drive";
 import * as calendar from "./calendar";
 import { seedYear } from "./seed";
+import { applyImport as foldIn, type ItemExport } from "./item-json";
 import {
   emptyYear,
   newId,
@@ -68,6 +69,7 @@ type Store = {
   addCheck: (itemId: string, text: string) => void;
   removeCheck: (itemId: string, entryId: string) => void;
   loadExamples: () => void;
+  importItems: (incoming: ItemExport[]) => void;
   pushToCalendar: (itemId: string) => Promise<void>;
   syncYearToCalendar: () => Promise<void>;
 };
@@ -299,6 +301,11 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     [mutate],
   );
 
+  const importItems = useCallback(
+    (incoming: ItemExport[]) => mutate((items) => foldIn(incoming, items)),
+    [mutate],
+  );
+
   /* ---- calendar ---- */
 
   const pushToCalendar = useCallback(
@@ -376,6 +383,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       addCheck,
       removeCheck,
       loadExamples,
+      importItems,
       pushToCalendar,
       syncYearToCalendar,
     }),
@@ -383,7 +391,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       status, mode, account, year, years, plan, sync, lastSaved, error,
       calendarBusy, calendarNote,
       signIn, startDemo, signOut, openYear, refresh,
-      addItem, patchItem, removeItem, toggleCheck, addCheck, removeCheck, loadExamples,
+      addItem, patchItem, removeItem, toggleCheck, addCheck, removeCheck, loadExamples, importItems,
       pushToCalendar, syncYearToCalendar,
     ],
   );

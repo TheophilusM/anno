@@ -71,7 +71,9 @@ export function Input({ className, ...rest }: React.InputHTMLAttributes<HTMLInpu
 export function Textarea({
   className,
   ...rest
-}: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+}: React.TextareaHTMLAttributes<HTMLTextAreaElement> & {
+  ref?: React.Ref<HTMLTextAreaElement>;
+}) {
   return (
     <textarea
       className={cn(

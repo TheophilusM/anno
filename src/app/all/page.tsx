@@ -13,6 +13,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  Braces,
   CalendarDays,
   Download,
   ListChecks,
@@ -32,6 +33,7 @@ import { KPICard, KPIRow } from "@/components/patterns/KPICard";
 import { Filter, PageActions } from "@/components/patterns/PageActions";
 import { EmptyState, ItemRow } from "@/components/patterns/ItemRow";
 import { ItemDialog } from "@/components/patterns/ItemDialog";
+import { JsonDialog } from "@/components/patterns/JsonDialog";
 import { TabNavigation, type Tab } from "@/components/ui/TabNavigation";
 import { PAGE_SIZE, Pager } from "@/components/ui/Pager";
 
@@ -65,6 +67,7 @@ export default function EverythingPage() {
   const [kind, setKind] = useState("all");
   const [page, setPage] = useState(0);
   const [adding, setAdding] = useState(false);
+  const [json, setJson] = useState(false);
 
   const inTab = useMemo(
     () =>
@@ -188,7 +191,10 @@ export default function EverythingPage() {
           </Button>
         )}
         <Button onClick={download} disabled={shown.length === 0}>
-          <Download size={15} /> Export {shown.length}
+          <Download size={15} /> CSV
+        </Button>
+        <Button onClick={() => setJson(true)}>
+          <Braces size={15} /> JSON
         </Button>
         <Button variant="primary" onClick={() => setAdding(true)}>
           <Plus size={15} /> Add to the year
@@ -221,6 +227,7 @@ export default function EverythingPage() {
       </Card>
 
       <ItemDialog open={adding} editing={null} onClose={() => setAdding(false)} />
+      <JsonDialog open={json} subjects={shown} startOn="export" onClose={() => setJson(false)} />
     </>
   );
 }
