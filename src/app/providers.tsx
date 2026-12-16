@@ -8,8 +8,8 @@
  */
 
 import { useEffect } from "react";
-import { CalendarDays } from "lucide-react";
 import { PlanProvider, usePlan } from "@/lib/plan-store";
+import { AnnoMark } from "@/components/AnnoMark";
 import { SignInGate } from "@/components/SignInGate";
 import { AppShell } from "@/components/layout/AppShell";
 
@@ -17,9 +17,7 @@ function Booting() {
   return (
     <div className="grid min-h-screen place-items-center bg-[#1A2E5A]">
       <div className="flex flex-col items-center gap-3 text-white/70">
-        <div className="yp-pulse grid h-11 w-11 place-items-center rounded-xl bg-white/10">
-          <CalendarDays size={22} />
-        </div>
+        <span className="yp-pulse text-white/80"><AnnoMark size={46} plate={false} /></span>
         <span className="text-[13px] font-medium">Opening your year</span>
       </div>
     </div>

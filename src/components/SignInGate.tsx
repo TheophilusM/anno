@@ -13,7 +13,8 @@
  */
 
 import { useState } from "react";
-import { CalendarDays, FolderLock, Eye, ShieldCheck } from "lucide-react";
+import { FolderLock, Eye, ShieldCheck } from "lucide-react";
+import { AnnoMark } from "@/components/AnnoMark";
 import { usePlan } from "@/lib/plan-store";
 
 function GoogleMark() {
@@ -67,9 +68,7 @@ export function SignInGate() {
       <div className="mx-auto grid min-h-screen max-w-[1100px] items-center gap-10 px-6 py-14 lg:grid-cols-[1.05fr_1fr] lg:gap-16">
         <div className="text-white">
           <div className="flex items-center gap-2.5">
-            <div className="grid h-10 w-10 place-items-center rounded-xl bg-white/10">
-              <CalendarDays size={21} />
-            </div>
+            <AnnoMark size={34} plate={false} />
             <span className="text-[17px] font-bold tracking-tight">Anno</span>
           </div>
 
