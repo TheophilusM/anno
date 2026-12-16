@@ -249,7 +249,9 @@ export const FAQ: Section[] = [
       {
         q: "Is this free? What is the catch?",
         a: [
-          "Free, and there is no catch in the sense you are checking for. There is no paid tier planned, no ads, no analytics, no telemetry, and nothing is sold - there is nothing to sell, because I do not hold anything.",
+          "Free, and there is no catch in the sense you are checking for. No paid tier planned, no ads, and nothing is sold - there is nothing to sell, because I do not hold anything of yours.",
+          "Two things do measure something, and I would rather name them than let you find them in the source. Vercel Web Analytics counts page views, and Speed Insights measures how quickly pages load. Both are cookieless, neither follows you to other sites, and neither can see a plan - what they report is that a page was opened, roughly from where, and how fast it rendered.",
+          "Nothing about what is in your year reaches them, because your plans never travel anywhere except between your browser and your own Google account. That is the part that matters, and it is enforced by there being no server to send them to.",
           "It costs me almost nothing to run precisely because there is no server and no storage. You are using your own Drive and, if you turn the assistant on, your own Gemini quota.",
         ],
       },
