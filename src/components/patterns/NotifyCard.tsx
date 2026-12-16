@@ -19,12 +19,15 @@ export function Reminders() {
 
   useEffect(() => {
     if (status !== "ready") return;
-    const run = () => tell(plan.items);
+    // A suspended tab may have missed the scheduled minute.
+    const run = () => { void tell(plan.items).catch(() => undefined); };
     run();
-    // Half an hour is often enough to catch a day rolling over on a machine
-    // left open, and rare enough not to matter.
-    const timer = setInterval(run, 30 * 60 * 1000);
-    return () => clearInterval(timer);
+    const timer = setInterval(run, 60_000);
+    window.addEventListener("focus", run);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", run);
+    };
   }, [plan.items, status]);
 
   return null;
@@ -33,10 +36,19 @@ export function Reminders() {
 export function NotifyCard() {
   const { plan } = usePlan();
   const [state, setState] = useState<ReturnType<typeof notifyState>>("off");
+  const [message, setMessage] = useState("");
 
   useEffect(() => setState(notifyState()), []);
 
-  const coming = dueNow(plan.items).length;
+  async function check() {
+    try {
+      await tell(plan.items);
+      const due = dueNow(plan.items);
+      setMessage(due.length ? due.map((i) => i.title).join(", ") : "No reminders due right now.");
+    } catch {
+      setMessage("This browser could not show a notification. Check your notification settings.");
+    }
+  }
 
   return (
     <Card>
@@ -55,20 +67,16 @@ export function NotifyCard() {
         <div className="flex items-start gap-3">
           <CalendarClock size={16} className="mt-0.5 shrink-0 text-primary" />
           <p className="text-[13px] leading-[1.7] text-muted-foreground">
-            The reminder you set on an item travels with it into Google Calendar, and Google
-            alerts your phone. That is the one that reaches you with the screen off, and it
-            works because it is not this app doing it - it is an app you already have
-            installed and already let interrupt you.
+            For alerts when Anno is closed, add the plan to your calendar and enable
+            notifications there. Update the calendar event after changing a reminder.
           </p>
         </div>
 
         <div className="mt-4 flex items-start gap-3">
           <Bell size={16} className="mt-0.5 shrink-0 text-primary" />
           <p className="text-[13px] leading-[1.7] text-muted-foreground">
-            Below that, Anno can raise its own notification for what is due today while it is
-            open or installed. What it cannot do is reach you when it is closed. That needs a
-            server holding a push subscription, and Anno does not have one - which is the same
-            decision that keeps your data out of anyone else&apos;s hands.
+            While Anno is open it checks reminders in the selected year. If your tab was
+            asleep, you can still get the alert later that day. Completed plans stay quiet.
           </p>
         </div>
 
@@ -93,23 +101,18 @@ export function NotifyCard() {
             </Button>
             <Button
               variant="outline"
-              onClick={() => {
-                const n = tell(plan.items);
-                if (n === 0) new Notification("Nothing due", { body: "Today is clear." });
-              }}
+              onClick={() => void check()}
             >
-              Show me now
+              Check reminders
             </Button>
-            <span className="text-[12.5px] text-muted-foreground">
-              {coming} in the next week
-            </span>
+            {message && <p role="status" className="text-[12.5px] text-muted-foreground">{message}</p>}
           </div>
         ) : (
           <Button
             variant="primary"
             className="mt-5"
             onClick={async () => {
-              await turnOn();
+              if (await turnOn()) await check();
               setState(notifyState());
             }}
           >

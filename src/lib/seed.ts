@@ -75,7 +75,7 @@ export function seedYear(year: number): YearPlan {
         spent: 0,
         people: [],
         note: "Two hours after the kids are down. Protect it. If a week gets eaten, make it up on the Saturday rather than skipping.",
-        remind: "Every Tuesday and Thursday, 8pm",
+        remind: "1 day before",
       }),
       item({
         kind: "celebration",
@@ -88,7 +88,7 @@ export function seedYear(year: number): YearPlan {
         spent: 120,
         people: ["Tendai", "Rumbi", "Gogo"],
         note: "Keep it small this year. He asked for a dinosaur cake and the trampoline place, so book the slot early - February half term fills up.",
-        remind: "2 weeks before, then 2 days before",
+        remind: "2 weeks before",
         checklist: [
           ["Book the trampoline slot", true],
           ["Order the cake", true],
@@ -109,7 +109,7 @@ export function seedYear(year: number): YearPlan {
         spent: 1850,
         people: ["Rumbi", "Tendai", "Anesu"],
         note: "Flying out of Harare, Saturday to Saturday. Half term overlaps so the kids miss nothing. Still deciding between the apartment in town and the place in Muizenberg - Muizenberg is cheaper but we would need a car the whole week.",
-        remind: "1 month before",
+        remind: "4 weeks before",
         checklist: [
           ["Book flights", true],
           ["Renew Anesu's passport", true],
@@ -131,7 +131,7 @@ export function seedYear(year: number): YearPlan {
         spent: 400,
         people: ["Mr Chuma"],
         note: "Slab is down. Walls and roof over the Easter break, then wiring and plaster through May. Not in a rush, but it should be usable by winter.",
-        remind: "Monthly check-in",
+        remind: "1 week before",
         checklist: [
           ["Get three quotes for the roof", true],
           ["Order timber", false],
@@ -150,7 +150,7 @@ export function seedYear(year: number): YearPlan {
         spent: 0,
         people: [],
         note: "Booked for a Thursday morning. The study blocks in January are what pay for this one.",
-        remind: "1 month before",
+        remind: "4 weeks before",
         checklist: [
           ["Book the exam slot", false],
           ["Finish the course", false],
@@ -168,7 +168,7 @@ export function seedYear(year: number): YearPlan {
         spent: 0,
         people: [],
         note: "Both fall in the same month. Shop the insurance rather than letting it auto-renew.",
-        remind: "3 weeks before",
+        remind: "2 weeks before",
         checklist: [["Get two insurance quotes", false], ["Book the service", false]],
       }),
       item({
@@ -183,7 +183,7 @@ export function seedYear(year: number): YearPlan {
         spent: 0,
         people: ["Rumbi"],
         note: "Ten years is worth more than dinner. Two nights away, kids with Gogo. Start looking in April, not August.",
-        remind: "4 months before",
+        remind: "4 weeks before",
         checklist: [
           ["Ask Gogo about the weekend", false],
           ["Shortlist three places", false],
@@ -200,7 +200,7 @@ export function seedYear(year: number): YearPlan {
         spent: 0,
         people: ["Rumbi", "Tendai", "Anesu"],
         note: "Three nights at the cottage if it is free.",
-        remind: "1 month before",
+        remind: "4 weeks before",
         checklist: [["Check cottage availability", false]],
       }),
     ],

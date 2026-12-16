@@ -23,7 +23,8 @@
  *    left open all day, honest about its limits everywhere else.
  */
 
-import { day } from "./format";
+import { format, isSameDay, parseISO, subDays, subMinutes } from "date-fns";
+import { leadMinutes } from "./reminders";
 import type { Item } from "./types";
 
 const SEEN_KEY = "anno.told";
@@ -53,14 +54,18 @@ export function turnOff(): void {
   localStorage.removeItem(ON_KEY);
 }
 
-/** Items happening today, or inside the next week and not yet mentioned. */
 export function dueNow(items: Item[], now = new Date()): Item[] {
-  const todayKey = now.toISOString().slice(0, 10);
   return items.filter((i) => {
-    const start = day(i.date);
-    const days = Math.round((start.getTime() - now.getTime()) / 86400000);
-    if (i.date === todayKey) return true;
-    return days > 0 && days <= 7;
+    if (i.completedAt) return false;
+    const lead = leadMinutes(i.remind);
+    if (lead === null) return false;
+    const timed = i.time && !i.end;
+    const start = parseISO(timed ? `${i.date}T${i.time}` : i.date);
+    const trigger = !timed && lead % 1440 === 0
+      ? subDays(start, lead / 1440)
+      : subMinutes(start, lead);
+    if (timed && now.getTime() >= start.getTime() + (i.minutes ?? 60) * 60000) return false;
+    return isSameDay(trigger, now) && now >= trigger;
   });
 }
 
@@ -69,54 +74,29 @@ export function dueNow(items: Item[], now = new Date()): Item[] {
  * working day would raise the same reminder again, which is how a person turns
  * notifications off and never turns them back on.
  */
-function alreadyTold(key: string): boolean {
+export async function tell(items: Item[]): Promise<number> {
+  if (notifyState() !== "on") return 0;
+  const now = new Date();
+  const today = format(now, "yyyy-MM-dd");
   const raw = localStorage.getItem(SEEN_KEY);
   const told = raw ? (JSON.parse(raw) as Record<string, string>) : {};
-  const today = new Date().toISOString().slice(0, 10);
-  if (told[key] === today) return true;
-  told[key] = today;
-  // Yesterday's record is of no use to anybody.
+  const key = (i: Item) => `${i.id}|${i.date}|${i.time ?? ""}|${i.remind}`;
+  const due = dueNow(items, now).filter((i) => told[key(i)] !== today);
+  if (!due.length) return 0;
   for (const [k, v] of Object.entries(told)) if (v !== today) delete told[k];
+
+  // Some mobile browsers can only display a notification through a service worker.
+  const registration = await navigator.serviceWorker?.getRegistration().catch(() => undefined);
+  const first = due[0];
+  const title = due.length > 1 ? `${due.length} reminders` : first.title;
+  const date = first.date === today ? "Today" : format(parseISO(first.date), "d MMM");
+  const body = due.length > 1
+    ? due.slice(0, 4).map((i) => i.title).join(", ")
+    : date + (first.time ? ` at ${first.time}` : "") + (first.where ? `, ${first.where}` : "");
+  const options = { body, icon: "/icons/icon-192.png", tag: first.id };
+  if (registration?.active) await registration.showNotification(title, options);
+  else new Notification(title, options);
+  for (const i of due) told[key(i)] = today;
   localStorage.setItem(SEEN_KEY, JSON.stringify(told));
-  return false;
-}
-
-export function tell(items: Item[]): number {
-  if (notifyState() !== "on") return 0;
-  const due = dueNow(items);
-  if (due.length === 0) return 0;
-
-  const todayKey = new Date().toISOString().slice(0, 10);
-  const today = due.filter((i) => i.date === todayKey);
-  const soon = due.filter((i) => i.date !== todayKey);
-
-  let raised = 0;
-
-  for (const i of today) {
-    if (alreadyTold(i.id)) continue;
-    new Notification(i.title, {
-      body: i.time ? `Today at ${i.time}${i.where ? `, ${i.where}` : ""}` : "Today",
-      icon: "/icons/icon-192.png",
-      tag: i.id,
-    });
-    raised++;
-  }
-
-  /*
-   * The week ahead goes out as one notification rather than six. Six is not
-   * information, it is an interruption with a list in it.
-   */
-  if (soon.length > 0 && !alreadyTold("week-ahead")) {
-    new Notification(`${soon.length} coming up this week`, {
-      body: soon
-        .slice(0, 4)
-        .map((i) => i.title)
-        .join(", "),
-      icon: "/icons/icon-192.png",
-      tag: "anno-week",
-    });
-    raised++;
-  }
-
-  return raised;
+  return due.length;
 }
