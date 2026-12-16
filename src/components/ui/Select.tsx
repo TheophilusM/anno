@@ -14,9 +14,15 @@
  * Keyboard behaviour is the part worth getting right, because it is the part
  * people only notice when it is missing: arrows move, Home and End jump,
  * Enter picks, Escape closes and puts focus back on the button.
+ *
+ * The menu can be wider than the control that opened it, since an option's
+ * label is often longer than the chosen one. Left-aligned that runs off the
+ * screen for anything sitting near the right edge - the year picker in the
+ * top bar being the obvious one - so it measures first and hangs off the
+ * right instead when there is no room.
  */
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -43,8 +49,10 @@ export function Select({
 }) {
   const [open, setOpen] = useState(false);
   const [cursor, setCursor] = useState(0);
+  const [flip, setFlip] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLUListElement>(null);
   const listId = useId();
 
   const chosen = options.find((o) => o.value === value) ?? null;
@@ -98,6 +106,18 @@ export function Select({
     }
   }
 
+  /*
+   * Before paint, so the menu never shows in the wrong place first. The 8px
+   * is the breathing room a menu flush against the window edge looks like it
+   * is missing.
+   */
+  useLayoutEffect(() => {
+    if (!open) return;
+    const el = menu.current;
+    if (!el) return;
+    setFlip(el.getBoundingClientRect().right > window.innerWidth - 8);
+  }, [open]);
+
   return (
     <div ref={box} className={cn("relative", className)}>
       <button
@@ -128,11 +148,15 @@ export function Select({
 
       {open && (
         <ul
+          ref={menu}
           id={listId}
           role="listbox"
           tabIndex={-1}
           onKeyDown={keys}
-          className="absolute z-50 mt-1.5 max-h-[280px] w-full min-w-[9rem] overflow-y-auto rounded-xl border border-border bg-popover p-1 shadow-xl yp-rise"
+          className={cn(
+            "absolute z-50 mt-1.5 max-h-[280px] w-full min-w-[9rem] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-border bg-popover p-1 shadow-xl yp-rise",
+            flip ? "right-0" : "left-0",
+          )}
         >
           {options.map((o, i) => {
             const on = o.value === value;
