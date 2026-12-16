@@ -182,3 +182,36 @@ test("a failed update never creates a second share and internal identifiers stay
     assert.equal(key in snapshot, false);
   }
 });
+
+test("device reminders use the local day, selected lead time and completion status", () => {
+  const { dueNow } = load("lib/notify");
+  const allDay = { ...item, time: null };
+  const week = { ...item, date: "2027-02-24", remind: "1 week before" };
+  const soon = { ...item, remind: "15 minutes before" };
+  const rows = [allDay, week, soon, item, { ...item, remind: "none" }, { ...item, completedAt: "done" }];
+  assert.deepEqual(dueNow(rows, new Date(2027, 1, 17, 0, 1)), [allDay]);
+  assert.deepEqual(dueNow(rows, new Date(2027, 1, 17, 7, 45)), [allDay, soon]);
+  assert.deepEqual(dueNow(rows, new Date(2027, 1, 17, 8)), [allDay, week, soon, item]);
+  assert.deepEqual(dueNow(rows, new Date(2027, 1, 17, 23, 55)), [allDay, week]);
+});
+
+test("device reminders record successful notifications once and allow retry after failure", async () => {
+  const { tell } = load("lib/notify");
+  const { format } = require("date-fns");
+  const today = { ...item, date: format(new Date(), "yyyy-MM-dd"), time: null };
+  localStorage.setItem("anno.notify", "1");
+  global.window = { Notification: { permission: "granted" } };
+  global.Notification = window.Notification;
+  let attempt = 0;
+  const serviceWorker = { getRegistration: async () => ({
+    active: true,
+    async showNotification() {
+      if (++attempt === 1) throw new Error("Not ready");
+    },
+  }) };
+  Object.defineProperty(globalThis, "navigator", { value: { serviceWorker }, configurable: true });
+  await assert.rejects(tell([today]), /Not ready/);
+  assert.equal(await tell([today]), 1);
+  assert.equal(await tell([today]), 0);
+  assert.equal(attempt, 2);
+});

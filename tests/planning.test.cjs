@@ -91,6 +91,18 @@ test("ending a series drops untouched copies but keeps payments and linked plans
   assert.equal(kept[0].repeat, "none");
 });
 
+test("an edit carries into a previously opened year without losing an exception", () => {
+  const items = expandMonthly([rent]);
+  const earlier = updateSeries(items, items[2].id, { budget: 550, date: "2027-03-28" });
+  const later = missingIn(2028, [], items);
+  later[2] = updateOccurrence(later[2], { budget: 100 });
+  const revised = reconcileSeries(later, earlier);
+  assert.equal(revised[0].budget, 550);
+  assert.equal(revised[0].date, "2028-01-28");
+  assert.equal(revised[2].budget, 100);
+  assert.equal(reconcileSeries(revised, earlier), revised);
+});
+
 test("an expired date is never proof of completion", () => {
   const today = new Date(2027, 0, 10);
   assert.equal(itemStatus(fees, today), "Overdue");
