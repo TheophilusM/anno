@@ -3,65 +3,111 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * Two themes off one set of names. The dark one is the planner's own - the
+ * grey-blue of the prototype, not black - and the light one is a cool paper
+ * rather than white, because a year of plans is read for a long time in one
+ * sitting and flat white is tiring.
+ *
+ * Blue carries the app, but a brighter one than the house navy. Navy is right
+ * for a bank; a year you chose for yourself should not look like a statement.
+ * Amber is the second colour and stays rare, so it still means something when
+ * it turns up.
+ */
 :root {
+  /*
+   * On the root, not on body. Chrome force-darkens a page it thinks has no
+   * theme of its own when the system is dark, so a light theme would come out
+   * inverted on a machine set to dark - a bug nobody running a light desktop
+   * would ever see.
+   */
+  color-scheme: light;
   --font-size: 16px;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: #1a2e5a;
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: #1a2e5a;
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: #1a2e5a;
-  --destructive: oklch(0.577 0.245 27.325);
+
+  --background: #f2f5fb;
+  --foreground: #141a26;
+  --card: #ffffff;
+  --card-foreground: #141a26;
+  --popover: #ffffff;
+  --popover-foreground: #141a26;
+
+  --primary: #3b6cf6;
+  --primary-foreground: #ffffff;
+  --primary-soft: #eaf0ff;
+
+  --secondary: #e8edf8;
+  --secondary-foreground: #27324a;
+
+  --muted: #eef2f9;
+  --muted-foreground: #5f6d85;
+  --accent: #e8a33d;
+  --accent-foreground: #41290a;
+
+  --destructive: #e4495a;
   --destructive-foreground: #ffffff;
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --input-background: #f3f3f5;
-  --ring: oklch(0.708 0 0);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: #1a2e5a;
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: #1a2e5a;
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.809 0.105 251.813);
-  --chart-2: oklch(0.623 0.214 259.815);
-  --chart-3: oklch(0.546 0.245 262.881);
-  --chart-4: oklch(0.488 0.243 264.376);
-  --chart-5: oklch(0.424 0.199 265.638);
+  --success: #15a97a;
+  --warning: #e8a33d;
+  --info: #3b8ef0;
+
+  --border: #dfe5f1;
+  --input: #dfe5f1;
+  --input-background: #f7f9fd;
+  --ring: #3b6cf6;
+
+  /* The rail. Deep in both themes - it is the frame, not the page. */
+  --sidebar: #141a2a;
+  --sidebar-foreground: #e6eaf4;
+  --sidebar-muted: #8e99b4;
+  --sidebar-active: #3b6cf6;
+  --sidebar-border: #232c43;
+
+  --chart-1: #3b6cf6;
+  --chart-2: #15a97a;
+  --chart-3: #e8a33d;
+  --chart-4: #8b7df0;
+  --chart-5: #e4495a;
+
   --radius: 0.625rem;
   --font-sans: "Geist Variable", sans-serif;
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: #1a2e5a;
-  --card-foreground: oklch(0.985 0 0);
-  --popover: #1a2e5a;
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: #1a2e5a;
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --sidebar: #1a2e5a;
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
+  color-scheme: dark;
+  --background: #0f1218;
+  --foreground: #e8eaef;
+  --card: #171b23;
+  --card-foreground: #e8eaef;
+  --popover: #1e232d;
+  --popover-foreground: #e8eaef;
+
+  --primary: #5b8bff;
+  --primary-foreground: #0b1020;
+  --primary-soft: #1b2340;
+
+  --secondary: #1e232d;
+  --secondary-foreground: #d6dae3;
+
+  --muted: #1b2029;
+  --muted-foreground: #949cab;
+  --accent: #e8a33d;
+  --accent-foreground: #1a1206;
+
+  --destructive: #f2606f;
+  --destructive-foreground: #1a0a0d;
+  --success: #45c895;
+  --warning: #e8a33d;
+  --info: #6aa6e8;
+
+  --border: #272d3a;
+  --input: #272d3a;
+  --input-background: #1b2029;
+  --ring: #5b8bff;
+
+  --sidebar: #0b0e14;
+  --sidebar-foreground: #e8eaef;
+  --sidebar-muted: #7e8798;
+  --sidebar-active: #5b8bff;
+  --sidebar-border: #1d2330;
 }
 
 @theme inline {
@@ -87,6 +133,12 @@
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-primary-soft: var(--primary-soft);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -126,11 +178,8 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #b6bbc3;
+  background: color-mix(in srgb, var(--muted-foreground) 40%, transparent);
   border-radius: 999px;
-}
-.dark ::-webkit-scrollbar-thumb {
-  background: var(--muted);
 }
 
 @utility no-scrollbar {

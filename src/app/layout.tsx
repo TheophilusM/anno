@@ -12,15 +12,25 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#1A2E5A",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#3b6cf6" },
+    { media: "(prefers-color-scheme: dark)", color: "#0f1218" },
+  ],
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
 };
 
+import { BOOT_SCRIPT } from "@/lib/theme";
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        {/* Before first paint, or a dark-mode user gets a white flash on every load. */}
+        <meta name="color-scheme" content="light dark" />
+        <script dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} />
+      </head>
       <body>
         <Providers>{children}</Providers>
       </body>
