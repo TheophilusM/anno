@@ -28,7 +28,8 @@ import {
 import { KIND_COLOR } from "@/lib/colors";
 import { usePlan } from "@/lib/plan-store";
 import { cn } from "@/lib/utils";
-import { Button, Input, Label, Select, Textarea } from "@/components/ui/primitives";
+import { Button, Input, Label, Textarea } from "@/components/ui/primitives";
+import { Select } from "@/components/ui/Select";
 
 const REMINDERS = [
   "none",
@@ -102,7 +103,7 @@ export function ItemDialog({
   editing: Item | null;
   onClose: () => void;
 }) {
-  const { year, addItem, patchItem } = usePlan();
+  const { year, addItemForDate, patchItem } = usePlan();
   const [draft, setDraft] = useState<Draft>(() => toDraft(editing, year));
 
   useEffect(() => {
@@ -144,28 +145,28 @@ export function ItemDialog({
       remind: draft.remind,
     };
     if (editing) patchItem(editing.id, shared);
-    else addItem({ ...shared, checklist: [], links: [] });
+    else void addItemForDate({ ...shared, checklist: [], links: [] });
     onClose();
   }
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-0 backdrop-blur-sm sm:items-center sm:p-5"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#0b0e14]/60 p-0 backdrop-blur-sm sm:items-center sm:p-5"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <form
         onSubmit={submit}
-        className="yp-rise max-h-[92vh] w-full max-w-[560px] overflow-y-auto rounded-t-[16px] border border-primary/20 bg-white shadow-2xl sm:rounded-[14px]"
+        className="yp-rise max-h-[92vh] w-full max-w-[560px] overflow-y-auto rounded-t-[16px] border border-primary/20 bg-card shadow-2xl sm:rounded-[14px]"
       >
-        <div className="sticky top-0 flex items-center justify-between border-b border-primary/10 bg-white px-5 py-4">
-          <h2 className="text-[15px] font-bold tracking-tight text-slate-900">
+        <div className="sticky top-0 flex items-center justify-between border-b border-primary/10 bg-card px-5 py-4">
+          <h2 className="text-[15px] font-bold tracking-tight text-foreground">
             {editing ? "Edit this" : `Add to ${year}`}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="rounded-lg p-1.5 text-muted-foreground/75 hover:bg-muted hover:text-foreground/85"
           >
             <X size={17} />
           </button>
@@ -191,7 +192,7 @@ export function ItemDialog({
                     }
                     className={cn(
                       "flex flex-col items-center gap-1.5 rounded-lg border px-2 py-2.5 text-[12px] font-semibold transition-all",
-                      on ? "text-slate-900" : "border-primary/15 bg-white text-slate-500 hover:bg-slate-50",
+                      on ? "text-foreground" : "border-primary/15 bg-card text-muted-foreground hover:bg-muted",
                     )}
                     style={on ? { borderColor: hex, backgroundColor: `${hex}0F` } : undefined}
                   >
@@ -255,17 +256,15 @@ export function ItemDialog({
               <Label htmlFor="f-category">Category</Label>
               <Select
                 id="f-category"
-                className="w-full"
                 value={draft.category}
-                onChange={(e) => set("category", e.target.value as Category)}
-              >
-                {CATEGORY_KEYS.map((c) => (
-                  <option key={c} value={c}>
-                    {CATEGORIES[c].label}
-                  </option>
-                ))}
-              </Select>
-              <p className="text-[11.5px] leading-snug text-slate-400">
+                onChange={(v) => set("category", v as Category)}
+                options={CATEGORY_KEYS.map((c) => ({
+                  value: c,
+                  label: CATEGORIES[c].label,
+                  hint: CATEGORIES[c].hint,
+                }))}
+              />
+              <p className="text-[11.5px] leading-snug text-muted-foreground/75">
                 {CATEGORIES[draft.category].hint}
               </p>
             </div>
@@ -273,17 +272,15 @@ export function ItemDialog({
               <Label htmlFor="f-weight">How big</Label>
               <Select
                 id="f-weight"
-                className="w-full"
                 value={draft.weight}
-                onChange={(e) => set("weight", e.target.value as Weight)}
-              >
-                {WEIGHT_KEYS.map((w) => (
-                  <option key={w} value={w}>
-                    {WEIGHTS[w].label}
-                  </option>
-                ))}
-              </Select>
-              <p className="text-[11.5px] leading-snug text-slate-400">
+                onChange={(v) => set("weight", v as Weight)}
+                options={WEIGHT_KEYS.map((w) => ({
+                  value: w,
+                  label: WEIGHTS[w].label,
+                  hint: WEIGHTS[w].hint,
+                }))}
+              />
+              <p className="text-[11.5px] leading-snug text-muted-foreground/75">
                 {WEIGHTS[draft.weight].hint}
               </p>
             </div>
@@ -321,14 +318,10 @@ export function ItemDialog({
               <Label htmlFor="f-remind">Remind me</Label>
               <Select
                 id="f-remind"
-                className="w-full"
                 value={draft.remind}
-                onChange={(e) => set("remind", e.target.value)}
-              >
-                {REMINDERS.map((r) => (
-                  <option key={r}>{r}</option>
-                ))}
-              </Select>
+                onChange={(v) => set("remind", v)}
+                options={REMINDERS.map((r) => ({ value: r, label: r }))}
+              />
             </div>
           </div>
 
@@ -344,7 +337,7 @@ export function ItemDialog({
           </div>
         </div>
 
-        <div className="sticky bottom-0 flex justify-end gap-2 border-t border-primary/10 bg-white px-5 py-4">
+        <div className="sticky bottom-0 flex justify-end gap-2 border-t border-primary/10 bg-card px-5 py-4">
           <Button type="button" variant="ghost" onClick={onClose}>
             Cancel
           </Button>

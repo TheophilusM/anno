@@ -21,7 +21,8 @@ import { usePlan } from "@/lib/plan-store";
 import { KINDS, KIND_KEYS, type Item } from "@/lib/types";
 import { KIND_COLOR } from "@/lib/colors";
 import { day, money, nights, progress } from "@/lib/format";
-import { Button, Card, CardHead, Input, Select } from "@/components/ui/primitives";
+import { Button, Card, CardHead, Input } from "@/components/ui/primitives";
+import { Select } from "@/components/ui/Select";
 import { PageBanner } from "@/components/patterns/PageBanner";
 import { KPICard, KPIRow } from "@/components/patterns/KPICard";
 import { Filter, PageActions } from "@/components/patterns/PageActions";
@@ -77,7 +78,6 @@ export default function OverviewPage() {
         title={`${year}, at a glance`}
         description="Everything you have decided about the year in one place. Not a to-do list for today - the shape of the year, and what each thing still needs."
         icon={CalendarRange}
-        stats={{ label: "Committed", value: money(totals.budget) }}
         onRefresh={() => void refresh()}
         isSyncing={sync === "saving"}
       />
@@ -118,14 +118,14 @@ export default function OverviewPage() {
           <div className="space-y-1.5">
             <label
               htmlFor="ov-search"
-              className="block text-[11px] font-semibold uppercase tracking-wider text-[#69839B]"
+              className="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
             >
               Search
             </label>
             <div className="relative">
               <Search
                 size={15}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground/75"
               />
               <Input
                 id="ov-search"
@@ -139,14 +139,16 @@ export default function OverviewPage() {
         }
       >
         <Filter label="Kind" htmlFor="ov-kind">
-          <Select id="ov-kind" value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="all">All kinds</option>
-            {KIND_KEYS.map((k) => (
-              <option key={k} value={k}>
-                {KINDS[k].label}
-              </option>
-            ))}
-          </Select>
+          <Select
+            id="ov-kind"
+            value={kind}
+            onChange={setKind}
+            className="w-44"
+            options={[
+              { value: "all", label: "All kinds" },
+              ...KIND_KEYS.map((k) => ({ value: k, label: KINDS[k].label })),
+            ]}
+          />
         </Filter>
         {filtersOn > 0 && (
           <Button
@@ -221,23 +223,23 @@ function NeedRow({ item, text }: { item: Item; text: string }) {
       className="block border-b border-primary/5 py-3 last:border-b-0"
     >
       <div className="flex items-start gap-2.5">
-        <CircleCheck size={15} className="mt-0.5 shrink-0 text-slate-300" />
+        <CircleCheck size={15} className="mt-0.5 shrink-0 text-muted-foreground/50" />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-semibold text-slate-800">{text}</div>
-          <div className="mt-0.5 flex items-center gap-2 text-[11.5px] text-slate-500">
+          <div className="truncate text-[13px] font-semibold text-foreground">{text}</div>
+          <div className="mt-0.5 flex items-center gap-2 text-[11.5px] text-muted-foreground">
             <span className="truncate">{item.title}</span>
             <span className="shrink-0 tabular-nums">
               {p.done}/{p.total}
             </span>
           </div>
-          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100">
+          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
             <div
               className="h-full rounded-full transition-all"
               style={{ width: `${p.pct}%`, backgroundColor: hex }}
             />
           </div>
         </div>
-        <span className="shrink-0 text-[11px] font-semibold tabular-nums text-slate-400">
+        <span className="shrink-0 text-[11px] font-semibold tabular-nums text-muted-foreground/75">
           {day(item.date).getDate()} {["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][day(item.date).getMonth()]}
         </span>
       </div>

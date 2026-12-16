@@ -32,7 +32,8 @@ import {
   type RemoteCalendar,
 } from "@/lib/calendar";
 import { cn } from "@/lib/utils";
-import { Button, Select } from "@/components/ui/primitives";
+import { Button } from "@/components/ui/primitives";
+import { Select } from "@/components/ui/Select";
 
 type Stage = "pick" | "loading" | "review" | "done";
 
@@ -110,10 +111,10 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-0 backdrop-blur-sm sm:items-center sm:p-5"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#0b0e14]/60 p-0 backdrop-blur-sm sm:items-center sm:p-5"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="yp-rise flex max-h-[92vh] w-full max-w-[640px] flex-col overflow-hidden rounded-t-[16px] border border-primary/20 bg-white shadow-2xl sm:rounded-[14px]">
+      <div className="yp-rise flex max-h-[92vh] w-full max-w-[640px] flex-col overflow-hidden rounded-t-[16px] border border-primary/20 bg-card shadow-2xl sm:rounded-[14px]">
         <div className="flex items-center justify-between border-b border-primary/10 px-5 py-4">
           <div className="flex items-center gap-2.5">
             {stage === "review" && (
@@ -121,19 +122,19 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
                 type="button"
                 onClick={() => setStage("pick")}
                 aria-label="Back"
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="rounded-lg p-1 text-muted-foreground/75 hover:bg-muted hover:text-foreground/85"
               >
                 <ChevronLeft size={17} />
               </button>
             )}
-            <div className="rounded-lg bg-[#10B981]/10 p-1.5 text-[#10B981]">
+            <div className="rounded-lg bg-[var(--success)]/10 p-1.5 text-[var(--success)]">
               <CalendarSync size={16} />
             </div>
             <div>
-              <h2 className="text-[15px] font-bold tracking-tight text-slate-900">
+              <h2 className="text-[15px] font-bold tracking-tight text-foreground">
                 Pull from Google Calendar
               </h2>
-              <p className="text-[11.5px] text-slate-500">
+              <p className="text-[11.5px] text-muted-foreground">
                 {stage === "review"
                   ? `${fresh.length} new, ${already.length} already here`
                   : `Events that fall in ${year}`}
@@ -144,7 +145,7 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="rounded-lg p-1.5 text-muted-foreground/75 hover:bg-muted hover:text-foreground/85"
           >
             <X size={17} />
           </button>
@@ -160,12 +161,12 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
 
           {stage === "pick" && (
             <>
-              <p className="mb-3 text-[12.5px] leading-relaxed text-slate-500">
+              <p className="mb-3 text-[12.5px] leading-relaxed text-muted-foreground">
                 Which calendars should Anno look at? Your own Anno calendar is left out, so
                 what this app wrote never comes back in as something new.
               </p>
               {!calendars ? (
-                <div className="flex items-center gap-2 py-8 text-[13px] text-slate-400">
+                <div className="flex items-center gap-2 py-8 text-[13px] text-muted-foreground/75">
                   <Loader2 size={15} className="animate-spin" /> Finding your calendars
                 </div>
               ) : (
@@ -173,11 +174,11 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
                   {calendars.map((c) => (
                     <label
                       key={c.id}
-                      className="flex cursor-pointer items-center gap-3 rounded-lg border border-primary/15 px-3.5 py-2.5 hover:bg-slate-50"
+                      className="flex cursor-pointer items-center gap-3 rounded-lg border border-primary/15 px-3.5 py-2.5 hover:bg-muted"
                     >
                       <input
                         type="checkbox"
-                        className="h-4 w-4 accent-[#1A2E5A]"
+                        className="h-4 w-4 accent-[var(--primary)]"
                         checked={chosen.has(c.id)}
                         onChange={() => toggle(chosen, c.id, setChosen)}
                       />
@@ -187,11 +188,11 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
                           style={{ backgroundColor: c.colour }}
                         />
                       )}
-                      <span className="truncate text-[13px] font-medium text-slate-700">
+                      <span className="truncate text-[13px] font-medium text-foreground/85">
                         {c.name}
                       </span>
                       {c.primary && (
-                        <span className="ml-auto shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-500">
+                        <span className="ml-auto shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10.5px] font-semibold text-muted-foreground">
                           main
                         </span>
                       )}
@@ -203,7 +204,7 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
           )}
 
           {stage === "loading" && (
-            <div className="flex items-center gap-2 py-16 text-[13px] text-slate-400">
+            <div className="flex items-center gap-2 py-16 text-[13px] text-muted-foreground/75">
               <Loader2 size={15} className="animate-spin" /> Reading {year}
             </div>
           )}
@@ -212,11 +213,11 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
             <>
               {fresh.length === 0 ? (
                 <div className="py-12 text-center">
-                  <CheckCircle2 size={32} className="mx-auto text-[#10B981]" />
-                  <div className="mt-3 text-[14px] font-semibold text-slate-800">
+                  <CheckCircle2 size={32} className="mx-auto text-[var(--success)]" />
+                  <div className="mt-3 text-[14px] font-semibold text-foreground">
                     Nothing new to bring in
                   </div>
-                  <p className="mx-auto mt-1.5 max-w-[42ch] text-[13px] leading-relaxed text-slate-500">
+                  <p className="mx-auto mt-1.5 max-w-[42ch] text-[13px] leading-relaxed text-muted-foreground">
                     All {already.length} event{already.length === 1 ? "" : "s"} in {year} are
                     already here. Pulling again will keep saying this, which is the point.
                   </p>
@@ -224,12 +225,12 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
               ) : (
                 <>
                   <div className="mb-3 flex items-center justify-between">
-                    <p className="text-[12.5px] text-slate-500">
+                    <p className="text-[12.5px] text-muted-foreground">
                       Untick anything you do not want. The kind is a guess from the wording.
                     </p>
                     <button
                       type="button"
-                      className="text-[12px] font-semibold text-[#3185D9] hover:underline"
+                      className="text-[12px] font-semibold text-[var(--info)] hover:underline"
                       onClick={() =>
                         setTake(
                           take.size === fresh.length
@@ -251,12 +252,12 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
                           key={c.eventId}
                           className={cn(
                             "flex items-center gap-3 rounded-lg border px-3.5 py-2.5",
-                            on ? "border-primary/20 bg-white" : "border-slate-200 bg-slate-50/60 opacity-60",
+                            on ? "border-primary/20 bg-card" : "border-border bg-muted/60 opacity-60",
                           )}
                         >
                           <input
                             type="checkbox"
-                            className="h-4 w-4 shrink-0 accent-[#1A2E5A]"
+                            className="h-4 w-4 shrink-0 accent-[var(--primary)]"
                             checked={on}
                             onChange={() => toggle(take, c.eventId, setTake)}
                           />
@@ -265,10 +266,10 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
                             style={{ backgroundColor: KIND_COLOR[kind] }}
                           />
                           <div className="min-w-0 flex-1">
-                            <div className="truncate text-[13px] font-semibold text-slate-800">
+                            <div className="truncate text-[13px] font-semibold text-foreground">
                               {c.title}
                             </div>
-                            <div className="truncate text-[11.5px] text-slate-500">
+                            <div className="truncate text-[11.5px] text-muted-foreground">
                               {c.date}
                               {c.end ? ` to ${c.end}` : ""} &middot; {c.calendarName}
                               {c.where ? ` &middot; ${c.where}` : ""}
@@ -276,18 +277,14 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
                           </div>
                           <Select
                             aria-label="Kind"
-                            className="h-8 w-32 shrink-0 text-[12px]"
+                            className="w-32 shrink-0"
                             value={kind}
-                            onChange={(e) =>
-                              setKinds({ ...kinds, [c.eventId]: e.target.value as Kind })
-                            }
-                          >
-                            {Object.entries(KINDS).map(([k, v]) => (
-                              <option key={k} value={k}>
-                                {v.label}
-                              </option>
-                            ))}
-                          </Select>
+                            onChange={(v) => setKinds({ ...kinds, [c.eventId]: v as Kind })}
+                            options={Object.entries(KINDS).map(([k, v]) => ({
+                              value: k,
+                              label: v.label,
+                            }))}
+                          />
                         </div>
                       );
                     })}
@@ -297,12 +294,12 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
 
               {already.length > 0 && (
                 <details className="mt-4">
-                  <summary className="cursor-pointer text-[12.5px] font-semibold text-slate-500 hover:text-slate-700">
+                  <summary className="cursor-pointer text-[12.5px] font-semibold text-muted-foreground hover:text-foreground/85">
                     {already.length} already in {year}, skipped
                   </summary>
                   <ul className="mt-2 space-y-1">
                     {already.slice(0, 40).map((c) => (
-                      <li key={c.eventId} className="truncate text-[12px] text-slate-400">
+                      <li key={c.eventId} className="truncate text-[12px] text-muted-foreground/75">
                         {c.date} &middot; {c.title}
                       </li>
                     ))}
@@ -314,11 +311,11 @@ export function CalendarPullDialog({ open, onClose }: { open: boolean; onClose: 
 
           {stage === "done" && (
             <div className="py-12 text-center">
-              <CheckCircle2 size={34} className="mx-auto text-[#10B981]" />
-              <div className="mt-3 text-[14px] font-semibold text-slate-800">
+              <CheckCircle2 size={34} className="mx-auto text-[var(--success)]" />
+              <div className="mt-3 text-[14px] font-semibold text-foreground">
                 {adopted} brought into {year}
               </div>
-              <p className="mx-auto mt-1.5 max-w-[42ch] text-[13px] leading-relaxed text-slate-500">
+              <p className="mx-auto mt-1.5 max-w-[42ch] text-[13px] leading-relaxed text-muted-foreground">
                 Each one remembers the event it came from, so pulling again will skip it.
               </p>
             </div>

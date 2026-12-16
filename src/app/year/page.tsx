@@ -17,7 +17,8 @@ import { usePlan } from "@/lib/plan-store";
 import { KINDS, KIND_KEYS } from "@/lib/types";
 import { KIND_COLOR } from "@/lib/colors";
 import { MONTHS_LONG, day, money } from "@/lib/format";
-import { Button, Input, Select } from "@/components/ui/primitives";
+import { Button, Input } from "@/components/ui/primitives";
+import { Select } from "@/components/ui/Select";
 import { PageBanner } from "@/components/patterns/PageBanner";
 import { Filter, PageActions } from "@/components/patterns/PageActions";
 import { ItemDialog } from "@/components/patterns/ItemDialog";
@@ -50,7 +51,6 @@ export default function YearPage() {
         title="The year"
         description="Where everything falls. The empty months are worth as much as the full ones - they are where the next thing can go."
         icon={Grid2x2}
-        stats={{ label: "Busiest", value: MONTHS_LONG[busiest]!.slice(0, 3) }}
         onRefresh={() => void refresh()}
         isSyncing={sync === "saving"}
       />
@@ -60,14 +60,14 @@ export default function YearPage() {
           <div className="space-y-1.5">
             <label
               htmlFor="yr-search"
-              className="block text-[11px] font-semibold uppercase tracking-wider text-[#69839B]"
+              className="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
             >
               Search
             </label>
             <div className="relative">
               <Search
                 size={15}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground/75"
               />
               <Input
                 id="yr-search"
@@ -81,14 +81,16 @@ export default function YearPage() {
         }
       >
         <Filter label="Kind" htmlFor="yr-kind">
-          <Select id="yr-kind" value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="all">All kinds</option>
-            {KIND_KEYS.map((k) => (
-              <option key={k} value={k}>
-                {KINDS[k].label}
-              </option>
-            ))}
-          </Select>
+          <Select
+            id="yr-kind"
+            value={kind}
+            onChange={setKind}
+            className="w-44"
+            options={[
+              { value: "all", label: "All kinds" },
+              ...KIND_KEYS.map((k) => ({ value: k, label: KINDS[k].label })),
+            ]}
+          />
         </Filter>
         {filtersOn > 0 && (
           <Button
@@ -112,14 +114,14 @@ export default function YearPage() {
           return (
             <div
               key={i}
-              className="flex min-h-[132px] flex-col rounded-[12px] border border-primary/20 bg-white p-3.5 shadow-sm"
+              className="flex min-h-[132px] flex-col rounded-[12px] border border-primary/20 bg-card p-3.5 shadow-sm"
             >
               <div className="mb-2.5 flex items-baseline justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#69839B]">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                   {MONTHS_LONG[i]}
                 </span>
                 {arr.length > 0 && (
-                  <span className="text-[11px] font-semibold tabular-nums text-slate-400">
+                  <span className="text-[11px] font-semibold tabular-nums text-muted-foreground/75">
                     {money(spend)}
                   </span>
                 )}
@@ -133,16 +135,16 @@ export default function YearPage() {
                       <Link
                         key={item.id}
                         href={`/item?id=${item.id}`}
-                        className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/60 px-2.5 py-1.5 transition-colors hover:border-slate-300 hover:bg-white"
+                        className="flex items-center gap-2 rounded-lg border border-border bg-muted/60 px-2.5 py-1.5 transition-colors hover:border-border hover:bg-card"
                       >
                         <span
                           className="h-3.5 w-[3px] shrink-0 rounded-full"
                           style={{ backgroundColor: hex }}
                         />
-                        <span className="truncate text-[12px] font-medium text-slate-700">
+                        <span className="truncate text-[12px] font-medium text-foreground/85">
                           {item.title}
                         </span>
-                        <span className="ml-auto shrink-0 text-[11px] tabular-nums text-slate-400">
+                        <span className="ml-auto shrink-0 text-[11px] tabular-nums text-muted-foreground/75">
                           {day(item.date).getDate()}
                         </span>
                       </Link>
@@ -150,7 +152,7 @@ export default function YearPage() {
                   })}
                 </div>
               ) : (
-                <div className="flex flex-1 items-center text-[12px] text-slate-300">
+                <div className="flex flex-1 items-center text-[12px] text-muted-foreground/50">
                   nothing yet
                 </div>
               )}

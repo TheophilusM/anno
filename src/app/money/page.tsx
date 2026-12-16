@@ -36,7 +36,8 @@ import {
   totals,
 } from "@/lib/budget";
 import { MONTHS_LONG, money } from "@/lib/format";
-import { Button, Card, CardHead, Input, Select } from "@/components/ui/primitives";
+import { Button, Card, CardHead, Input } from "@/components/ui/primitives";
+import { Select } from "@/components/ui/Select";
 import { PageHero } from "@/components/patterns/PageBanner";
 import { KPICard, KPIRow } from "@/components/patterns/KPICard";
 import { Filter, PageActions } from "@/components/patterns/PageActions";
@@ -48,10 +49,10 @@ function Figure({ value, tone }: { value: number; tone?: "good" | "bad" }) {
     <span
       className={
         tone === "bad"
-          ? "tabular-nums font-semibold text-[#E11D48]"
+          ? "tabular-nums font-semibold text-[var(--destructive)]"
           : tone === "good"
-            ? "tabular-nums font-semibold text-[#10B981]"
-            : "tabular-nums font-semibold text-slate-800"
+            ? "tabular-nums font-semibold text-[var(--success)]"
+            : "tabular-nums font-semibold text-foreground"
       }
     >
       {money(value)}
@@ -158,25 +159,23 @@ export default function MoneyPage() {
             <Select
               id="m-budget"
               value={budget?.id ?? ""}
-              onChange={(e) => setChosen(e.target.value)}
-            >
-              {budgets.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {budgetLabel(b, year)}
-                </option>
-              ))}
-            </Select>
+              onChange={setChosen}
+              className="w-48"
+              options={budgets.map((b) => ({ value: b.id, label: budgetLabel(b, year) }))}
+            />
           </Filter>
         )}
         <Filter label="New budget for" htmlFor="m-new">
-          <Select id="m-new" value={newMonth} onChange={(e) => setNewMonth(e.target.value)}>
-            <option value="year">All of {year}</option>
-            {MONTHS_LONG.map((m, i) => (
-              <option key={m} value={String(i + 1)}>
-                {m} {year}
-              </option>
-            ))}
-          </Select>
+          <Select
+            id="m-new"
+            value={newMonth}
+            onChange={setNewMonth}
+            className="w-44"
+            options={[
+              { value: "year", label: `All of ${year}` },
+              ...MONTHS_LONG.map((m, i) => ({ value: String(i + 1), label: `${m} ${year}` })),
+            ]}
+          />
         </Filter>
         <Button variant="primary" onClick={create}>
           <Plus size={15} /> Create it
@@ -210,16 +209,16 @@ export default function MoneyPage() {
           />
 
           {picking && (
-            <div className="border-b border-primary/10 bg-slate-50/60 px-5 py-4">
+            <div className="border-b border-primary/10 bg-muted/60 px-5 py-4">
               <div className="mb-2.5 flex items-center justify-between">
-                <span className="text-[12px] font-semibold uppercase tracking-wider text-[#69839B]">
+                <span className="text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">
                   Items in {periodLabel(budget, year).toLowerCase()} with money on them
                 </span>
                 <button
                   type="button"
                   onClick={() => setPicking(false)}
                   aria-label="Close"
-                  className="rounded p-1 text-slate-400 hover:text-slate-700"
+                  className="rounded p-1 text-muted-foreground/75 hover:text-foreground/85"
                 >
                   <X size={15} />
                 </button>
@@ -233,9 +232,9 @@ export default function MoneyPage() {
                       addLine(budget.id, lineFromItem(i));
                       setPicking(false);
                     }}
-                    className="rounded-lg border border-primary/20 bg-white px-3 py-1.5 text-[12.5px] font-semibold text-slate-700 transition-colors hover:border-primary/40 hover:bg-slate-50"
+                    className="rounded-lg border border-primary/20 bg-card px-3 py-1.5 text-[12.5px] font-semibold text-foreground/85 transition-colors hover:border-primary/40 hover:bg-muted"
                   >
-                    {i.title} <span className="tabular-nums text-slate-400">{money(i.budget)}</span>
+                    {i.title} <span className="tabular-nums text-muted-foreground/75">{money(i.budget)}</span>
                   </button>
                 ))}
               </div>
@@ -249,7 +248,7 @@ export default function MoneyPage() {
             />
           ) : (
             <>
-              <div className="hidden border-b border-primary/10 px-5 py-2 text-[11px] font-semibold uppercase tracking-wider text-[#69839B] sm:grid sm:grid-cols-[28px_1fr_120px_120px_90px_32px] sm:gap-3">
+              <div className="hidden border-b border-primary/10 px-5 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground sm:grid sm:grid-cols-[28px_1fr_120px_120px_90px_32px] sm:gap-3">
                 <span />
                 <span>Line</span>
                 <span className="text-right">Planned</span>
@@ -268,7 +267,7 @@ export default function MoneyPage() {
                   >
                     <input
                       type="checkbox"
-                      className="h-4 w-4 accent-[#1A2E5A]"
+                      className="h-4 w-4 accent-[var(--primary)]"
                       checked={l.done}
                       disabled={linked && (l.item?.checklist.length ?? 0) > 0}
                       onChange={(e) => patchLine(budget.id, l.id, { done: e.target.checked })}
@@ -278,10 +277,10 @@ export default function MoneyPage() {
                     {linked ? (
                       <Link
                         href={`/item?id=${l.itemId}`}
-                        className="truncate text-[13.5px] font-semibold text-[#1A2E5A] hover:underline"
+                        className="truncate text-[13.5px] font-semibold text-primary hover:underline"
                       >
                         {l.label}
-                        <span className="ml-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        <span className="ml-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/75">
                           linked
                         </span>
                       </Link>
@@ -337,7 +336,7 @@ export default function MoneyPage() {
                         type="button"
                         onClick={() => removeLine(budget.id, l.id)}
                         aria-label={`Remove ${l.label}`}
-                        className="rounded p-1.5 text-slate-300 hover:bg-rose-50 hover:text-rose-600 sm:col-start-6"
+                        className="rounded p-1.5 text-muted-foreground/50 hover:bg-rose-50 hover:text-rose-600 sm:col-start-6"
                       >
                         <Trash2 size={14} />
                       </button>
@@ -346,9 +345,9 @@ export default function MoneyPage() {
                 );
               })}
 
-              <div className="grid grid-cols-[28px_1fr_120px_120px_90px_32px] gap-3 border-t border-primary/15 bg-slate-50/60 px-5 py-3 text-[13px]">
+              <div className="grid grid-cols-[28px_1fr_120px_120px_90px_32px] gap-3 border-t border-primary/15 bg-muted/60 px-5 py-3 text-[13px]">
                 <span />
-                <span className="font-bold text-slate-700">Total</span>
+                <span className="font-bold text-foreground/85">Total</span>
                 <span className="text-right">
                   <Figure value={sums!.planned} />
                 </span>
@@ -403,7 +402,7 @@ export default function MoneyPage() {
             />
           ) : (
             <>
-              <div className="hidden border-b border-primary/10 px-5 py-2 text-[11px] font-semibold uppercase tracking-wider text-[#69839B] sm:grid sm:grid-cols-[1fr_120px_120px_32px] sm:gap-3">
+              <div className="hidden border-b border-primary/10 px-5 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground sm:grid sm:grid-cols-[1fr_120px_120px_32px] sm:gap-3">
                 <span>Source</span>
                 <span className="text-right">Expected</span>
                 <span className="text-right">Received</span>
@@ -445,16 +444,16 @@ export default function MoneyPage() {
                       type="button"
                       onClick={() => removeIncome(budget.id, l.id)}
                       aria-label={`Remove ${l.label}`}
-                      className="rounded p-1.5 text-slate-300 hover:bg-rose-50 hover:text-rose-600"
+                      className="rounded p-1.5 text-muted-foreground/50 hover:bg-rose-50 hover:text-rose-600"
                     >
                       <Trash2 size={14} />
                     </button>
                   </div>
                 </div>
               ))}
-              <div className="border-t border-primary/15 bg-slate-50/60 px-5 py-3 text-[13px]">
+              <div className="border-t border-primary/15 bg-muted/60 px-5 py-3 text-[13px]">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-700">
+                  <span className="font-bold text-foreground/85">
                     {sums!.headroom >= 0 ? "Left over if it all comes in" : "Short by"}
                   </span>
                   <Figure

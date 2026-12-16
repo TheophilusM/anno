@@ -8,7 +8,7 @@
  *
  * The portals vendor shadcn; this app is small enough that five controls do the
  * job, so they are written out rather than pulled in. Sizes and borders match
- * the portals - h-10, border-primary/20, bg-white - so a screen from here would
+ * the portals - h-10, border-primary/20, bg-card - so a screen from here would
  * sit beside one from there without looking foreign.
  */
 
@@ -19,10 +19,10 @@ type ButtonVariant = "primary" | "outline" | "ghost" | "danger";
 type ButtonSize = "sm" | "md" | "icon";
 
 const VARIANTS: Record<ButtonVariant, string> = {
-  primary: "bg-[#1A2E5A] text-white hover:bg-[#142448] shadow-sm",
-  outline: "border border-primary/20 bg-white text-slate-700 hover:bg-slate-50",
-  ghost: "text-[#69839B] hover:text-[#1A2E5A] hover:bg-slate-100",
-  danger: "border border-rose-200 bg-white text-rose-600 hover:bg-rose-50",
+  primary: "bg-primary text-white hover:bg-[#142448] shadow-sm",
+  outline: "border border-primary/20 bg-card text-foreground/85 hover:bg-muted",
+  ghost: "text-muted-foreground hover:text-primary hover:bg-muted",
+  danger: "border border-rose-200 bg-card text-rose-600 hover:bg-rose-50",
 };
 
 const SIZES: Record<ButtonSize, string> = {
@@ -44,7 +44,7 @@ export function Button({
     <button
       className={cn(
         "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg font-semibold",
-        "transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1A2E5A]/30",
+        "transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]/30",
         "disabled:pointer-events-none disabled:opacity-50",
         VARIANTS[variant],
         SIZES[size],
@@ -59,8 +59,8 @@ export function Input({ className, ...rest }: React.InputHTMLAttributes<HTMLInpu
   return (
     <input
       className={cn(
-        "h-10 w-full rounded-lg border border-primary/20 bg-white px-3 text-[13px] text-slate-800",
-        "placeholder:text-slate-400 focus:border-[#1A2E5A]/50 focus:outline-none focus:ring-2 focus:ring-[#1A2E5A]/15",
+        "h-10 w-full rounded-lg border border-primary/20 bg-card px-3 text-[13px] text-foreground",
+        "placeholder:text-muted-foreground/75 focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15",
         className,
       )}
       {...rest}
@@ -77,8 +77,8 @@ export function Textarea({
   return (
     <textarea
       className={cn(
-        "w-full rounded-lg border border-primary/20 bg-white px-3 py-2 text-[13px] leading-relaxed text-slate-800",
-        "placeholder:text-slate-400 focus:border-[#1A2E5A]/50 focus:outline-none focus:ring-2 focus:ring-[#1A2E5A]/15",
+        "w-full rounded-lg border border-primary/20 bg-card px-3 py-2 text-[13px] leading-relaxed text-foreground",
+        "placeholder:text-muted-foreground/75 focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15",
         className,
       )}
       {...rest}
@@ -94,8 +94,8 @@ export function Select({
   return (
     <select
       className={cn(
-        "h-10 w-44 rounded-lg border border-primary/20 bg-white px-3 text-[13px] font-medium text-slate-700",
-        "focus:border-[#1A2E5A]/50 focus:outline-none focus:ring-2 focus:ring-[#1A2E5A]/15",
+        "h-10 w-44 rounded-lg border border-primary/20 bg-card px-3 text-[13px] font-medium text-foreground/85",
+        "focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15",
         className,
       )}
       {...rest}
@@ -109,7 +109,7 @@ export function Label({ className, ...rest }: React.LabelHTMLAttributes<HTMLLabe
   return (
     <label
       className={cn(
-        "block text-[11px] font-semibold uppercase tracking-wider text-[#69839B]",
+        "block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground",
         className,
       )}
       {...rest}
@@ -121,7 +121,7 @@ export function Card({ className, ...rest }: React.HTMLAttributes<HTMLDivElement
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-[12px] border border-primary/20 bg-white shadow-sm",
+        "overflow-hidden rounded-[12px] border border-primary/20 bg-card shadow-sm",
         className,
       )}
       {...rest}
@@ -141,8 +141,8 @@ export function CardHead({
   return (
     <div className="flex items-start justify-between gap-3 border-b border-primary/5 px-5 py-4">
       <div className="min-w-0">
-        <h3 className="text-base font-bold tracking-tight text-slate-900">{title}</h3>
-        {subtitle && <p className="mt-0.5 text-[12px] text-slate-500">{subtitle}</p>}
+        <h3 className="text-base font-bold tracking-tight text-foreground">{title}</h3>
+        {subtitle && <p className="mt-0.5 text-[12px] text-muted-foreground">{subtitle}</p>}
       </div>
       {right}
     </div>

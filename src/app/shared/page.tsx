@@ -28,7 +28,8 @@ import { usePlan } from "@/lib/plan-store";
 import { CATEGORIES, KINDS } from "@/lib/types";
 import { day, initials, money } from "@/lib/format";
 import { format } from "date-fns";
-import { Button, Card, CardHead, Input, Select } from "@/components/ui/primitives";
+import { Button, Card, CardHead, Input } from "@/components/ui/primitives";
+import { Select } from "@/components/ui/Select";
 import { PageHero } from "@/components/patterns/PageBanner";
 import { KPICard, KPIRow } from "@/components/patterns/KPICard";
 import { Filter, PageActions } from "@/components/patterns/PageActions";
@@ -129,14 +130,14 @@ export default function SharingPage() {
           <div className="space-y-1.5">
             <label
               htmlFor="sh-search"
-              className="block text-[11px] font-semibold uppercase tracking-wider text-[#69839B]"
+              className="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
             >
               Search
             </label>
             <div className="relative">
               <Search
                 size={15}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground/75"
               />
               <Input
                 id="sh-search"
@@ -152,11 +153,17 @@ export default function SharingPage() {
         {tab === "mine" && (
           <>
             <Filter label="Showing" htmlFor="sh-only">
-              <Select id="sh-only" value={only} onChange={(e) => setOnly(e.target.value)}>
-                <option value="all">Everything</option>
-                <option value="shared">Only shared</option>
-                <option value="private">Only private</option>
-              </Select>
+              <Select
+                id="sh-only"
+                value={only}
+                onChange={setOnly}
+                className="w-40"
+                options={[
+                  { value: "all", label: "Everything" },
+                  { value: "shared", label: "Only shared" },
+                  { value: "private", label: "Only private" },
+                ]}
+              />
             </Filter>
             {picked.length > 0 && (
               <>
@@ -193,7 +200,7 @@ export default function SharingPage() {
       )}
 
       {live && shareNote && (
-        <p className="rounded-xl border border-primary/15 bg-slate-50 px-4 py-3 text-[13px] leading-relaxed text-slate-600">
+        <p className="rounded-xl border border-primary/15 bg-muted px-4 py-3 text-[13px] leading-relaxed text-muted-foreground">
           {shareNote}
         </p>
       )}
@@ -216,27 +223,27 @@ export default function SharingPage() {
                     return (
                       <label
                         key={i.id}
-                        className="flex cursor-pointer items-center gap-3 border-b border-primary/5 px-4 py-3 last:border-b-0 hover:bg-slate-50 sm:px-5"
+                        className="flex cursor-pointer items-center gap-3 border-b border-primary/5 px-4 py-3 last:border-b-0 hover:bg-muted sm:px-5"
                       >
                         <input
                           type="checkbox"
-                          className="h-4 w-4 shrink-0 accent-[#1A2E5A]"
+                          className="h-4 w-4 shrink-0 accent-[var(--primary)]"
                           checked={on}
                           onChange={() => toggle(i.id)}
                         />
                         <div className="w-[52px] shrink-0 text-center">
-                          <div className="text-[15px] font-bold leading-none tabular-nums text-slate-800">
+                          <div className="text-[15px] font-bold leading-none tabular-nums text-foreground">
                             {format(day(i.date), "d")}
                           </div>
-                          <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#69839B]">
+                          <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                             {format(day(i.date), "MMM")}
                           </div>
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="truncate text-[13.5px] font-semibold text-slate-900">
+                          <div className="truncate text-[13.5px] font-semibold text-foreground">
                             {i.title}
                           </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-2 text-[12px] text-slate-500">
+                          <div className="mt-1 flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground">
                             <KindChip kind={i.kind} />
                             <span>{CATEGORIES[i.category].label}</span>
                           </div>
@@ -246,7 +253,7 @@ export default function SharingPage() {
                             Shared
                           </span>
                         ) : (
-                          <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+                          <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/50">
                             Private
                           </span>
                         )}
@@ -274,7 +281,7 @@ export default function SharingPage() {
                 <div className="relative flex-1">
                   <Mail
                     size={15}
-                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground/75"
                   />
                   <Input
                     className="pl-9"
@@ -290,7 +297,7 @@ export default function SharingPage() {
               </form>
 
               {people.length === 0 ? (
-                <p className="mt-4 text-[12.5px] leading-relaxed text-slate-500">
+                <p className="mt-4 text-[12.5px] leading-relaxed text-muted-foreground">
                   Nobody yet. It has to be a Google address, because the permission is granted
                   through Google rather than held by this app - which is also why revoking it
                   works even if Anno never runs again.
@@ -300,19 +307,19 @@ export default function SharingPage() {
                   {people.map((p) => (
                     <li
                       key={p.ruleId}
-                      className="flex items-center gap-2.5 rounded-lg border border-primary/15 bg-slate-50/60 px-3 py-2"
+                      className="flex items-center gap-2.5 rounded-lg border border-primary/15 bg-muted/60 px-3 py-2"
                     >
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1A2E5A] text-[10.5px] font-bold text-white">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-[10.5px] font-bold text-white">
                         {initials(p.email)}
                       </span>
-                      <span className="min-w-0 flex-1 truncate text-[12.5px] text-slate-700">
+                      <span className="min-w-0 flex-1 truncate text-[12.5px] text-foreground/85">
                         {p.email}
                       </span>
                       <button
                         type="button"
                         onClick={() => void removePerson(p.ruleId)}
                         aria-label={`Remove ${p.email}`}
-                        className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        className="rounded p-1 text-muted-foreground/75 hover:bg-rose-50 hover:text-rose-600"
                       >
                         <Trash2 size={14} />
                       </button>
@@ -321,7 +328,7 @@ export default function SharingPage() {
                 </ul>
               )}
 
-              <p className="mt-5 border-t border-primary/5 pt-4 text-[12.5px] leading-[1.7] text-slate-500">
+              <p className="mt-5 border-t border-primary/5 pt-4 text-[12.5px] leading-[1.7] text-muted-foreground">
                 They see what you tick and nothing else - not the year, not the file, not the
                 items you leave alone. They cannot edit yours either. If they want one in their
                 own year they copy it, and the copy is theirs.
@@ -356,20 +363,20 @@ export default function SharingPage() {
                     className="flex items-start gap-3.5 border-b border-primary/5 px-4 py-3.5 last:border-b-0 sm:px-5"
                   >
                     <div className="w-[52px] shrink-0 text-center">
-                      <div className="text-[16px] font-bold leading-none tabular-nums text-slate-800">
+                      <div className="text-[16px] font-bold leading-none tabular-nums text-foreground">
                         {format(day(s.item.date), "d")}
                       </div>
-                      <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#69839B]">
+                      <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                         {format(day(s.item.date), "MMM")}
                       </div>
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[14px] font-semibold text-slate-900">
+                      <div className="truncate text-[14px] font-semibold text-foreground">
                         {s.item.title}
                       </div>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[12px] text-slate-500">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[12px] text-muted-foreground">
                         <KindChip kind={s.item.kind} />
-                        <span className="font-semibold text-[#69839B]">{s.owner}</span>
+                        <span className="font-semibold text-muted-foreground">{s.owner}</span>
                         {s.item.where && <span className="truncate">{s.item.where}</span>}
                         {s.item.budget > 0 && (
                           <span className="tabular-nums">{money(s.item.budget)}</span>

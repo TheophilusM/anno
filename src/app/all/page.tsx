@@ -35,7 +35,8 @@ import {
   type Item,
 } from "@/lib/types";
 import { money, nights, progress } from "@/lib/format";
-import { Button, Card, Input, Select } from "@/components/ui/primitives";
+import { Button, Card, Input } from "@/components/ui/primitives";
+import { Select } from "@/components/ui/Select";
 import { PageBanner } from "@/components/patterns/PageBanner";
 import { KPICard, KPIRow } from "@/components/patterns/KPICard";
 import { Filter, PageActions } from "@/components/patterns/PageActions";
@@ -143,7 +144,6 @@ export default function EverythingPage() {
         title="Everything"
         description="The whole year as one list. The tabs cut it; the figures above follow whichever cut you are looking at."
         icon={ListTree}
-        stats={{ label: "In view", value: String(shown.length) }}
         onRefresh={() => void refresh()}
         isSyncing={sync === "saving"}
       />
@@ -166,14 +166,14 @@ export default function EverythingPage() {
           <div className="space-y-1.5">
             <label
               htmlFor="all-search"
-              className="block text-[11px] font-semibold uppercase tracking-wider text-[#69839B]"
+              className="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
             >
               Search
             </label>
             <div className="relative">
               <Search
                 size={15}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground/75"
               />
               <Input
                 id="all-search"
@@ -187,34 +187,40 @@ export default function EverythingPage() {
         }
       >
         <Filter label="Category" htmlFor="all-category">
-          <Select id="all-category" value={category} onChange={(e) => setCategory(e.target.value)}>
-            <option value="all">Any category</option>
-            {CATEGORY_KEYS.map((c) => (
-              <option key={c} value={c}>
-                {CATEGORIES[c].label}
-              </option>
-            ))}
-          </Select>
+          <Select
+            id="all-category"
+            value={category}
+            onChange={setCategory}
+            className="w-44"
+            options={[
+              { value: "all", label: "Any category" },
+              ...CATEGORY_KEYS.map((c) => ({ value: c, label: CATEGORIES[c].label })),
+            ]}
+          />
         </Filter>
         <Filter label="How big" htmlFor="all-weight">
-          <Select id="all-weight" value={weight} onChange={(e) => setWeight(e.target.value)}>
-            <option value="all">Any size</option>
-            {WEIGHT_KEYS.map((w) => (
-              <option key={w} value={w}>
-                {WEIGHTS[w].label}
-              </option>
-            ))}
-          </Select>
+          <Select
+            id="all-weight"
+            value={weight}
+            onChange={setWeight}
+            className="w-36"
+            options={[
+              { value: "all", label: "Any size" },
+              ...WEIGHT_KEYS.map((w) => ({ value: w, label: WEIGHTS[w].label })),
+            ]}
+          />
         </Filter>
         <Filter label="Kind" htmlFor="all-kind">
-          <Select id="all-kind" value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="all">All kinds</option>
-            {KIND_KEYS.map((k) => (
-              <option key={k} value={k}>
-                {KINDS[k].label}
-              </option>
-            ))}
-          </Select>
+          <Select
+            id="all-kind"
+            value={kind}
+            onChange={setKind}
+            className="w-44"
+            options={[
+              { value: "all", label: "All kinds" },
+              ...KIND_KEYS.map((k) => ({ value: k, label: KINDS[k].label })),
+            ]}
+          />
         </Filter>
         {filtersOn > 0 && (
           <Button
