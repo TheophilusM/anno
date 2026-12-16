@@ -217,3 +217,21 @@
 .yp-rise {
   animation: yp-rise 0.28s ease-out both;
 }
+
+/*
+ * Tailwind 4's preflight sets buttons to the default arrow, which is a change
+ * from v3 and reads as "this is not clickable" on every control in the app.
+ * Put back the hand, once, rather than on fifty components.
+ */
+button:not(:disabled),
+summary,
+[role="button"]:not([aria-disabled="true"]),
+[role="option"],
+[role="tab"] {
+  cursor: pointer;
+}
+
+button:disabled,
+[aria-disabled="true"] {
+  cursor: not-allowed;
+}
