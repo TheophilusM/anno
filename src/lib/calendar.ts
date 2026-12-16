@@ -13,7 +13,7 @@
  */
 
 import { addDays, format, parseISO } from "date-fns";
-import { accessToken } from "./google-auth";
+import { calendarToken } from "./google-auth";
 import type { Item } from "./types";
 
 export const API = "https://www.googleapis.com/calendar/v3";
@@ -24,7 +24,7 @@ export const SHARE_NAME = "Anno shared";
 const CAL_KEY = "anno.calendarId";
 
 export async function call(url: string, init: RequestInit = {}, retry = true): Promise<Response> {
-  const token = await accessToken();
+  const token = await calendarToken();
   const res = await fetch(url, {
     ...init,
     headers: {

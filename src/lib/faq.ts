@@ -65,10 +65,11 @@ export const FAQ: Section[] = [
       {
         q: "What permissions are you asking for, and why those?",
         a: [
-          "Two. `drive.file`, and `calendar`.",
+          "At sign-in, one that matters: `drive.file`. Plus your name and email address, so the app can say who is signed in.",
           "`drive.file` is the narrow one. It only ever shows an app the files that app itself created. Anno can see the Anno folder and nothing else - not your documents, not your photos, not your tax returns. Even if the code were malicious it could not read them, because Google would not return them.",
-          "`calendar` is wider, and I will not pretend otherwise: it can read and write your calendars. It is there so Anno can pull your existing events in without you retyping them, put your plans on a calendar your phone already notifies you from, and share a plan with someone by sharing a calendar. Anno writes only to calendars it made - `Anno` and `Anno shared` - and the pull explicitly skips those two so it never re-ingests its own output.",
-          "If you do not want the calendar scope, the app works without ever using those features. You just see errors if you press the calendar buttons.",
+          "Calendar access is asked for separately, the first time you use a calendar feature, and never if you do not. It is wider, and I will not pretend otherwise: it can read and write your calendars. It is there so Anno can pull your existing events in without you retyping them, put your plans somewhere your phone already notifies you from, and share a plan with someone by sharing a calendar.",
+          "Anno writes only to calendars it made - `Anno` and `Anno shared` - and the pull explicitly skips those two so it never re-ingests its own output.",
+          "Say no to calendar and everything else still works. The calendar buttons are simply the ones you do not press.",
         ],
       },
       {
@@ -170,11 +171,17 @@ export const FAQ: Section[] = [
         ],
       },
       {
+        q: "Why does it ask for calendar access when I share?",
+        a: [
+          "Because sharing is built on Calendar. If you have not granted calendar access yet, the first share asks for it.",
+        ],
+      },
+      {
         q: "Why is it built on Calendar rather than Drive?",
         a: [
           "Because of the narrow scope I chose. `drive.file` means Anno can only see files it created itself - which is exactly what makes it safe, and exactly what makes it unable to share a Drive file with somebody.",
           "Calendar can share. So a shared item travels as an event on a calendar called `Anno shared`, with the item's detail attached to it. Their copy of Anno reads the detail back out and shows it as an item.",
-          "It is a real trade: the wider calendar scope buys sharing, and the narrow Drive scope stays narrow. I would rather be wide on calendars than wide on your whole Drive.",
+          "It is a real trade: the wider calendar scope buys sharing, and the narrow Drive scope stays narrow. I would rather be wide on calendars than wide on your whole Drive - and the calendar half is opt-in, so if you never share and never sync, you never grant it.",
         ],
       },
       {

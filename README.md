@@ -189,6 +189,45 @@ page, from https://aistudio.google.com/apikey, and it is sealed on their device.
 - **Push notifications.** The calendar does the nagging for now, which is better
   anyway, because that is where people already look.
 
+## Google setup
+
+You need your own OAuth client. It takes about five minutes.
+
+1. console.cloud.google.com, create a project (call it Anno).
+2. APIs and Services > Library: enable **Google Drive API** and **Google
+   Calendar API**.
+3. APIs and Services > OAuth consent screen: External. App name Anno, your
+   email as support and developer contact. Add the homepage and the link to
+   the FAQ as the privacy policy.
+4. Scopes: add `drive.file`, `openid`, `email`, `profile`. Do **not** add the
+   calendar scope here - see below.
+5. Credentials > Create credentials > OAuth client ID > Web application.
+   Authorised JavaScript origins: `http://localhost:3000` and your deployed
+   URL. Leave redirect URIs empty; the token client uses a popup.
+6. Put the client ID in `.env.local` as `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, and in
+   the same variable on your host.
+
+### Why the calendar scope is not in step 4
+
+`drive.file` is non-sensitive, because it only ever exposes files the app
+created itself. An app asking for only the step 4 scopes can be published
+straight away and anyone can sign in with no warning screen.
+
+The calendar scope is sensitive. An unverified app asking for it shows every
+user an "unverified app" interstitial, and asking for it at sign-in would put
+that screen in front of the whole app, including the parts that have nothing to
+do with calendars.
+
+So Anno asks for it separately, the first time somebody uses a calendar
+feature. Everyone can sign in and plan a year on day one. The calendar half -
+pulling events in, pushing plans out, sharing - lights up for whoever grants
+it, and while the app is unverified that means you and the test users you add
+on the consent screen, up to a hundred of them.
+
+If you want calendar access to work for the public, submit the app for
+verification: it needs a privacy policy at a domain you own and verify, a
+homepage, and a video walking through the consent flow. Expect weeks, not days.
+
 ## Open source
 
 MIT. Fork it, run your own copy, point it at your own Google client ID - there
