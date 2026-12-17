@@ -29,8 +29,8 @@ export function Expenses({ item }: { item: Item }) {
   // A year file can already have a total before its first named expense.
   const other = Math.round((item.spent - entries.reduce((sum, e) => sum + e.amount, 0)) * 100) / 100;
   const today = format(new Date(), "yyyy-MM-dd");
-  const { first, frequency } = paySchedule("anno.pay." + (account?.sub ?? mode), today);
-  const [line] = forecast([{ ...plan, items: [item] }], plan.currency ?? "USD", today, first, frequency).lines;
+  const { first, frequency, anchor } = paySchedule("anno.pay." + (account?.sub ?? mode), today);
+  const [line] = forecast([{ ...plan, items: [item] }], plan.currency ?? "USD", today, first, frequency, undefined, anchor).lines;
 
   return (
     <Card>

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { format, parseISO } from "date-fns";
 import { Banknote, CalendarDays, PiggyBank, Wallet } from "lucide-react";
 import { usePlan } from "@/lib/plan-store";
-import { forecast, paySchedule, type Frequency } from "@/lib/forecast";
+import { forecast, forecastThrough, paySchedule, saveSchedule, type Frequency } from "@/lib/forecast";
 import { money } from "@/lib/format";
 import { Card, CardHead, Input } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/Select";
@@ -22,20 +22,19 @@ export function Forecast({ tabs }: { tabs: React.ReactNode }) {
   const today = format(new Date(), "yyyy-MM-dd");
   const scope = "anno.pay." + (account?.sub ?? mode);
   const [saved] = useState(() => paySchedule(scope, today));
+  const [anchor, setAnchor] = useState(saved.anchor);
   const [first, setFirst] = useState(saved.first);
   const [frequency, setFrequency] = useState<Frequency>(saved.frequency);
   const years = [plan, ...otherYears];
   const horizons = [...new Set(years.flatMap((p) => [p.year, ...p.items.map((i) => Number(i.paymentDue?.slice(0, 4)))]))]
     .filter((y) => y >= year).sort((a, b) => a - b);
-  const [through, setThrough] = useState(() => {
-    const end = Number(sessionStorage.getItem(scope + ".through." + year));
-    return horizons.includes(end) ? end : year;
-  });
+  const [until, setThrough] = useState(() => forecastThrough(scope, year, horizons));
+  const through = horizons.includes(until) ? until : year;
   const [page, setPage] = useState(0);
   const [period, setPeriod] = useState(0);
   const currency = plan.currency ?? "USD";
   const valid = first.length === 10 && first >= today;
-  const result = forecast(years, currency, today, first, frequency, through);
+  const result = forecast(years, currency, today, first, frequency, through, anchor);
   const { lines, paydays, total, now } = result;
   const next = paydays[0]?.cents ?? 0;
   const offset = Math.min(page, Math.max(0, Math.ceil(lines.length / PAGE_SIZE) - 1));
@@ -53,23 +52,33 @@ export function Forecast({ tabs }: { tabs: React.ReactNode }) {
           <Input id="pay-start" type="date" value={first} min={today} max="9999-12-31"
             onChange={(e) => {
               setFirst(e.target.value);
-              if (e.target.value.length === 10 && e.target.value >= today) sessionStorage.setItem(scope + ".first", e.target.value);
+              if (e.target.value.length === 10 && e.target.validity.valid) {
+                setAnchor(e.target.value);
+                saveSchedule(scope, e.target.value, frequency);
+              }
               setPeriod(0);
             }} />
         </Filter>
         <Filter label="Paid" htmlFor="pay-frequency">
           <Select id="pay-frequency" value={frequency} className="w-full sm:w-44"
             options={[{ value: "monthly", label: "Monthly" }, { value: "fortnightly", label: "Every two weeks" }, { value: "weekly", label: "Weekly" }]}
-            onChange={(v) => { setFrequency(v as Frequency); sessionStorage.setItem(scope + ".frequency", v); setPeriod(0); }} />
+            onChange={(v) => {
+              setFrequency(v as Frequency);
+              const next = valid ? first : saved.first;
+              setAnchor(next);
+              saveSchedule(scope, next, v as Frequency);
+              setPeriod(0);
+            }} />
         </Filter>
         <Filter label="Through" htmlFor="pay-year">
           <Select id="pay-year" value={String(through)} className="w-full sm:w-32"
             options={horizons.map((y) => ({ value: String(y), label: String(y) }))}
-            onChange={(v) => { setThrough(Number(v)); sessionStorage.setItem(scope + ".through." + year, v); setPage(0); setPeriod(0); }} />
+            onChange={(v) => { setThrough(Number(v)); localStorage.setItem(scope + ".through." + year, v); setPage(0); setPeriod(0); }} />
         </Filter>
       </PageActions>
       {tabs}
       <div className="space-y-1 text-[13px] text-muted-foreground">
+        <p>Changes are saved in this browser. The next payday advances with your pay schedule.</p>
         <p>Payments due through {through}, including older unpaid balances. After savings, each balance is split over paydays up to its payment date or the plan start. Undated balances and separate budget lines are excluded.</p>
         {result.excluded > 0 && <p>{result.excluded} in other currencies excluded. Open the original year to forecast those costs.</p>}
         {incomplete && <p role="alert">Some years were unavailable. Refresh before relying on these totals.</p>}

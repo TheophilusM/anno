@@ -28,8 +28,30 @@ test("weekly and fortnightly include the due date, without rounding up every pay
 test("a saved schedule stays in its planner and cannot start in the past", () => {
   const { paySchedule } = require("./load.cjs")("lib/forecast");
   const store = new Map([["demo.first", "2026-12-25"], ["demo.frequency", "weekly"]]);
+  const disk = new Map();
+  global.localStorage = { getItem: (k) => disk.get(k), setItem: (k, v) => disk.set(k, v) };
   global.sessionStorage = { getItem: (k) => store.get(k) };
-  assert.deepEqual(paySchedule("demo", "2026-12-17"), { first: "2026-12-25", frequency: "weekly" });
-  assert.deepEqual(paySchedule("device", "2026-12-17"), { first: "2026-12-17", frequency: "monthly" });
-  assert.equal(paySchedule("demo", "2026-12-26").first, "2026-12-26");
+  assert.deepEqual(paySchedule("demo", "2026-12-17"), { first: "2026-12-25", anchor: "2026-12-25", frequency: "weekly" });
+  assert.deepEqual(paySchedule("device", "2026-12-17"), { first: "2026-12-17", anchor: "2026-12-17", frequency: "monthly" });
+  store.clear();
+  assert.equal(paySchedule("demo", "2026-12-26").first, "2027-01-01");
+});
+
+test("the monthly anchor survives February and the forecast end belongs to one year", () => {
+  const { paySchedule, saveSchedule, forecastThrough } = require("./load.cjs")("lib/forecast");
+  const disk = new Map([["a.through.2027", "2029"]]);
+  global.localStorage = { getItem: (k) => disk.get(k), setItem: (k, v) => disk.set(k, v) };
+  global.sessionStorage = { getItem: () => null };
+  saveSchedule("a", "2027-01-31", "monthly");
+  const { first, anchor, frequency } = paySchedule("a", "2027-02-02");
+  assert.equal(first, "2027-02-28");
+  const years = [{ year: 2027, items: [{ date: "2027-03-30", budget: 50, spent: 0 }] }];
+  assert.deepEqual(forecast(years, "USD", first, first, frequency, 2027, anchor).paydays, [{ date:first, cents:5000 }]);
+  assert.equal(paySchedule("a", "2027-03-01").first, "2027-03-31");
+  assert.equal(forecastThrough("a", 2027, [2027, 2029]), 2029);
+  assert.equal(forecastThrough("a", 2027, [2027]), 2027);
+  assert.equal(forecastThrough("a", 2028, [2028, 2029]), 2028);
+  assert.equal(forecastThrough("b", 2027, [2027, 2029]), 2027);
+  saveSchedule("b", "2027-01-01", "fortnightly");
+  assert.equal(paySchedule("b", "2027-01-16").first, "2027-01-29");
 });

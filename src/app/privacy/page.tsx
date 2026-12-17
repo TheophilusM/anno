@@ -56,6 +56,7 @@ const POLICY: Block[] = [
     paragraphs: [
       "Your plans are stored in your own Google Drive account, under your own Google credentials, protected by Google's security and by whatever protections you have enabled on your Google account. The developer holds no copy.",
       "If you choose to plan without signing in, your plans are stored in your browser's local storage on that device only. They stay there unless you sign in and choose to copy a year to your own Google Drive. Copying leaves the original in this browser. Clearing your browser data will delete them, so the app provides an export you can save as a backup.",
+      "Your payday, pay frequency and forecast end year are stored in this browser for each planner. Clearing site data removes those preferences.",
       "Access tokens issued by Google are held in memory for the duration of your session and are not written to disk. If you connect an optional Gemini API key for the assistant feature, that key is encrypted in your browser using AES-GCM with a key derived from a passphrase you choose, and is stored only in your browser. It is never transmitted to the developer.",
     ],
   },
