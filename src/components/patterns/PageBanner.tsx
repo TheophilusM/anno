@@ -35,7 +35,7 @@ function Waves() {
 }
 
 const SHELL =
-  "relative overflow-hidden rounded-xl bg-gradient-to-r from-[#1b2b55] via-primary to-[#2a53c9] px-5 py-4 text-white shadow-sm sm:px-6";
+  "relative overflow-hidden rounded-xl bg-gradient-to-r from-[#1a2e5a] to-[#26478a] px-4 py-3 text-white shadow-sm sm:px-6 sm:py-4";
 
 function Head({
   title,
@@ -60,7 +60,7 @@ function Head({
       <div className="min-w-0 flex-1">
         <h1 className="text-[18px] font-bold tracking-tight sm:text-[20px]">{title}</h1>
         {description && (
-          <p className="mt-0.5 max-w-[78ch] text-[12.5px] leading-snug text-white/65">
+          <p className="mt-0.5 max-w-[78ch] text-[12.5px] leading-snug text-white/85">
             {description}
           </p>
         )}

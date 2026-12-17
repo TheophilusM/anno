@@ -21,7 +21,7 @@ export function KindChip({ kind }: { kind: Item["kind"] }) {
   return (
     <span
       className="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold"
-      style={{ color: hex, backgroundColor: `${hex}0D`, borderColor: `${hex}33` }}
+      style={{ color: hex, backgroundColor: `color-mix(in srgb, ${hex} 6%, transparent)`, borderColor: `color-mix(in srgb, ${hex} 22%, transparent)` }}
     >
       <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: hex }} />
       {KINDS[kind].label}
@@ -61,7 +61,7 @@ export function ItemRow({ item }: { item: Item }) {
     >
       <div
         className="w-[52px] shrink-0 rounded-lg border py-1.5 text-center"
-        style={{ borderColor: `${hex}33`, backgroundColor: `${hex}0A` }}
+        style={{ borderColor: `color-mix(in srgb, ${hex} 22%, transparent)`, backgroundColor: `color-mix(in srgb, ${hex} 4%, transparent)` }}
       >
         <div className="text-[17px] font-bold leading-none tabular-nums text-foreground">
           {start ? format(start, "d") : "-"}
@@ -89,13 +89,13 @@ export function ItemRow({ item }: { item: Item }) {
             </span>
           )}
           {item.where && <span className="truncate">{item.where}</span>}
-          {item.end && <span className="tabular-nums">{whenLabel(item)}</span>}
+          {(item.end || item.time) && <span className="tabular-nums">{whenLabel(item)}</span>}
           {p && (
             <span className="tabular-nums">
               {p.done} of {p.total} done
             </span>
           )}
-          {item.people.length > 0 && <span>{item.people.join(", ")}</span>}
+          {item.people.length > 0 && <span className="hidden sm:inline">{item.people.join(", ")}</span>}
         </div>
       </div>
 

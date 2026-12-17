@@ -166,7 +166,7 @@ function Year({ scope }: { scope: string }) {
                 aria-label={`${MONTHS_LONG[index]}, ${hint}${count && due ? ", " + deadlineLabel : ""}${budget ? ", " + money(budget) + " planned" : ""}`}
                 onClick={() => select(index)}
                 className={cn(
-                  "relative flex min-h-[76px] min-w-0 flex-col rounded-xl border p-2.5 text-left transition-colors sm:min-h-[132px] sm:p-3.5 xl:min-h-[146px] xl:p-4",
+                  "relative flex min-h-[76px] min-w-0 flex-col rounded-xl border p-2.5 text-left transition-colors sm:min-h-[132px] sm:p-3.5 lg:min-h-[clamp(116px,calc((100dvh-230px)/4),158px)] lg:p-3 xl:p-3.5",
                   chosen ? "border-primary bg-primary-soft ring-1 ring-primary"
                     : count || due ? "border-border bg-card hover:border-primary/60"
                       : "border-dashed border-muted-foreground/35 hover:border-primary/60 hover:bg-card",
@@ -174,12 +174,12 @@ function Year({ scope }: { scope: string }) {
                 <span className="flex w-full items-center gap-1.5 text-sm font-semibold tracking-tight sm:text-base">
                   <span className="sm:hidden">{MONTHS_SHORT[index]}</span>
                   <span className="hidden sm:block">{MONTHS_LONG[index]}</span>
-                  {due > 0 && count > 0 && <span title={deadlineLabel} className="rounded bg-muted px-1 text-[10px] font-medium text-muted-foreground">{due} due</span>}
+                  {due > 0 && count > 0 && <span title={deadlineLabel} className="shrink-0 whitespace-nowrap rounded bg-muted px-0.5 text-[10px] font-medium text-muted-foreground min-[380px]:px-1">{due} due</span>}
                   {current && <span className="size-1.5 rounded-full bg-[#e39e09]" title="This month" />}
                   {count > 0 && <span className="ml-auto text-xs font-medium tabular-nums text-muted-foreground">{count}</span>}
                 </span>
                 {count > 0 && (
-                  <span className="my-1 flex w-full gap-1 sm:my-2 sm:flex-col">
+                  <span className="my-1 flex w-full gap-1 sm:flex-col">
                     {active.slice(0, 2).map((i) => (
                       <span key={i.id} className="flex min-w-0 items-center gap-1.5 text-xs">
                         <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: KIND_COLOR[i.kind] }} />
@@ -229,7 +229,7 @@ function Year({ scope }: { scope: string }) {
                       <span className="size-2 rounded-full" style={{ backgroundColor: KIND_COLOR[item.kind] }} />
                       {whenLabel(item)}
                       {shown === "month" && item.date.slice(0, 7) < selected.key && <span>Ongoing</span>}
-                      {status !== "Planned" && <span className={cn("ml-auto", status === "Overdue" && "text-destructive")}>{status}</span>}
+                      {status !== "Planned" && status !== "Someday" && <span className={cn("ml-auto", status === "Overdue" && "text-destructive")}>{status}</span>}
                     </div>
                     <div className="mt-1.5 flex items-center gap-2 text-[15px] font-semibold leading-snug tracking-tight group-hover:text-primary">
                       <span className="min-w-0 flex-1 break-words">{item.title}</span>

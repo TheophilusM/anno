@@ -143,13 +143,12 @@ export default function EverythingPage() {
     <>
       <PageBanner
         title="Everything"
-        description="The whole year as one list. The tabs cut it; the figures above follow whichever cut you are looking at."
         icon={ListTree}
       />
 
       <KPIRow>
         <KPICard index={0} title="Items" value={shown.length} subtitle={`of ${plan.items.length} in ${year}`} icon={CalendarDays} />
-        <KPICard index={1} title="Committed" value={money(totals.budget)} subtitle={`${money(totals.spent)} spent`} icon={Wallet} />
+        <KPICard index={1} title="Planned" value={money(totals.budget, true)} subtitle={`${money(totals.spent, true)} spent`} icon={Wallet} />
         <KPICard index={2} title="Open tasks" value={totals.open} subtitle="across these items" icon={ListChecks} />
         <KPICard
           index={3}
@@ -161,11 +160,12 @@ export default function EverythingPage() {
       </KPIRow>
 
       <PageActions
+        className="max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-2 max-sm:[&>button]:px-3 max-sm:[&>div:nth-child(n+3)]:col-span-full"
         search={
           <div className="space-y-1.5">
             <label
               htmlFor="all-search"
-              className="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
+              className="sr-only sm:not-sr-only sm:block sm:text-[11px] sm:font-semibold sm:uppercase sm:tracking-wider sm:text-muted-foreground"
             >
               Search
             </label>
@@ -177,7 +177,7 @@ export default function EverythingPage() {
               <Input
                 id="all-search"
                 className="pl-9"
-                placeholder="Title, place, people, notes"
+                placeholder="Search plans and tasks"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -234,15 +234,17 @@ export default function EverythingPage() {
             Clear {filtersOn}
           </Button>
         )}
-        <Button onClick={download} disabled={shown.length === 0}>
-          <Download size={15} /> CSV
-        </Button>
-        <Button onClick={() => setJson(true)}>
-          <Braces size={15} /> JSON
-        </Button>
-        <Button variant="primary" onClick={() => setAdding(true)}>
-          <Plus size={15} /> Add to the year
-        </Button>
+        <div className="grid grid-cols-[auto_auto_1fr] gap-2 sm:flex">
+          <Button className="max-sm:px-2" onClick={download} disabled={shown.length === 0}>
+            <Download size={15} /> CSV
+          </Button>
+          <Button className="max-sm:px-2" onClick={() => setJson(true)}>
+            <Braces size={15} /> JSON
+          </Button>
+          <Button className="max-sm:px-2" variant="primary" onClick={() => setAdding(true)}>
+            <Plus size={15} /> Add plan
+          </Button>
+        </div>
       </PageActions>
 
       <TabNavigation tabs={tabs} activeTab={tab} onTabChange={setTab} />

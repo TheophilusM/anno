@@ -130,7 +130,7 @@ function ItemPage() {
     <>
       {/* page header */}
       <div
-        className="relative overflow-hidden rounded-[12px] border border-primary/20 bg-card px-5 py-5 shadow-sm sm:px-6"
+        className="relative overflow-hidden rounded-[12px] border border-primary/20 bg-card px-4 py-3 shadow-sm sm:px-6 sm:py-5"
         style={{ borderLeftColor: hex, borderLeftWidth: 4 }}
       >
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -163,7 +163,7 @@ function ItemPage() {
               {item.people.length > 0 && <span>{item.people.join(", ")}</span>}
             </div>
           </div>
-          <span className="text-[30px] leading-none">{KINDS[item.kind].emoji}</span>
+          <span className="hidden text-[30px] leading-none sm:block">{KINDS[item.kind].emoji}</span>
         </div>
       </div>
 
@@ -171,7 +171,7 @@ function ItemPage() {
         <Link href={back} className="inline-flex h-8 items-center gap-1 text-[13px] font-medium text-muted-foreground hover:text-primary">
           <ArrowLeft size={17} /> Back to {from === "all" ? "Everything" : from === "money" ? "Money" : year}
         </Link>
-        <StatusPill status={itemStatus(item)} />
+        {(item.date || item.completedAt) && <StatusPill status={itemStatus(item)} />}
       </div>
       <KPIRow>
         <KPICard
@@ -192,7 +192,7 @@ function ItemPage() {
         />
       </KPIRow>
 
-      <PageActions className="[&>div]:flex-row [&>div]:flex-wrap [&>div]:gap-2">
+      <PageActions className="[&>div]:flex-row [&>div]:flex-wrap [&>div]:gap-2 max-sm:[&>div:last-child]:grid max-sm:[&>div:last-child]:grid-cols-2 max-sm:[&_button]:px-2">
         <Button onClick={() => setMore(!more)} aria-expanded={more}>More</Button>
         <Button onClick={() => void patchItem(item.id, { completedAt: item.completedAt ? null : new Date().toISOString() })}>
           <CheckCircle2 size={15} /> {item.completedAt ? "Reopen" : "Mark done"}

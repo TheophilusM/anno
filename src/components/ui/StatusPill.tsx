@@ -32,8 +32,8 @@ export function StatusPill({ status, className }: { status: string; className?: 
       )}
       style={{
         color: tone.hex,
-        backgroundColor: `${tone.hex}0D`,
-        borderColor: `${tone.hex}40`,
+        backgroundColor: `color-mix(in srgb, ${tone.hex} 6%, transparent)`,
+        borderColor: `color-mix(in srgb, ${tone.hex} 25%, transparent)`,
       }}
     >
       {tone.dot && (

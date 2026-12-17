@@ -60,7 +60,7 @@ export function KPICard({
     <Tag
       {...(onClick ? { type: "button" as const, onClick } : {})}
       className={cn(
-        "group relative w-full overflow-hidden rounded-[12px] border border-primary/20 bg-card p-3 text-left shadow-sm transition-all sm:p-4",
+        "group relative w-full overflow-hidden rounded-[12px] border border-primary/20 bg-card p-2.5 text-left shadow-sm transition-all sm:p-4",
         onClick && "hover:-translate-y-0.5 hover:shadow-md",
         active && "ring-2 ring-offset-1",
       )}
@@ -77,7 +77,7 @@ export function KPICard({
           <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             {title}
           </div>
-          <div className="mt-1.5 text-[21px] font-bold tabular-nums tracking-tight text-foreground sm:mt-2 sm:text-[26px]">
+          <div className="mt-0.5 break-words text-[20px] font-bold tabular-nums tracking-tight text-foreground sm:mt-2 sm:text-[26px]">
             {value}
           </div>
           {subtitle && (
@@ -98,7 +98,7 @@ export function KPICard({
         {Icon && (
           <div
             className="hidden shrink-0 rounded-xl p-2.5 sm:block"
-            style={{ backgroundColor: `${accent.hex}14`, color: accent.hex }}
+            style={{ backgroundColor: `color-mix(in srgb, ${accent.hex} 8%, transparent)`, color: accent.hex }}
           >
             <Icon size={18} />
           </div>
