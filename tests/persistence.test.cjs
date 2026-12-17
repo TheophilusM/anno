@@ -44,7 +44,7 @@ test("a local edit is durable immediately and a stale tab cannot replace it", as
   const stale = (await openFile(device, 2027)).file;
   first.plan.items.push({ id: "rent", repeat: "monthly", date: "2027-01-31", budget: 100 });
   writeLocal(first);
-  assert.throws(() => writeLocal(stale), /Another copy/);
+  assert.throws(() => writeLocal(stale), /saved somewhere else/);
   const next = (await openFile(device, 2028)).file;
   assert.equal(next.plan.items.length, 12);
   writeLocal(next);
@@ -262,8 +262,8 @@ test("undo a cross-year move only when both saved files still match", async () =
   destination.plan = { ...before, items: [{ id: "trip", date: "2028-01-10" }] };
   writeLocal(source);
   writeLocal(destination);
-  await assert.rejects(restoreMove(destination, original, "wrong", before, () => {}), /changed/);
-  await assert.rejects(restoreMove({ ...destination, version: "wrong" }, original, source.version, before, () => {}), /changed/);
+  await assert.rejects(restoreMove(destination, original, "wrong", before, () => {}), /saved somewhere else/);
+  await assert.rejects(restoreMove({ ...destination, version: "wrong" }, original, source.version, before, () => {}), /saved somewhere else/);
   assert.equal((await openFile(device, 2027)).file.plan.items.length, 0);
   await restoreMove(destination, original, source.version, before, () => {});
   assert.equal((await openFile(device, 2027)).file.plan.items[0].date, "2027-12-15");

@@ -23,9 +23,18 @@ const UPLOAD = "https://www.googleapis.com/upload/drive/v3";
 
 type DriveFile = { id: string; version: string };
 
+/*
+ * Named the cause rather than the symptom. "Another copy has changed" was
+ * read as an offer to download a backup, which is the one thing it is not:
+ * it means this tab is now writing over a newer file, and the usual reason
+ * is Anno sitting open in a second tab or the installed app. Saying so is
+ * what lets somebody close the other one instead of guessing.
+ */
 export class YearConflict extends Error {
   constructor() {
-    super("Another copy of this year has changed. Download your edits before opening the latest version.");
+    super(
+      "This year was saved somewhere else, so this copy is behind. Anno is probably open in another tab, window or device. Download the edits you made here, then open the latest version.",
+    );
   }
 }
 
