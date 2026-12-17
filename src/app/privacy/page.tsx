@@ -35,68 +35,69 @@ type Block = { heading: string; paragraphs: string[] };
 
 const POLICY: Block[] = [
   {
-    heading: "The short version",
+    heading: "Summary",
     paragraphs: [
-      "Anno has no server. The app runs in your browser and talks to Google directly, so your plans go from your own browser to your own Google account and nowhere else. There is no database of mine holding your year, because there is no database of mine at all.",
-      "That is not a promise about how carefully I handle your data. It is a statement about where your data is, and you can check it: the source is public and the network requests your browser makes are visible in any developer console.",
+      "Anno is a personal year planner. This privacy policy explains what personal information Anno collects, how that information is used, where it is stored, who it is shared with, how long it is kept, and how you can delete it.",
+      "Anno has no application server and no database. The app runs entirely in your web browser and communicates directly with Google's APIs using your own Google account. Your plans are stored in your own Google Drive. The developer of Anno does not receive, store or have any access to the contents of your plans.",
     ],
   },
   {
-    heading: "What Anno asks your Google account for",
+    heading: "Information Anno collects and how it is used",
     paragraphs: [
-      "Signing in asks for four things: your OpenID identifier, your email address, your basic profile, and permission to create files in your Google Drive. The identifier and email are used to tell one signed-in account from another and to show you which account you are using. Your name and picture are shown in the app so you can see you are in the right account. None of it is sent anywhere else.",
-      "The Drive permission is the scope called drive.file. It is deliberately the narrowest one Google offers for this: it lets Anno open and change files it created itself, and files you explicitly hand to it. It cannot see the rest of your Drive, and nothing in this app will ever ask it to.",
-      "Calendar permission is separate and is only requested the first time you use a calendar feature. If you never sync a plan to your calendar and never share your year with anyone, Anno never asks for it. When you do grant it, it is used to create and manage calendars named Anno and Anno shared, and the events inside them. It is not used to read the rest of your calendar, except when you explicitly ask Anno to show you events so you can choose which ones to bring in.",
+      "Google account information. When you sign in with Google, Anno receives your Google account identifier, your email address, your name and your profile picture. This information is used only to identify which account is signed in, to keep each account's plans separate, and to display your account in the app. It is held in your browser for the length of your session and is not transmitted to the developer or to any third party.",
+      "Your plans. The content you enter, such as titles, dates, times, budgets, notes, checklists and the people you choose to share with, is written to a file in your own Google Drive. It is processed in your browser so the app can display it. It is never sent to the developer.",
+      "Google Drive data. Anno uses the drive.file permission, which grants access only to files that Anno itself creates, plus any file you explicitly open with it. Anno creates a folder named Anno and one JSON file per planning year inside it. Anno cannot access any other file in your Google Drive and does not request permission to do so.",
+      "Google Calendar data. Calendar permission is requested separately, and only at the moment you first use a calendar feature. If you do not use calendar features, this permission is never requested. When granted, Anno creates calendars named Anno and Anno shared, writes your dated plans to them as events, and manages sharing of the Anno shared calendar. If you choose to import existing events, Anno reads events from your calendars so it can show them to you for selection. Calendar data is used for these purposes only.",
+      "Technical and usage information. The website is hosted by Vercel, which provides Web Analytics and Speed Insights. These record that a page was requested, an approximate country, and how long the page took to render. They are cookieless, they do not track you across other websites, and they cannot see the contents of your plans, because your plans are never transmitted to the website's host.",
     ],
   },
   {
-    heading: "Where your year is stored",
+    heading: "How your information is stored and protected",
     paragraphs: [
-      "In your own Google Drive, in a visible folder called Anno, as one readable JSON file per year. You can open it, copy it, back it up or delete it without going through this app at all. If you stop using Anno tomorrow, the file stays where it is and remains yours.",
-      "If you choose Plan on this device instead of signing in, the year is kept in your browser's local storage on that device and is not sent anywhere, including to me. Clearing site data removes it, which is why the app offers a backup you can download.",
+      "Your plans are stored in your own Google Drive account, under your own Google credentials, protected by Google's security and by whatever protections you have enabled on your Google account. The developer holds no copy.",
+      "If you choose to plan without signing in, your plans are stored in your browser's local storage on that device only. They are not transmitted anywhere. Clearing your browser data will delete them, so the app provides an export you can save as a backup.",
+      "Access tokens issued by Google are held in memory for the duration of your session and are not written to disk. If you connect an optional Gemini API key for the assistant feature, that key is encrypted in your browser using AES-GCM with a key derived from a passphrase you choose, and is stored only in your browser. It is never transmitted to the developer.",
     ],
   },
   {
-    heading: "What I can see",
+    heading: "How information is shared",
     paragraphs: [
-      "Nothing in your year. Not the titles, not the dates, not the amounts, not who you shared with. There is no mechanism by which any of it reaches me, which is a stronger statement than a policy that merely says I would not look.",
-      "Two things do measure something, and both are run by Vercel, who host the site. Web Analytics counts page views and Speed Insights measures how quickly pages load. Both are cookieless and neither follows you to other sites. What they report is that a page was opened, roughly from which country, and how long it took to render. They cannot see a plan, because the plans are never sent to the page's host.",
+      "Anno does not sell, rent, trade or otherwise disclose your personal information to any third party. Your data is not used for advertising. Your data is not used to train machine learning models. There is no mechanism by which the contents of your plans could reach the developer, because the application has no server component.",
+      "Information is shared only in the following cases, all of which you initiate. When you use the assistant, the text you enter and the plans in the year you are editing are sent directly from your browser to Google's Gemini API using your own API key, subject to Google's terms. When you share a year, the plans you select are written as events to a Google calendar and access is granted to the people you name, using Google Calendar's own permission system. When you use dictation, speech recognition is performed by your own web browser and its vendor.",
+      "Anno's use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements.",
     ],
   },
   {
-    heading: "The assistant and your Gemini key",
+    heading: "Data retention and deletion",
     paragraphs: [
-      "The assistant is optional and off until you connect your own Gemini API key. When you use it, the text you type or speak, along with the plans in the year you are editing, is sent to Google's Gemini API using your key, under your own quota and Google's terms. It is not sent through any server of mine.",
-      "Your key is encrypted in your browser before it is stored, using a key derived from a passphrase you choose and tied to your account identifier, and it is held in your browser's own storage. It is never uploaded. If you clear your browser data you will need to connect it again, which is the trade for not holding it anywhere else.",
-      "Dictation uses the speech recognition built into your browser. On Chrome and Edge that means the audio is processed by the browser vendor; on Safari it is handled on the device. Either way it is your browser's arrangement with its vendor, and the audio does not pass through Anno.",
+      "Because the developer stores none of your data, there is no retention period on the developer's side. Your plans remain in your Google Drive for as long as you keep them there, under your control.",
+      "You can delete your data at any time by deleting the Anno folder or its files from your Google Drive, and by deleting the Anno and Anno shared calendars from Google Calendar. Deleting the Anno shared calendar immediately removes access for everyone you shared it with. Device-only plans are removed by clearing your browser's site data for this website.",
+      "You can revoke Anno's access to your Google account at any time at myaccount.google.com, under third-party apps with account access. Revoking access takes effect immediately and does not require any action by the developer.",
     ],
   },
   {
-    heading: "Sharing, when you ask for it",
+    heading: "Your choices",
     paragraphs: [
-      "Sharing works through a Google calendar, not by sending your file anywhere. When you share, Anno creates a calendar called Anno shared in your account and gives the people you name access to it through Google's own calendar permissions. The plans you chose to share are written as events in that calendar.",
-      "This means you can see and revoke access in Google Calendar itself, without relying on me to honour the request. Plans you did not pick are never written to it. Someone you have shared with can read what you shared and nothing else.",
+      "You can use Anno without signing in to Google at all, by choosing to plan on your device. You can use Anno with Google Drive only and never grant calendar permission. The assistant is off unless you supply your own API key. You can export a complete copy of your data at any time from the Settings page, in the same JSON format Anno uses.",
     ],
   },
   {
-    heading: "Getting your data out, and deleting it",
+    heading: "Children",
     paragraphs: [
-      "Export from the Settings page at any time, as the same JSON the app stores. There is no lock-in because there is no store to be locked into.",
-      "To delete your year, delete the file from your Google Drive, or use the app to do it. To stop Anno having any access at all, remove it from your Google account's third-party access page, which takes effect immediately and does not require me to act. If you shared a year, deleting the Anno shared calendar removes everyone's access to it.",
+      "Anno is not directed at children under 13, and the developer does not knowingly collect personal information from children under 13. Because the developer collects no plan data at all, any such information would reside solely in the child's own Google account.",
     ],
   },
   {
-    heading: "What is never done",
+    heading: "Changes to this policy",
     paragraphs: [
-      "Your data is not sold, rented, or shared with advertisers, because none of it reaches me to sell. It is not used to train any model. It is not transferred to anyone on my behalf, and there is no analytics product in the app that can see the contents of a plan.",
-      "Anno's use of information received from Google APIs follows the Google API Services User Data Policy, including the Limited Use requirements.",
+      "If this policy changes in a way that affects how your data is handled, the date at the top of this page will be updated. Anno is open source, so every change to this policy and to the code that it describes is recorded in the public commit history of the project repository.",
     ],
   },
   {
-    heading: "Changes, and how to reach me",
+    heading: "Contact",
     paragraphs: [
-      "If this policy changes in a way that affects what happens to your data, the change will be in the public commit history of the repository along with the code that caused it, and this page's date will move.",
-      "Questions about privacy, or anything you think this page gets wrong, belong in an issue on the repository. Security problems should go through the private reporting route described in the project's security policy rather than a public issue.",
+      "For questions about this privacy policy or about how Anno handles your data, open an issue on the project repository at github.com/TheophilusM/anno, or contact the developer at the support email shown on the Google consent screen when you sign in.",
+      "To report a security vulnerability, please use the private reporting process described in the project's security policy rather than a public issue.",
     ],
   },
 ];
