@@ -11,6 +11,11 @@ cost, and what it still needs from you.
 Your year lives in your own Google Drive, as a JSON file you can open. There is
 no account to create, no subscription, and no server of mine that ever sees it.
 
+![The year grid, with the months down the page and January's plans beside them](docs/the-year.jpg)
+
+The sample year above is the one behind "Explore a sample year" on the site, so
+you can click through it without signing in to anything.
+
 ## Why "Anno"
 
 Latin for "in the year". Not an abbreviation and not an invented word: it is the
