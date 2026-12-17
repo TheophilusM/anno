@@ -137,7 +137,7 @@ export default function StoragePage() {
       {preview && (
         <Card>
           <CardHead title={`Replace ${year} in ${location}?`} subtitle="Check the file before replacing this year." />
-          <div className="space-y-3 px-5 py-4 text-sm">
+          <div data-modal-open className="space-y-3 px-5 py-4 text-sm">
             <p>Current year has {plan.items.length} plans and {plan.budgets?.length ?? 0} budgets ({plan.currency ?? "USD"}).</p>
             <p>Backup has {preview.items.length} plans and {preview.budgets?.length ?? 0} budgets ({preview.currency}).</p>
             <p className="text-muted-foreground">Anno will download the current year first. Existing Calendar links for matching plans stay in place. Restoring does not publish anything or reconnect calendars from the file.</p>

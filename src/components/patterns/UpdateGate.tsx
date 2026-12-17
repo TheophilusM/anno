@@ -17,8 +17,8 @@ import { dropCaches, watchForUpdates } from "@/lib/updates";
 const SECONDS = 5;
 
 export function UpdateGate() {
-  const { saveNow, sync } = usePlan();
-  const blocked = sync === "error" || sync === "conflict";
+  const { saveNow, sync, shareBusy, calendarBusy } = usePlan();
+  const blocked = shareBusy || calendarBusy || sync === "error" || sync === "conflict";
   const [ready, setReady] = useState(false);
   const [left, setLeft] = useState(SECONDS);
   const [going, setGoing] = useState(false);
@@ -31,7 +31,7 @@ export function UpdateGate() {
     if (await saveNow()) {
       await dropCaches();
       // A user can still type while the service worker checks for updates.
-      if (!document.querySelector("[data-modal-open]") && await saveNow()) {
+      if (await saveNow() && !document.querySelector("[data-modal-open]")) {
         window.location.reload();
         return;
       }

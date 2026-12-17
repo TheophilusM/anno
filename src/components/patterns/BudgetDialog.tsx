@@ -60,7 +60,7 @@ export function BudgetDialog({
   return (
     <dialog
       ref={dialog}
-      data-modal-open
+      data-modal-open={open || undefined}
       aria-labelledby="budget-dialog-title"
       className="fixed inset-0 mx-auto mt-auto mb-0 w-full max-w-[460px] rounded-t-2xl border border-border bg-card p-0 text-foreground shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm sm:my-auto sm:rounded-2xl"
       onCancel={(e) => {
