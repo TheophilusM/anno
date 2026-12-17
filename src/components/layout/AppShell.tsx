@@ -22,19 +22,20 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BarChart3,
   CloudOff,
   Grid2x2,
-  Settings,
   HelpCircle,
   ListTree,
+  LogOut,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  RefreshCw,
+  Settings,
   Sun,
   Users,
   Wallet,
-  LogOut,
-  RefreshCw,
 } from "lucide-react";
 import { usePlan } from "@/lib/plan-store";
 import { YearDialog } from "@/components/patterns/YearDialog";
@@ -52,6 +53,7 @@ const NAV = [
   { href: "/", label: "The year", icon: Grid2x2 },
   { href: "/all", label: "Everything", icon: ListTree },
   { href: "/money", label: "Money", icon: Wallet },
+  { href: "/review", label: "Review", icon: BarChart3 },
   { href: "/shared", label: "Sharing", icon: Users },
   { href: "/storage", label: "Settings", icon: Settings },
 ];

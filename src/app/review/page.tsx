@@ -1,0 +1,252 @@
+"use client";
+
+/*
+ * Module: /review
+ * Purpose: what the year was meant to be, against what it turned out to be.
+ * Author: Theophilus Muganhu
+ * Implemented: 2026-12-17
+ *
+ * Deliberately not a scorecard. A year is not a target you hit or miss, and a
+ * page that grades one would be read once and never again. What it answers is
+ * narrower and more useful: what did you finish, what went by without you,
+ * where did the money actually go, and what moved.
+ */
+
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { format } from "date-fns";
+import {
+  BarChart3, CalendarClock, CheckCircle2, ChevronRight, MoveRight, TriangleAlert, Wallet,
+} from "lucide-react";
+import { usePlan } from "@/lib/plan-store";
+import { review } from "@/lib/review";
+import { KINDS } from "@/lib/types";
+import { day, money, MONTHS_LONG, MONTHS_SHORT } from "@/lib/format";
+import { KIND_COLOR } from "@/lib/colors";
+import { cn } from "@/lib/utils";
+import { Card, CardHead } from "@/components/ui/primitives";
+import { KPICard, KPIRow } from "@/components/patterns/KPICard";
+import { PageBanner } from "@/components/patterns/PageBanner";
+import { PAGE_SIZE, Pager } from "@/components/ui/Pager";
+
+const BANDS = [
+  { key: "done", label: "Finished", color: "var(--success)" },
+  { key: "ahead", label: "Still ahead", color: "var(--info)" },
+  { key: "passed", label: "Went by", color: "var(--muted-foreground)" },
+  { key: "missed", label: "Missed", color: "var(--destructive)" },
+] as const;
+
+export default function ReviewPage() {
+  const { plan, year } = usePlan();
+  const [slipPage, setSlipPage] = useState(0);
+  const today = format(new Date(), "yyyy-MM-dd");
+  const r = useMemo(() => review(plan, today), [plan, today]);
+
+  if (!plan.items.length) {
+    return (
+      <>
+        <PageBanner title={`${year} in review`} description="Nothing to look back on yet." icon={BarChart3} />
+        <Card className="p-6 text-sm text-muted-foreground">
+          Add a few plans and this fills in as the year goes. It reads whatever is
+          in the year already, so there is nothing to switch on.
+        </Card>
+      </>
+    );
+  }
+
+  const difference = r.spent - r.planned;
+  const finished = r.done + r.late === 0 ? 0 : Math.round((r.done / Math.max(1, r.total)) * 100);
+  const slips = r.slips.slice(slipPage * PAGE_SIZE, (slipPage + 1) * PAGE_SIZE);
+  const busiest = [...r.months].sort((a, b) => b.total - a.total)[0]!;
+
+  return (
+    <>
+      <PageBanner
+        title={`${year} in review`}
+        description={
+          r.running
+            ? "How the year is going so far. It reads the plan as it stands, so it keeps up as you do."
+            : "How the year went, read off the plan as you left it."
+        }
+        icon={BarChart3}
+      />
+
+      <KPIRow>
+        <KPICard
+          index={0}
+          title="Finished"
+          value={r.done}
+          subtitle={`${finished}% of ${r.total} dated plans`}
+          icon={CheckCircle2}
+          variant="emerald"
+        />
+        <KPICard
+          index={1}
+          title="Missed"
+          value={r.missed}
+          subtitle={r.missed ? "Past, and needed you" : "Nothing went unanswered"}
+          icon={TriangleAlert}
+          variant={r.missed ? "rose" : "emerald"}
+        />
+        <KPICard
+          index={2}
+          title={r.running ? "Still ahead" : "Went by"}
+          value={r.running ? r.ahead : r.passed}
+          subtitle={r.running ? "Not yet due" : "Happened without being ticked"}
+          icon={CalendarClock}
+          variant="indigo"
+        />
+        <KPICard
+          index={3}
+          title={difference > 0 ? "Over plan" : "Under plan"}
+          value={money(Math.abs(difference), true)}
+          subtitle={`${money(r.spent, true)} spent of ${money(r.planned, true)}`}
+          icon={Wallet}
+          variant={difference > 0 ? "amber" : "emerald"}
+        />
+      </KPIRow>
+
+      <div className="grid items-start gap-3 sm:gap-5 lg:grid-cols-2">
+        <Card>
+          <CardHead
+            title="How it went"
+            subtitle={r.someday ? `${r.someday} more with no date, not counted here` : "Every dated plan in the year"}
+          />
+          <div className="space-y-4 px-5 py-4">
+            <div className="flex h-3 w-full overflow-hidden rounded-full bg-muted">
+              {BANDS.map(({ key, label, color }) => {
+                const value = r[key];
+                if (!value) return null;
+                return (
+                  <div
+                    key={key}
+                    title={`${label}: ${value}`}
+                    style={{ width: `${(value / r.total) * 100}%`, backgroundColor: color }}
+                  />
+                );
+              })}
+            </div>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-[13px]">
+              {BANDS.map(({ key, label, color }) => (
+                <div key={key} className="flex items-center gap-2">
+                  <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+                  <dt className="min-w-0 flex-1 truncate text-muted-foreground">{label}</dt>
+                  <dd className="font-semibold tabular-nums">{r[key]}</dd>
+                </div>
+              ))}
+            </dl>
+            {!!(r.onTime || r.late) && (
+              <p className="border-t border-primary/5 pt-3 text-[12.5px] text-muted-foreground">
+                Of what you finished, <b className="font-semibold text-foreground">{r.onTime}</b> landed by the
+                day it was meant to{r.late > 0 && <> and <b className="font-semibold text-foreground">{r.late}</b> after it</>}.
+              </p>
+            )}
+          </div>
+        </Card>
+
+        <Card>
+          <CardHead
+            title="What moved"
+            subtitle={r.slips.length ? `${r.slips.length} plan${r.slips.length === 1 ? "" : "s"} did not stay put` : undefined}
+          />
+          {r.slips.length ? (
+            <>
+              <ul className="divide-y divide-primary/5">
+                {slips.map(({ item, from, days }) => (
+                  <li key={item.id}>
+                    <Link
+                      href={`/item?id=${encodeURIComponent(item.id)}`}
+                      className="group flex items-center gap-3 px-5 py-3 hover:bg-muted"
+                    >
+                      <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: KIND_COLOR[item.kind] }} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] font-semibold group-hover:text-primary">{item.title}</span>
+                        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                          {format(day(from), "d MMM")}
+                          <MoveRight size={12} />
+                          {format(day(item.date), "d MMM")}
+                        </span>
+                      </span>
+                      <span className={cn("shrink-0 text-xs font-semibold tabular-nums", days > 0 ? "text-[var(--warning)]" : "text-[var(--info)]")}>
+                        {days > 0 ? "+" : ""}{days}d
+                      </span>
+                      <ChevronRight size={14} className="shrink-0 text-muted-foreground" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              <div className="px-5">
+                <Pager page={slipPage} total={r.slips.length} onPage={setSlipPage} noun="plans" />
+              </div>
+            </>
+          ) : (
+            <p className="px-5 py-6 text-sm text-muted-foreground">
+              Nothing has been rescheduled. Anno starts keeping a plan&apos;s original date the
+              first time you move it, so anything shifted before that is not listed here.
+            </p>
+          )}
+        </Card>
+      </div>
+
+      <Card>
+        <CardHead
+          title="Month by month"
+          subtitle={busiest.total ? `${MONTHS_LONG[busiest.month]} was the fullest, with ${busiest.total}` : undefined}
+        />
+        <div className="overflow-x-auto">
+          <table className="w-full text-[13px]">
+            <thead className="border-b border-primary/5 text-[11px] uppercase tracking-wider text-muted-foreground">
+              <tr>
+                <th className="px-5 py-2.5 text-left font-semibold">Month</th>
+                <th className="px-3 py-2.5 text-right font-semibold">Plans</th>
+                <th className="px-3 py-2.5 text-right font-semibold">Done</th>
+                <th className="px-3 py-2.5 text-right font-semibold">Missed</th>
+                <th className="px-3 py-2.5 text-right font-semibold">Planned</th>
+                <th className="px-5 py-2.5 text-right font-semibold">Spent</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-primary/5">
+              {r.months.map((m) => (
+                <tr key={m.key} className={cn(!m.total && "text-muted-foreground")}>
+                  <td className="px-5 py-2.5 font-medium">
+                    <span className="sm:hidden">{MONTHS_SHORT[m.month]}</span>
+                    <span className="hidden sm:inline">{MONTHS_LONG[m.month]}</span>
+                  </td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{m.total || "-"}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{m.done || "-"}</td>
+                  <td className={cn("px-3 py-2.5 text-right tabular-nums", m.missed && "font-semibold text-destructive")}>
+                    {m.missed || "-"}
+                  </td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{money(m.planned)}</td>
+                  <td className={cn("px-5 py-2.5 text-right tabular-nums", m.spent > m.planned && "font-semibold text-[var(--warning)]")}>
+                    {money(m.spent)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Card>
+        <CardHead title="Where the year went" subtitle="By what sort of thing it was" />
+        <ul className="divide-y divide-primary/5">
+          {r.kinds.map(({ kind, total, done, planned, spent }) => (
+            <li key={kind} className="flex items-center gap-3 px-5 py-3">
+              <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: KIND_COLOR[kind] }} />
+              <span className="min-w-0 flex-1 text-[13px] font-semibold">{KINDS[kind].label}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {done} of {total} done
+              </span>
+              {!!(planned || spent) && (
+                <span className="w-28 shrink-0 text-right text-xs tabular-nums text-muted-foreground sm:w-40">
+                  {money(spent)} of {money(planned)}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </>
+  );
+}

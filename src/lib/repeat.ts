@@ -179,6 +179,10 @@ const fields = ["kind", "title", "date", "end", "where", "time", "minutes", "cat
 
 export function updateOccurrence(item: Item, patch: Partial<Item>): Item {
   const edited = { ...item, ...patch, updatedAt: new Date().toISOString() };
+  // Where it was, so the review can tell a plan that held from one that moved.
+  if (patch.date && item.date && patch.date !== item.date && !item.movedFrom) {
+    edited.movedFrom = item.date;
+  }
   if (!item.repeat || item.repeat === "none") return edited;
   const defaults = { ...item.repeatDefaults };
   for (const field of fields) {

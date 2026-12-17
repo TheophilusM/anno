@@ -101,6 +101,14 @@ export type Item = {
   spent: number;
   expenses?: Expense[];
   completedAt?: string | null;
+
+  /*
+   * Where this started out, kept the first time a dated plan is moved. Only
+   * the first: the year in review wants to know whether the year went to
+   * plan, and something rescheduled three times still only slipped from the
+   * day it was originally meant to happen.
+   */
+  movedFrom?: string;
   people: string[];
   note: string;
   checklist: ChecklistEntry[];
