@@ -230,12 +230,12 @@ export default function ReviewPage() {
             * Two readings of the same twelve months, so they belong side by side
             * on a screen with the width for it rather than stacked a scroll apart.
             */}
-          <div className="grid items-start gap-3 sm:gap-5 lg:grid-cols-2">
+          <div className="grid gap-3 sm:gap-5 lg:grid-cols-2">
             {hasActivity && (
               <Card>
                 <CardHead
                   title="Plans each month"
-                  subtitle={busiest.total > 1 ? `${MONTHS_LONG[busiest.month]} ${r.running ? "is" : "was"} the fullest, with ${busiest.total}` : undefined}
+                  subtitle={busiest.total > 1 ? `${MONTHS_LONG[busiest.month]} ${r.running ? "is" : "was"} the fullest, with ${busiest.total}` : "Done, open and missed, across the year"}
                 />
                 <ActivityByMonth months={r.months} />
               </Card>

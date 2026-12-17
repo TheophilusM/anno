@@ -113,7 +113,7 @@ export function ActivityByMonth({ months }: { months: MonthRow[] }) {
 
   return (
     <div className="px-2 pb-4 pt-1">
-      <ResponsiveContainer width="100%" height={180}>
+      <ResponsiveContainer width="100%" height={200}>
         <BarChart data={data} margin={{ top: 4, right: 12, left: 0, bottom: 0 }} barCategoryGap="22%">
           <Grid />
           <XAxis dataKey="label" axisLine={false} tickLine={false} tick={TICK} />
