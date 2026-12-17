@@ -24,3 +24,12 @@ test("weekly and fortnightly include the due date, without rounding up every pay
   assert.deepEqual(run("weekly").paydays.map((p) => p.cents), [1, 1, 0]);
   assert.deepEqual(run("fortnightly").paydays.map((p) => p.cents), [1, 1]);
 });
+
+test("a saved schedule stays in its planner and cannot start in the past", () => {
+  const { paySchedule } = require("./load.cjs")("lib/forecast");
+  const store = new Map([["demo.first", "2026-12-25"], ["demo.frequency", "weekly"]]);
+  global.sessionStorage = { getItem: (k) => store.get(k) };
+  assert.deepEqual(paySchedule("demo", "2026-12-17"), { first: "2026-12-25", frequency: "weekly" });
+  assert.deepEqual(paySchedule("device", "2026-12-17"), { first: "2026-12-17", frequency: "monthly" });
+  assert.equal(paySchedule("demo", "2026-12-26").first, "2026-12-26");
+});

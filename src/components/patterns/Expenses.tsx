@@ -12,18 +12,20 @@ import { Plus, X } from "lucide-react";
 import { newId, type Item } from "@/lib/types";
 import { usePlan } from "@/lib/plan-store";
 import { day, money } from "@/lib/format";
-import { differenceInCalendarMonths } from "date-fns";
+import { format } from "date-fns";
+import { forecast, paySchedule } from "@/lib/forecast";
 import { Card, CardHead, Input, Button } from "@/components/ui/primitives";
 
 export function Expenses({ item }: { item: Item }) {
-  const { patchItem } = usePlan();
+  const { patchItem, plan, account, mode } = usePlan();
   const [label, setLabel] = useState("");
   const [amount, setAmount] = useState("");
   const entries = item.expenses ?? [];
   // A year file can already have a total before its first named expense.
   const other = Math.round((item.spent - entries.reduce((sum, e) => sum + e.amount, 0)) * 100) / 100;
-  const left = item.budget - item.spent;
-  const months = differenceInCalendarMonths(day(item.date), new Date());
+  const today = format(new Date(), "yyyy-MM-dd");
+  const { first, frequency } = paySchedule("anno.pay." + (account?.sub ?? mode), today);
+  const [line] = forecast([{ ...plan, items: [item] }], plan.currency ?? "USD", today, first, frequency).lines;
 
   return (
     <Card>
@@ -80,9 +82,10 @@ export function Expenses({ item }: { item: Item }) {
             value={amount} placeholder="Amount" onChange={(e) => setAmount(e.target.value)} required />
           <Button type="submit" aria-label="Add expense" disabled={!label.trim() || !amount}><Plus size={16} /></Button>
         </form>
-        {item.budget > 0 && left > 0 && months > 0 && !item.completedAt && (
+        {line && (
           <p className="text-muted-foreground">
-            To cover the balance by {day(item.date).toLocaleDateString("en-GB", { month: "long" })}, set aside {money(Math.ceil(left / months * 100) / 100)} a month from now.
+            {line.count ? `Set aside ${money(line.next / 100)} on ${format(day(first), "d MMM yyyy")} (${frequency} pay).`
+              : `${money(line.cents / 100)} needed before the next payday.`} Change pay dates in Money under Forecast.
           </p>
         )}
       </div>

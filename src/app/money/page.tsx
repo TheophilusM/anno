@@ -91,7 +91,7 @@ export default function MoneyPage() {
   const [planPage, setPlanPage] = useState(0);
   const [editId, setEditId] = useState<string | null>(null);
   const [pullQuery, setPullQuery] = useState("");
-  const [tab, setTab] = useState("plans");
+  const [tab, setTab] = useState(() => new URLSearchParams(window.location.search).get("view") === "forecast" ? "forecast" : "plans");
   const [newMonth, setNewMonth] = useState("year");
   const [picking, setPicking] = useState(false);
   const [starting, setStarting] = useState(false);

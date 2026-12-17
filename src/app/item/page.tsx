@@ -77,7 +77,7 @@ function ItemPage() {
   const [more, setMore] = useState(false);
   const from = params.get("from");
   const returnYear = Number(params.get("returnYear"));
-  const back = from === "all" ? "/all" : from === "money" ? "/money" : "/";
+  const back = from === "forecast" ? "/money?view=forecast" : from === "all" ? "/all" : from === "money" ? "/money" : "/";
   const [json, setJson] = useState(false);
   const [asking, setAsking] = useState(false);
   const [relating, setRelating] = useState(false);
@@ -175,7 +175,7 @@ function ItemPage() {
             void visitYear(returnYear).then((ok) => { if (ok) router.push(back); });
           }
         }} className="inline-flex h-8 items-center gap-1 text-[13px] font-medium text-muted-foreground hover:text-primary">
-          <ArrowLeft size={17} /> Back to {from === "all" ? "Everything" : from === "money" ? "Money" : returnYear || year}
+          <ArrowLeft size={17} /> Back to {from === "forecast" ? "Forecast" : from === "all" ? "Everything" : from === "money" ? "Money" : returnYear || year}
         </Link>
         {(item.date || item.completedAt) && <StatusPill status={itemStatus(item)} />}
       </div>

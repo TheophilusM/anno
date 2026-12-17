@@ -3,6 +3,13 @@ import type { YearPlan } from "./types";
 
 export type Frequency = "monthly" | "fortnightly" | "weekly";
 
+export function paySchedule(scope: string, today: string) {
+  const saved = sessionStorage.getItem(scope + ".first");
+  const cadence = sessionStorage.getItem(scope + ".frequency");
+  const frequency: Frequency = cadence === "weekly" || cadence === "fortnightly" ? cadence : "monthly";
+  return { first: saved && saved >= today ? saved : today, frequency };
+}
+
 export function forecast(years: YearPlan[], currency: string, today: string, first: string, frequency: Frequency) {
   const rows = years.flatMap((p) => p.items
     .filter((i) => !i.completedAt && i.date && i.budget > i.spent)

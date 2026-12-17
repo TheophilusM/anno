@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { format, parseISO } from "date-fns";
 import { Banknote, CalendarDays, PiggyBank, Wallet } from "lucide-react";
 import { usePlan } from "@/lib/plan-store";
-import { forecast, type Frequency } from "@/lib/forecast";
+import { forecast, paySchedule, type Frequency } from "@/lib/forecast";
 import { money } from "@/lib/format";
 import { Card, CardHead, Input } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/Select";
@@ -17,13 +17,18 @@ const label = (date: string) => format(parseISO(date), "d MMM yyyy");
 const amount = (cents: number) => money(cents / 100, true);
 
 export function Forecast({ tabs }: { tabs: React.ReactNode }) {
-  const { plan, year, otherYears, visitYear, incomplete } = usePlan();
+  const { plan, year, otherYears, visitYear, incomplete, mode, account } = usePlan();
   const router = useRouter();
   const today = format(new Date(), "yyyy-MM-dd");
   const current = Number(today.slice(0, 4));
-  const [first, setFirst] = useState(today);
-  const [frequency, setFrequency] = useState<Frequency>("monthly");
-  const [through, setThrough] = useState(year);
+  const scope = "anno.pay." + (account?.sub ?? mode);
+  const [saved] = useState(() => paySchedule(scope, today));
+  const [first, setFirst] = useState(saved.first);
+  const [frequency, setFrequency] = useState<Frequency>(saved.frequency);
+  const [through, setThrough] = useState(() => {
+    const end = Number(sessionStorage.getItem(scope + ".through." + year));
+    return end > year && otherYears.some((p) => p.year === end) ? end : year;
+  });
   const [page, setPage] = useState(0);
   const [period, setPeriod] = useState(0);
   const currency = plan.currency ?? "USD";
@@ -45,17 +50,21 @@ export function Forecast({ tabs }: { tabs: React.ReactNode }) {
       <PageActions>
         <Filter label="Next payday" htmlFor="pay-start">
           <Input id="pay-start" type="date" value={first} min={today} max="9999-12-31"
-            onChange={(e) => { setFirst(e.target.value); setPeriod(0); }} />
+            onChange={(e) => {
+              setFirst(e.target.value);
+              if (e.target.value.length === 10 && e.target.value >= today) sessionStorage.setItem(scope + ".first", e.target.value);
+              setPeriod(0);
+            }} />
         </Filter>
         <Filter label="Paid" htmlFor="pay-frequency">
           <Select id="pay-frequency" value={frequency} className="w-full sm:w-44"
             options={[{ value: "monthly", label: "Monthly" }, { value: "fortnightly", label: "Every two weeks" }, { value: "weekly", label: "Weekly" }]}
-            onChange={(v) => { setFrequency(v as Frequency); setPeriod(0); }} />
+            onChange={(v) => { setFrequency(v as Frequency); sessionStorage.setItem(scope + ".frequency", v); setPeriod(0); }} />
         </Filter>
         <Filter label="Through" htmlFor="pay-year">
           <Select id="pay-year" value={String(through)} className="w-full sm:w-32"
             options={years.filter((p) => p.year >= year).sort((a, b) => a.year - b.year).map((p) => ({ value: String(p.year), label: String(p.year) }))}
-            onChange={(v) => { setThrough(Number(v)); setPage(0); setPeriod(0); }} />
+            onChange={(v) => { setThrough(Number(v)); sessionStorage.setItem(scope + ".through." + year, v); setPage(0); setPeriod(0); }} />
         </Filter>
       </PageActions>
       {tabs}
@@ -72,7 +81,7 @@ export function Forecast({ tabs }: { tabs: React.ReactNode }) {
             {lines.slice(offset * PAGE_SIZE, (offset + 1) * PAGE_SIZE).map(({ item, year: source, count, next, cents }) => (
               <button key={source + item.id} className="flex w-full items-center justify-between gap-3 border-t border-border px-4 py-3 text-left text-sm hover:bg-muted"
                 onClick={async () => {
-                  if (year === source || await visitYear(source)) router.push("/item?from=money&id=" + encodeURIComponent(item.id) + "&returnYear=" + year);
+                  if (year === source || await visitYear(source)) router.push("/item?from=forecast&id=" + encodeURIComponent(item.id) + "&returnYear=" + year);
                 }}>
                 <span className="min-w-0 break-words font-semibold">{item.title}
                   <span className="block text-xs font-normal text-muted-foreground">{amount(cents)} left / {label(item.date)}</span>
