@@ -78,3 +78,34 @@ test("invalid backups cannot replace the year", () => {
     assert.throws(() => read(file));
   }
 });
+
+test("device transfer preserves links, keeps Drive changes and can be retried", () => {
+  const { previewDeviceCopy } = load("lib/device-copy");
+  const source = example();
+  const raw = JSON.stringify(source);
+  const first = previewDeviceCopy(raw, empty);
+  assert.equal(first.added, source.items.length);
+  assert.equal(first.after.currency, "ZWG");
+  assert.equal(first.after.items[0].calendarEventId, undefined);
+  assert.deepEqual(first.after.budgets, source.budgets);
+  assert.equal(first.after.items[0].setAside, 124.05);
+  assert.equal(empty.items.length, 0);
+  first.after.items[0].title = "Changed on Drive";
+  const retry = previewDeviceCopy(raw, first.after);
+  assert.equal(retry.added + retry.budgets + retry.skips, 0);
+  assert.equal(retry.after.items[0].title, "Changed on Drive");
+  assert.throws(() => previewDeviceCopy(raw, { ...empty, currency: "USD" }), /currencies/);
+  assert.throws(() => previewDeviceCopy(raw, emptyYear(2028)), /Open 2027/);
+});
+
+test("a repeat created independently in Drive keeps its id and receives the device budget link", () => {
+  const { previewDeviceCopy } = load("lib/device-copy");
+  const source = example();
+  const fee = source.items[0];
+  fee.seriesId = "fees";
+  fee.repeat = "yearly";
+  const drive = { ...empty, currency: "ZWG", items: [{ ...fee, id: "existing" }] };
+  const { after } = previewDeviceCopy(JSON.stringify(source), drive);
+  assert.equal(after.items.length, source.items.length);
+  assert.equal(after.budgets[0].lines[0].itemId, "existing");
+});

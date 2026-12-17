@@ -46,6 +46,19 @@ function storedYears(home: Home) {
   return years;
 }
 
+export function deviceYears() {
+  return [...new Set(storedYears({ mode: "device" }))].sort((a, b) => a - b);
+}
+
+export function deviceSource(year: number) {
+  if (readDraft({ mode: "device" }, year)) {
+    throw new Error("Resolve the unsaved changes in the device planner before copying this year.");
+  }
+  const raw = localStorage.getItem(`anno.device.${year}`);
+  if (!raw) throw new Error("This device no longer has a copy of that year.");
+  return raw;
+}
+
 function readLocal(home: Home, y: number) {
   const raw = localStorage.getItem(`${prefix(home)}.${y}`);
   return { plan: raw ? JSON.parse(raw) as YearPlan : null, version: raw };

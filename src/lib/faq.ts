@@ -39,7 +39,7 @@ export const FAQ: Section[] = [
         q: "Where does Anno save my year if I sign in with Google?",
         a: [
           "Where Continue with Google is available, signing in opens a planner in your own Google Drive. Look for the Anno folder. Each year has a readable file, such as anno-2027.json.",
-          "Your browser keeps a draft while a save is pending. Device plans and the demo are separate. Signing in does not move them into Drive.",
+          "Your browser keeps a draft while a save is pending. Device plans and the demo are separate. To copy a device year, connect Google Drive, then choose Review device copy in Settings. Check the account and confirm each year separately. Existing Drive entries take priority. Your original stays in this browser, and later edits to the two copies are independent.",
         ],
       },
       {

@@ -42,7 +42,7 @@ import { PageActions } from "@/components/patterns/PageActions";
 import { GeminiCard } from "@/components/patterns/GeminiCard";
 import { NotifyCard } from "@/components/patterns/NotifyCard";
 import { InstallCard } from "@/components/patterns/InstallPrompt";
-import { ConnectDriveCard } from "@/components/patterns/ConnectDrivePrompt";
+import { ConnectDriveCard, DeviceCopyCard } from "@/components/patterns/ConnectDrivePrompt";
 import { CalendarPullDialog } from "@/components/patterns/CalendarPullDialog";
 
 export default function StoragePage() {
@@ -134,6 +134,8 @@ export default function StoragePage() {
         <Button disabled={busy} onClick={() => input.current?.click()}><Upload size={15} /> Restore backup</Button>
         <Link href="/faq" className="inline-flex h-10 items-center justify-center rounded-lg px-3 text-sm font-semibold text-primary hover:underline">Questions</Link>
       </PageActions>
+
+      {live && account && <DeviceCopyCard key={account.sub + year} busy={busy || !!preview} />}
 
       {preview && (
         <Card>

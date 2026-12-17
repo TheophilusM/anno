@@ -156,3 +156,15 @@ test("a trip and a future deadline appear across years without copying a cost", 
   assert.equal(dec.active.length, 0);
   assert.equal((await openFile(demo, 2026)).others.length, 0);
 });
+
+test("transfer offers personal device years only and refuses unresolved edits", async () => {
+  const { deviceSource, deviceYears, openFile, keepDraft, writeLocal } = load("lib/year-storage");
+  writeLocal((await openFile(demo, 2028)).file);
+  const { file } = await openFile(device, 2027);
+  writeLocal(file);
+  keepDraft({ ...file, home: anna });
+  assert.deepEqual(deviceYears(), [2027]);
+  assert.equal(JSON.parse(deviceSource(2027)).year, 2027);
+  keepDraft(file);
+  assert.throws(() => deviceSource(2027), /unsaved/);
+});

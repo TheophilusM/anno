@@ -266,7 +266,11 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   }, [commit, currentFile, removal]);
 
   const replacePlan = useCallback((next: YearPlan) => {
-    if (!currentFile()) throw new Error("Open the year again before restoring its backup.");
+    const file = currentFile();
+    if (!file || file.plan !== plan || file.dirty || busy.current || writing.current) {
+      throw new Error("The year changed. Review it again before continuing.");
+    }
+    opening.current++;
     if (next.year !== year) throw new Error(`Open ${next.year} before restoring its backup.`);
     const base = hydrate(next);
     commit({
@@ -274,7 +278,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       items: expandMonthly(base.items, base.skipped),
       updatedAt: new Date().toISOString(),
     });
-  }, [year, commit, currentFile]);
+  }, [year, plan, commit, currentFile]);
 
   const mutateBudgets = useCallback((fn: (budgets: Budget[]) => Budget[], removed?: string) => {
     const current = currentFile()?.plan;
@@ -416,9 +420,9 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     }
   }, [show, currentFile]);
 
-  const enter = useCallback(async (home: Home, profile: Account | null = null) => {
+  const enter = useCallback(async (home: Home, profile: Account | null = null, selected = lastYear(home)) => {
     const request = ++opening.current;
-    const target = await openFile(home, lastYear(home));
+    const target = await openFile(home, selected);
     if (request !== opening.current) return;
     if (home.mode === "drive") localStorage.removeItem(LOCAL_MODE);
     else localStorage.setItem(LOCAL_MODE, home.mode === "local" ? "1" : "device");
@@ -433,6 +437,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     async function boot() {
       const local = localStorage.getItem(LOCAL_MODE);
       if (local === "1" || local === "device") {
+        if (local === "device") auth.preload();
         await enter({ mode: local === "1" ? "local" : "device" });
         return;
       }
@@ -461,9 +466,11 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   const signIn = useCallback(async () => {
     setError(null);
     const request = ++opening.current;
+    const device = active.current?.home.mode === "device" ? active.current : null;
+    if (device?.dirty) throw new Error("Save this device year before connecting.");
     const profile = await auth.signIn();
     if (request !== opening.current) return;
-    await enter({ mode: "drive", owner: profile.sub }, profile);
+    await enter({ mode: "drive", owner: profile.sub }, profile, device?.plan.year);
   }, [enter]);
 
   const resume = useCallback(async () => {
