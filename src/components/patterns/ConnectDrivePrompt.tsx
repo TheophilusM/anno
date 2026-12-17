@@ -58,9 +58,8 @@ export function ConnectDrivePrompt() {
       <Cloud size={14} className="shrink-0 text-accent" />
       <p className="min-w-0 flex-1 truncate text-muted-foreground">
         <span className="font-semibold text-foreground">This year is on this device only.</span>{" "}
-        <span className="hidden sm:inline">
-          Connect Google Drive to keep it in your own account. Export this year first to carry it across.
-        </span>
+        {/* The export caveat lives on the card, which has the room to say it properly. */}
+        <span className="hidden sm:inline">Connect Google Drive to keep it in your own account.</span>
       </p>
       <button
         type="button"
