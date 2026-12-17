@@ -106,6 +106,13 @@ export const FAQ: Section[] = [
         ],
       },
       {
+        q: "What does Review count?",
+        a: [
+          "Review tracks dated plans you finished, plans you moved and past dates. An open bill counts as missed once its deadline passes. A past event with nothing left to do counts as passed. Only Mark done confirms completion.",
+          "Someday plans count towards spending but have no completion deadline. Monthly costs belong to the month a plan starts.",
+        ],
+      },
+      {
         q: "Can I try a different date before I commit?",
         a: [
           "Open a dated plan and choose What if. Try a different day or amount to see the effect on the months, budgets and other plans that overlap those dates. A trip keeps its length.",
@@ -234,9 +241,8 @@ export const FAQ: Section[] = [
       {
         q: "Will it notify me?",
         a: [
-          "On a device where you have it open or recently open, yes - browser notifications for what is due.",
-          "Away from the screen, genuinely, no. Real push notifications need a server holding a subscription and sending messages, and there is no server. I am not going to add one just for this; it would mean exactly the thing the rest of this page says Anno does not have.",
-          "What works instead: put your items on your calendar. Your phone already notifies you from your calendar, reliably, with no help from me. That is the away-from-screen story and it is a better one than I could build.",
+          "With device reminders enabled, Anno checks the open year while the app is running. If the tab was asleep, a reminder can still appear later that day.",
+          "For alerts when Anno is closed, publish the plan to Calendar and enable notifications there.",
         ],
       },
       {
