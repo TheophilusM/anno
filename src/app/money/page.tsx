@@ -11,7 +11,8 @@
  * figure and no chance of the two disagreeing.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowDownRight,
@@ -68,6 +69,10 @@ function Figure({ value, tone }: { value: number; tone?: "good" | "bad" }) {
 }
 
 export default function MoneyPage() {
+  return <Suspense fallback={null}><Money /></Suspense>;
+}
+
+function Money() {
   const {
     plan,
     year,
@@ -91,7 +96,14 @@ export default function MoneyPage() {
   const [planPage, setPlanPage] = useState(0);
   const [editId, setEditId] = useState<string | null>(null);
   const [pullQuery, setPullQuery] = useState("");
-  const [tab, setTab] = useState(() => new URLSearchParams(window.location.search).get("view") === "forecast" ? "forecast" : "plans");
+  const params = useSearchParams();
+  const tab = params.get("view") ?? "plans";
+  function setTab(next: string) {
+    const query = new URLSearchParams(params);
+    if (next === "plans") query.delete("view");
+    else query.set("view", next);
+    window.history.replaceState(null, "", query.size ? "/money?" + query : "/money");
+  }
   const [newMonth, setNewMonth] = useState("year");
   const [picking, setPicking] = useState(false);
   const [starting, setStarting] = useState(false);
