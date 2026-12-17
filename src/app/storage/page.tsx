@@ -113,7 +113,7 @@ export default function StoragePage() {
 
       <KPIRow>
         <KPICard index={0} title="Items held" value={plan.items.length} subtitle={`in ${year}`} icon={HardDriveDownload} />
-        <KPICard index={1} title="Years on file" value={years.length} subtitle={years.join(", ")} icon={Clock} />
+        <KPICard index={1} title="Years open" value={years.length} subtitle={years.join(", ")} icon={Clock} />
         <KPICard index={2} title="On your calendar" value={onCalendar} subtitle={`of ${plan.items.length} items`} icon={CalendarCheck} />
         <KPICard index={3} title="Committed" value={money(committed)} subtitle="across this year" icon={CheckCircle2} />
       </KPIRow>

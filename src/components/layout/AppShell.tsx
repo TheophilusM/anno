@@ -37,6 +37,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { usePlan } from "@/lib/plan-store";
+import { YearDialog } from "@/components/patterns/YearDialog";
 import { initials } from "@/lib/format";
 import { applyTheme, storedTheme, systemIsDark, type Theme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -112,10 +113,14 @@ function SaveDot() {
   );
 }
 
+/* Not a year, so it cannot collide with one. */
+const ADD = "add";
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const { account, year, years, openYear, signOut, refresh, sync, error, saveNow, recoverDrive, mode } = usePlan();
   const [wide, setWide] = useState(true);
+  const [addYear, setAddYear] = useState(false);
 
   useEffect(() => setWide(localStorage.getItem(RAIL_KEY) !== "0"), []);
 
@@ -249,8 +254,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Select
               aria-label="Year"
               value={String(year)}
-              onChange={(v) => void openYear(Number(v))}
-              options={years.map((y) => ({ value: String(y), label: String(y) }))}
+              onChange={(v) => (v === ADD ? setAddYear(true) : void openYear(Number(v)))}
+              options={[
+                ...years.map((y) => ({ value: String(y), label: String(y) })),
+                { value: ADD, label: "Plan another year" },
+              ]}
               className="w-[92px]"
             />
           </div>
@@ -296,6 +304,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ))}
         </div>
       </nav>
+
+      <YearDialog
+        open={addYear}
+        known={years}
+        suggested={Math.max(...years) + 1}
+        onClose={() => setAddYear(false)}
+        onOpenYear={(y) => {
+          setAddYear(false);
+          void openYear(y);
+        }}
+      />
     </div>
   );
 }

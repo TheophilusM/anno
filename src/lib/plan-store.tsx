@@ -145,9 +145,12 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   const [shareNote, setShareNote] = useState<string | null>(null);
 
   /*
-   * Always offer the next two years, whether or not a file exists for them.
-   * A year planner you cannot point at next year is not much of one, and a
-   * year with no file is simply a year with nothing in it yet.
+   * The years somebody actually has, plus the one they are in. This used to
+   * pad the list with the next two years so that a future year could be
+   * reached at all, which worked until you wanted 2030: the padding solved
+   * the problem twice and then stopped. Plan another year asks instead, so
+   * the list stays a statement about their data rather than a guess, and
+   * Storage can count it honestly.
    *
    * Newest first, unlike the months and plans inside a year, which read
    * downwards. The list only grows at the recent end: ten years in, ascending
@@ -155,8 +158,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
    * planning any more. What you want is always near the top this way.
    */
   const offer = useCallback(
-    (known: number[], y: number) =>
-      [...new Set([...known, y, thisYear, thisYear + 1, thisYear + 2])].sort((a, b) => b - a),
+    (known: number[], y: number) => [...new Set([...known, y, thisYear])].sort((a, b) => b - a),
     [],
   );
 
