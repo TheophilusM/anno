@@ -5,7 +5,7 @@
  * Implemented: 2026-12-17
  */
 
-import { CURRENCIES } from "./format";
+import { isCurrency } from "./format";
 import { parseImport, record, timestamp, validId, validSkips } from "./item-json";
 import type { Budget, BudgetLine, IncomeLine, Item, YearPlan } from "./types";
 
@@ -32,7 +32,7 @@ export function parseBackup(text: string, current: YearPlan): YearPlan {
   }
   if (data.year !== current.year) throw new Error(`Open ${data.year} before restoring this backup.`);
   const currency = data.currency ?? "USD";
-  if (typeof currency !== "string" || !Object.hasOwn(CURRENCIES, currency)) throw new Error("Unknown currency.");
+  if (typeof currency !== "string" || !isCurrency(currency)) throw new Error("Unknown currency.");
   const skipped = data.skipped ?? [];
   if (!validSkips(skipped)) throw new Error("Check the skipped occurrences in this backup.");
 

@@ -33,7 +33,7 @@ import {
 import { usePlan } from "@/lib/plan-store";
 import { folderUrl } from "@/lib/drive";
 import { canSync, calendarUrl } from "@/lib/calendar";
-import { CURRENCIES, CURRENCY_KEYS, initials, money } from "@/lib/format";
+import { currencyList, initials, money } from "@/lib/format";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { Select } from "@/components/ui/Select";
 import { Button, Card, CardHead } from "@/components/ui/primitives";
@@ -223,9 +223,9 @@ export default function StoragePage() {
                   setCurrencyCode(code);
                 }}
                 className="w-full sm:w-72"
-                options={CURRENCY_KEYS.map((c) => ({
+                options={currencyList().map(({ code: c, label, symbol }) => ({
                   value: c,
-                  label: `${CURRENCIES[c].label} (${CURRENCIES[c].symbol.trim()})`,
+                  label: `${label} (${symbol.trim()})`,
                   hint: c,
                 }))}
               />

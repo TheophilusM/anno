@@ -23,9 +23,14 @@ export function day(iso: string): Date {
 }
 
 /*
- * The currencies somebody planning a year here actually uses. Not a list of
- * every ISO code: a long dropdown to find your own money in is worse than a
- * short one plus an issue asking for yours.
+ * Every ISO code the browser knows, not a chosen few. The short list this
+ * started as meant anyone outside it could not record what they actually
+ * spend, which is worse than a long dropdown - and the dropdown now filters,
+ * so length costs nothing.
+ *
+ * COMMON stays because it carries symbols Intl gets wrong or renders as the
+ * bare code, and because the handful of currencies this was built around
+ * belong at the top rather than alphabetically among three hundred.
  */
 export const CURRENCIES = {
   USD: { symbol: "$", label: "US dollar" },
@@ -40,6 +45,62 @@ export const CURRENCIES = {
 export type CurrencyCode = keyof typeof CURRENCIES;
 export const CURRENCY_KEYS = Object.keys(CURRENCIES) as CurrencyCode[];
 
+/** The symbol for any code, falling back to the code itself. */
+export function currencySymbolFor(code: string): string {
+  const known = CURRENCIES[code as CurrencyCode];
+  if (known) return known.symbol;
+  try {
+    const parts = new Intl.NumberFormat(undefined, {
+      style: "currency", currency: code, currencyDisplay: "narrowSymbol",
+    }).formatToParts(0);
+    const found = parts.find((part) => part.type === "currency")?.value;
+    // Intl hands back the code when it has no symbol, and that needs a space.
+    return found && found !== code ? found : `${code} `;
+  } catch {
+    return `${code} `;
+  }
+}
+
+function currencyName(code: string): string {
+  const known = CURRENCIES[code as CurrencyCode];
+  if (known) return known.label;
+  try {
+    return new Intl.DisplayNames(undefined, { type: "currency" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+/*
+ * Built once. DisplayNames and NumberFormat are not cheap, and three hundred
+ * of each on every render of a settings page would be felt.
+ */
+let listed: { code: string; symbol: string; label: string }[] | null = null;
+
+export function currencyList(): { code: string; symbol: string; label: string }[] {
+  if (listed) return listed;
+  let codes: string[] = [];
+  try {
+    codes = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] })
+      .supportedValuesOf?.("currency") ?? [];
+  } catch {
+    codes = [];
+  }
+  // An older browser still gets a working picker, just a shorter one.
+  if (!codes.length) codes = [...CURRENCY_KEYS];
+  const rest = codes.filter((c) => !CURRENCY_KEYS.includes(c as CurrencyCode)).sort();
+  listed = [...CURRENCY_KEYS, ...rest].map((code) => ({
+    code,
+    symbol: currencySymbolFor(code),
+    label: currencyName(code),
+  }));
+  return listed;
+}
+
+export function isCurrency(code: string): boolean {
+  return currencyList().some((c) => c.code === code);
+}
+
 /*
  * money() is called from about forty places, most of them deep inside a row
  * that has no business knowing about settings. Threading the currency through
@@ -50,7 +111,7 @@ export const CURRENCY_KEYS = Object.keys(CURRENCIES) as CurrencyCode[];
 let symbol: string = CURRENCIES.USD.symbol;
 
 export function setCurrency(code: string | undefined) {
-  symbol = CURRENCIES[(code ?? "USD") as CurrencyCode]?.symbol ?? CURRENCIES.USD.symbol;
+  symbol = code ? currencySymbolFor(code) : CURRENCIES.USD.symbol;
 }
 
 export function currencySymbol(): string {
@@ -62,7 +123,7 @@ export function money(n: number | null | undefined, showZero = false, currency?:
   const amount = Math.round(Math.abs(n) * 100) / 100;
   const decimals = Number.isInteger(amount) ? 0 : 2;
   const sign = n < 0 && amount ? "-" : "";
-  const prefix = currency ? CURRENCIES[currency as CurrencyCode]?.symbol ?? currency + " " : symbol;
+  const prefix = currency ? currencySymbolFor(currency) : symbol;
   return sign + prefix + amount.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 }
 
