@@ -7,8 +7,8 @@
  * Implemented: 2026-12-16
  */
 
-import { useEffect } from "react";
-import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { PlanProvider, usePlan } from "@/lib/plan-store";
 import { AnnoMark } from "@/components/AnnoMark";
 import { SignInGate } from "@/components/SignInGate";
@@ -32,6 +32,13 @@ const OPEN = ["/faq"];
 function Gate({ children }: { children: React.ReactNode }) {
   const { status } = usePlan();
   const path = usePathname();
+  const router = useRouter();
+  const previous = useRef(status);
+  useEffect(() => {
+    // Never reopen a previous account's item or settings after switching planners.
+    if (previous.current === "ready" && status === "signed-out") router.replace("/");
+    previous.current = status;
+  }, [router, status]);
   if (OPEN.includes(path)) return <>{children}</>;
   if (status === "booting") return <Booting />;
   if (status === "signed-out") return <SignInGate />;
