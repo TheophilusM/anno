@@ -29,7 +29,13 @@ export class YearConflict extends Error {
   }
 }
 
-async function call(owner: string, url: string, init: RequestInit = {}, retry = true): Promise<Response> {
+async function call(
+  owner: string,
+  url: string,
+  init: RequestInit = {},
+  retry = true,
+  allow404 = false,
+): Promise<Response> {
   const token = await accessToken();
   if (storedAccount()?.sub !== owner) throw new Error("Sign in again to save this year.");
   const res = await fetch(url, {
@@ -39,9 +45,10 @@ async function call(owner: string, url: string, init: RequestInit = {}, retry = 
   });
   if (res.status === 401 && retry) {
     sessionStorage.removeItem("anno.token");
-    return call(owner, url, init, false);
+    return call(owner, url, init, false, allow404);
   }
   if (res.status === 412 || res.status === 409) throw new YearConflict();
+  if (res.status === 404 && allow404) return res;
   if (!res.ok) {
     const body = await res.text();
     throw new Error(`Drive said ${res.status}: ${body.slice(0, 180)}`);
@@ -118,23 +125,35 @@ export async function readYear(owner: string, year: number) {
 
 export async function writeYear(owner: string, plan: YearPlan, base: string | null): Promise<string> {
   const payload = JSON.stringify(plan, null, 2);
-  const existing = await findFile(owner, plan.year);
-  if ((existing ? revision(existing) : null) !== base) throw new YearConflict();
 
-  if (existing) {
-    // A listing can lag behind a save on another device. Check the file itself
-    // and send its validator as well when Drive exposes one to the browser.
-    const current = await call(owner, `${API}/files/${existing.id}?fields=id,version,trashed`);
+  if (base) {
+    /*
+     * The revision carries the file id, so every save after the first goes
+     * straight to the file. This used to find it by listing the folder and
+     * compare that revision against the base, which is wrong: files.list is
+     * eventually consistent and can still be handing back the revision from
+     * before our own previous save. Two quick edits in one tab were enough to
+     * raise a conflict with nobody else involved. The file itself is the
+     * authority, and its validator goes up with the write where Drive
+     * exposes one to the browser.
+     */
+    const id = base.slice(0, base.indexOf(":"));
+    const current = await call(owner, `${API}/files/${id}?fields=id,version,trashed`, {}, true, true);
+    if (current.status === 404) throw new YearConflict();
     const file = await current.json();
     if (file.trashed || revision(file) !== base) throw new YearConflict();
+
     const etag = current.headers.get("ETag");
-    const saved = await call(owner, `${UPLOAD}/files/${existing.id}?uploadType=media&fields=id,version`, {
+    const saved = await call(owner, `${UPLOAD}/files/${id}?uploadType=media&fields=id,version`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json", ...(etag ? { "If-Match": etag } : {}) },
       body: payload,
     });
     return revision(await saved.json());
   }
+
+  // Nothing has been saved yet, so there should be no file to collide with.
+  if (await findFile(owner, plan.year)) throw new YearConflict();
 
   const parent = await ensureFolder(owner);
   const boundary = "anno" + Math.random().toString(36).slice(2);
