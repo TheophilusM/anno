@@ -35,7 +35,7 @@ let resolved: string | null = null;
 
 export type ToolName = "create_item" | "update_item" | "delete_item";
 
-export type ToolCall = { name: ToolName; args: Record<string, unknown> };
+export type ToolCall = { name: ToolName; args: Record<string, unknown>; sig?: string };
 
 export type Turn =
   | { role: "user"; text: string }
@@ -165,9 +165,17 @@ function systemInstruction(year: number, items: Item[], today: string): string {
   ].join("\n");
 }
 
+/*
+ * thoughtSignature rides on the part, not inside the call, and Gemini 3
+ * rejects a tool turn that comes back without it. It is opaque: the only
+ * correct thing to do with one is hand it back exactly as it arrived.
+ */
 type Part =
-  | { text: string }
-  | { functionCall: { name: string; args: Record<string, unknown> } }
+  | { text: string; thoughtSignature?: string }
+  | {
+      functionCall: { name: string; args: Record<string, unknown> };
+      thoughtSignature?: string;
+    }
   | { functionResponse: { name: string; response: Record<string, unknown> } };
 
 type Content = { role: "user" | "model"; parts: Part[] };
@@ -180,7 +188,12 @@ function toContents(history: Turn[]): Content[] {
     } else {
       const parts: Part[] = [];
       if (turn.text) parts.push({ text: turn.text });
-      for (const c of turn.calls ?? []) parts.push({ functionCall: { name: c.name, args: c.args } });
+      for (const c of turn.calls ?? []) {
+        parts.push({
+          functionCall: { name: c.name, args: c.args },
+          ...(c.sig ? { thoughtSignature: c.sig } : {}),
+        });
+      }
       if (parts.length) out.push({ role: "model", parts });
     }
   }
@@ -259,12 +272,14 @@ export async function ask(
   // Two rounds is enough for "add these three things" and stops a loop dead.
   for (let round = 0; round < 2; round++) {
     const parts: Part[] = body?.candidates?.[0]?.content?.parts ?? [];
-    const calls = parts
-      .filter((p): p is Extract<Part, { functionCall: unknown }> => "functionCall" in p)
-      .map((p) => ({
-        name: p.functionCall.name as ToolName,
-        args: p.functionCall.args ?? {},
-      }));
+    const callParts = parts.filter(
+      (p): p is Extract<Part, { functionCall: unknown }> => "functionCall" in p,
+    );
+    const calls = callParts.map((p) => ({
+      name: p.functionCall.name as ToolName,
+      args: p.functionCall.args ?? {},
+      sig: p.thoughtSignature,
+    }));
 
     if (!calls.length) break;
 
@@ -276,7 +291,8 @@ export async function ask(
       responses.push({ functionResponse: { name: call.name, response: result } });
     }
 
-    contents.push({ role: "model", parts: calls.map((c) => ({ functionCall: { name: c.name, args: c.args } })) });
+    // Back verbatim, signatures and all. Rebuilding these was the bug.
+    contents.push({ role: "model", parts: callParts });
     contents.push({ role: "user", parts: responses });
     body = await send(opts.apiKey, { ...base, contents }, opts.model);
   }
