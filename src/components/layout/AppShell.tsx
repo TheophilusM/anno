@@ -121,6 +121,7 @@ const ADD = "add";
 export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const { account, year, years, openYear, signOut, refresh, sync, error, saveNow, recoverDrive, mode } = usePlan();
+  const { undoLabel, undoRemoval, dismissUndo, calendarBusy, shareBusy } = usePlan();
   const [wide, setWide] = useState(true);
   const [addYear, setAddYear] = useState(false);
 
@@ -281,6 +282,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
             )}
             {sync === "error" && <Link href="/storage" className="underline">Export a backup</Link>}
+          </div>
+        )}
+        {undoLabel && (
+          <div role="status" className="flex items-center gap-3 border-b border-border bg-primary-soft px-4 py-2 text-[13px]">
+            <span className="min-w-0 flex-1">{undoLabel}</span>
+            <button disabled={calendarBusy || shareBusy} onClick={undoRemoval}
+              className="rounded-lg bg-primary px-4 py-2 font-semibold text-white disabled:opacity-50">Undo</button>
+            <button onClick={dismissUndo} className="py-2 text-muted-foreground hover:text-foreground">Dismiss</button>
           </div>
         )}
         <main key={path} className="min-w-0 flex-1 overflow-y-auto pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0">

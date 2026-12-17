@@ -17,8 +17,8 @@ import { dropCaches, watchForUpdates } from "@/lib/updates";
 const SECONDS = 5;
 
 export function UpdateGate() {
-  const { saveNow, sync, shareBusy, calendarBusy } = usePlan();
-  const blocked = shareBusy || calendarBusy || sync === "error" || sync === "conflict";
+  const { saveNow, sync, shareBusy, calendarBusy, undoLabel } = usePlan();
+  const blocked = !!undoLabel || shareBusy || calendarBusy || sync === "error" || sync === "conflict";
   const [ready, setReady] = useState(false);
   const [left, setLeft] = useState(SECONDS);
   const [going, setGoing] = useState(false);

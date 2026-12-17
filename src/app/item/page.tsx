@@ -599,7 +599,7 @@ function ItemPage() {
               {item.sharedEventId && " This also removes the shared copy."}
               {item.calendarEventId && " The event in your Anno calendar will be removed."}
               {inBudgets.length > 0 && " Linked budget lines keep their current amounts."}
-              {" "}This cannot be undone.
+              {" "}You can undo this before your next edit or year change. Undo does not republish calendar events.
             </p>
             {failure && <p role="alert" className="mt-2 text-sm text-destructive">{failure}</p>}
             <div className="mt-6 flex justify-end gap-2">

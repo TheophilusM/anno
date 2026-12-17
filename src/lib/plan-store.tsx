@@ -24,6 +24,7 @@ import * as drive from "./drive";
 import { setCurrency } from "./format";
 import * as calendar from "./calendar";
 import * as share from "./share";
+import { restoreRemoval, type Removal } from "./undo";
 import * as budgetLib from "./budget";
 import {
   updateOccurrence, updateSeries, endSeries as stopRepeating, skipOccurrence, skipKey, expandMonthly,
@@ -61,6 +62,9 @@ type Store = {
   incomplete: boolean;
   visitYear: (year: number) => Promise<boolean>;
   plan: YearPlan;
+  undoLabel: string | null;
+  undoRemoval: () => void;
+  dismissUndo: () => void;
   sync: Sync;
   lastSaved: Date | null;
   error: string | null;
@@ -147,6 +151,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
    * year kept in rand. Idempotent, which is what makes it safe during render.
    */
   setCurrency(plan.currency);
+  const [removal, setRemoval] = useState<Removal | null>(null);
   const [sync, setSync] = useState<Sync>("idle");
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -223,9 +228,10 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     return writing.current;
   }, [failed, saved]);
 
-  const commit = useCallback((next: YearPlan) => {
+  const commit = useCallback((next: YearPlan, removed?: string) => {
     const file = active.current;
     if (!file || file.plan.year !== next.year) return;
+    setRemoval(removed ? { before: file.plan, after: next, label: removed } : null);
     file.plan = next;
     file.dirty = true;
     setPlan(next);
@@ -252,6 +258,13 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     timer.current = setTimeout(() => void saveNow(), 900);
   }, [failed, saveNow, saved]);
 
+  const undoRemoval = useCallback(() => {
+    const file = currentFile();
+    if (!file || !removal || busy.current) return;
+    const previous = restoreRemoval(removal, file.plan);
+    if (previous) commit(previous);
+  }, [commit, currentFile, removal]);
+
   const replacePlan = useCallback((next: YearPlan) => {
     if (!currentFile()) throw new Error("Open the year again before restoring its backup.");
     if (next.year !== year) throw new Error(`Open ${next.year} before restoring its backup.`);
@@ -263,16 +276,17 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     });
   }, [year, commit, currentFile]);
 
-  const mutateBudgets = useCallback((fn: (budgets: Budget[]) => Budget[]) => {
+  const mutateBudgets = useCallback((fn: (budgets: Budget[]) => Budget[], removed?: string) => {
     const current = currentFile()?.plan;
     if (!current) return;
-    commit({ ...current, budgets: fn(current.budgets ?? []), updatedAt: new Date().toISOString() });
+    commit({ ...current, budgets: fn(current.budgets ?? []), updatedAt: new Date().toISOString() }, removed);
   }, [commit, currentFile]);
 
   const mutate = useCallback((
     fn: (items: Item[]) => Item[],
     budgets?: (current: Budget[]) => Budget[],
     skip?: string,
+    removed?: string,
   ) => {
     const current = currentFile()?.plan;
     if (!current) return;
@@ -283,7 +297,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       items: expandMonthly(fn(current.items), skipped),
       budgets: budgets ? budgets(current.budgets ?? []) : current.budgets,
       updatedAt: new Date().toISOString(),
-    });
+    }, removed);
   }, [commit, currentFile]);
 
   useEffect(() => {
@@ -298,6 +312,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     const y = file.plan.year;
     rememberYear(file.home, y);
     active.current = file;
+    setRemoval(null);
     setPlan(file.plan);
     setOtherYears(others);
     setIncomplete(incomplete);
@@ -483,6 +498,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     if (file.home.mode === "drive") auth.signOut();
     localStorage.removeItem(LOCAL_MODE);
     setAccount(null);
+    setRemoval(null);
     setPlan(emptyYear(defaultYear));
     setOtherYears([]);
     setPeople([]);
@@ -543,7 +559,9 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
         );
         return;
       }
-      mutate((items) => items.map((i) => i.id === id ? updateOccurrence(i, patch) : i));
+      const removed = patch.expenses && patch.expenses.length < (item.expenses?.length ?? 0);
+      mutate((items) => items.map((i) => i.id === id ? updateOccurrence(i, patch) : i),
+        undefined, undefined, removed ? "Expense removed" : undefined);
     },
     [mutate, plan, year, transferItem],
   );
@@ -578,6 +596,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     async (id: string) => {
       const item = plan.items.find((i) => i.id === id);
       if (!item) return;
+      if (busy.current) throw new Error("Wait for Calendar or sharing to finish before deleting.");
       if (mode === "drive") {
         if (item.sharedEventId) await share.unshareItem(item);
         if (item.calendarEventId) await calendar.removeItem(item);
@@ -587,6 +606,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
           ? { ...other, related: other.related.filter((i) => i !== id) } : other),
         (budgets) => budgets.map((b) => budgetLib.detachItem(b, item)),
         item.seriesId || (item.repeat && item.repeat !== "none") ? skipKey(item) : undefined,
+        item.sharedEventId || item.calendarEventId ? "Plan removed. Undo restores a private plan only." : "Plan removed",
       );
     },
     [mutate, plan.items, mode],
@@ -647,7 +667,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       mutate((items) =>
         items.map((i) =>
           i.id !== itemId ? i : { ...i, updatedAt: new Date().toISOString(), checklist: i.checklist.filter((c) => c.id !== entryId) },
-        ),
+        ), undefined, undefined, "Task removed",
       ),
     [mutate],
   );
@@ -759,7 +779,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   );
 
   const removeBudget = useCallback(
-    (id: string) => mutateBudgets((bs) => bs.filter((b) => b.id !== id)),
+    (id: string) => mutateBudgets((bs) => bs.filter((b) => b.id !== id), "Budget removed"),
     [mutateBudgets],
   );
 
@@ -791,7 +811,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       mutateBudgets((bs) =>
         bs.map((b) =>
           b.id === budgetId ? touch({ ...b, lines: b.lines.filter((l) => l.id !== lineId) }) : b,
-        ),
+        ), "Budget line removed",
       ),
     [mutateBudgets],
   );
@@ -824,7 +844,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       mutateBudgets((bs) =>
         bs.map((b) =>
           b.id === budgetId ? touch({ ...b, income: b.income.filter((l) => l.id !== lineId) }) : b,
-        ),
+        ), "Income line removed",
       ),
     [mutateBudgets],
   );
@@ -986,6 +1006,9 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       otherYears,
       incomplete,
       visitYear: switchYear,
+      undoLabel: removal?.label ?? null,
+      undoRemoval,
+      dismissUndo: () => setRemoval(null),
       plan,
       sync,
       lastSaved,
@@ -1044,7 +1067,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       copyShared,
     }),
     [
-      status, mode, account, year, years, otherYears, incomplete, switchYear, plan, sync, lastSaved, error,
+      status, mode, account, year, years, otherYears, incomplete, switchYear, removal, undoRemoval, plan, sync, lastSaved, error,
       calendarBusy, calendarNote, people, sharedWithMe, shareBusy, shareNote,
       signIn, resume, startDemo, startLocal, replacePlan, recoverDrive, signOut, openYear, refresh, saveNow, setCurrencyCode,
       patchSeries, endSeries, setTaskDue,
