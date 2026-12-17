@@ -111,25 +111,26 @@ test("same name, same date, two appointments and one overnight journey", async (
 });
 
 test("sync skips imports, preserves an appointment time and signals each successful write", async () => {
-  google({ id: "copy" }, 503);
+  google({ items: [] }, { id: "copy" }, 503);
   const results = [];
   await assert.rejects(calendar.pushYear([
     { ...item, sourceCalendarId: "work", sourceEventId: "source" },
     item, { ...item, calendarEventId: "earlier" },
   ], (done, total, saved) => results.push([done, total, saved.eventId])), /503/);
   assert.deepEqual(results, [[1, 2, "copy"]]);
-  assert.deepEqual(requests.map((r) => r.method), ["POST", "PATCH"]);
-  assert.equal(requests[0].body.start.dateTime, new Date(2027, 1, 17, 8).toISOString());
-  assert.equal(requests[0].body.reminders.overrides[0].minutes, 0);
+  // One listing for the stamps, then the writes.
+  assert.deepEqual(requests.map((r) => r.method), [undefined, "POST", "PATCH"]);
+  assert.equal(requests[1].body.start.dateTime, new Date(2027, 1, 17, 8).toISOString());
+  assert.equal(requests[1].body.reminders.overrides[0].minutes, 0);
 });
 
 test("Calendar and file exports respect the day boundary and reminder choice", async () => {
-  google({ id: "a" }, { id: "b" });
+  google({ items: [] }, { id: "a" }, { items: [] }, { id: "b" });
   await calendar.pushItem({ ...item, time: null, remind: "3 months before" });
   await calendar.pushItem({ ...item, remind: "none" });
-  assert.equal(requests[0].body.end.date, "2027-02-18");
-  assert.equal(requests[0].body.reminders.overrides[0].minutes, 40320);
-  assert.deepEqual(requests[1].body.reminders.overrides, []);
+  assert.equal(requests[1].body.end.date, "2027-02-18");
+  assert.equal(requests[1].body.reminders.overrides[0].minutes, 40320);
+  assert.deepEqual(requests[3].body.reminders.overrides, []);
   let file;
   global.document = { createElement: () => ({ click() {} }) };
   URL.createObjectURL = (blob) => { file = blob; return "blob:example"; };
@@ -302,4 +303,23 @@ test("a plan from somebody else's calendar is checked, not cast", async () => {
 test("a nonsense part count is refused rather than pieced together", async () => {
   theirCalendar({ extendedProperties: { shared: { annoParts: "1e9", anno0: "{}" } } });
   assert.deepEqual(await share.readSharedWithMe(2027), []);
+});
+
+test("a plan whose event id was lost adopts the event instead of duplicating it", async () => {
+  const orphan = { ...item, id: "flight", calendarEventId: undefined };
+  google({ items: [{ id: "already-there" }] }, { id: "already-there" });
+  assert.equal(await calendar.pushItem(orphan), "already-there");
+  const [lookup, write] = requests;
+  assert.match(lookup.url, /privateExtendedProperty=annoItemId%3Dflight/);
+  assert.equal(write.method, "PATCH");
+  assert.match(write.url, /already-there/);
+});
+
+test("a plan Google has never seen is created and stamped", async () => {
+  const fresh = { ...item, id: "cape-town", calendarEventId: undefined };
+  google({ items: [] }, { id: "new-event" });
+  assert.equal(await calendar.pushItem(fresh), "new-event");
+  const write = requests[1];
+  assert.equal(write.method, "POST");
+  assert.equal(write.body.extendedProperties.private.annoItemId, "cape-town");
 });

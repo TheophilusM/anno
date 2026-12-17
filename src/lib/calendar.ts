@@ -173,7 +173,49 @@ export async function pushItem(item: Item): Promise<string> {
   return writeEvent(item, await ensureCalendar());
 }
 
-async function writeEvent(item: Item, target: string): Promise<string> {
+/*
+ * Which plan an event came from, written onto the event itself.
+ *
+ * The event id used to live only in the year file, so anything that lost the
+ * file's newest copy - a save that did not finish, a conflict resolved in
+ * favour of Drive, an older backup restored - left the event orphaned, and the
+ * next push created a second one beside it. Google will hand the event back if
+ * we stamp it, so the link survives the file.
+ */
+const STAMP = "annoItemId";
+
+async function findStamped(item: Item, calendarId: string): Promise<string | null> {
+  const query = `privateExtendedProperty=${encodeURIComponent(`${STAMP}=${item.id}`)}`;
+  const res = await call(`${API}/calendars/${calendarId}/events?${query}&showDeleted=false&maxResults=1&fields=items(id)`);
+  const found = (await res.json()).items as { id: string }[] | undefined;
+  return found?.[0]?.id ?? null;
+}
+
+/* The whole year's stamps in one listing, so a sync is not a lookup per plan. */
+async function stampedIndex(calendarId: string): Promise<Map<string, string>> {
+  const found = new Map<string, string>();
+  let page: string | undefined;
+  do {
+    const paged = page ? `&pageToken=${encodeURIComponent(page)}` : "";
+    const res = await call(`${API}/calendars/${calendarId}/events?showDeleted=false&maxResults=250&fields=nextPageToken,items(id,extendedProperties/private)${paged}`);
+    const body = await res.json() as {
+      nextPageToken?: string;
+      items?: { id: string; extendedProperties?: { private?: Record<string, string> } }[];
+    };
+    for (const event of body.items ?? []) {
+      const stamped = event.extendedProperties?.private?.[STAMP];
+      if (stamped) found.set(stamped, event.id);
+    }
+    page = body.nextPageToken;
+  } while (page);
+  return found;
+}
+
+/*
+ * `resolved` is the answer the caller already has: an id to update, or null
+ * for "looked and there is nothing". Left out, this does the lookup itself.
+ */
+async function writeEvent(item: Item, target: string, resolved?: string | null): Promise<string> {
   if (item.sourceCalendarId === target) throw new Error("Choose a different source calendar.");
   const calendarId = encodeURIComponent(target);
   const lead = leadMinutes(item.remind);
@@ -182,12 +224,15 @@ async function writeEvent(item: Item, target: string): Promise<string> {
     description: item.note,
     location: item.where ?? "",
     reminders: { useDefault: false, overrides: lead === null ? [] : [{ method: "popup", minutes: lead }] },
+    // Sent on updates too, so events written before this existed pick it up.
+    extendedProperties: { private: { [STAMP]: item.id } },
     ...eventDates(item),
   });
 
-  if (item.calendarEventId) {
+  const known = item.calendarEventId ?? (resolved === undefined ? await findStamped(item, calendarId) : resolved);
+  if (known) {
     try {
-      const res = await call(`${API}/calendars/${calendarId}/events/${encodeURIComponent(item.calendarEventId)}`, {
+      const res = await call(`${API}/calendars/${calendarId}/events/${encodeURIComponent(known)}`, {
         method: "PATCH",
         body: payload,
       });
@@ -237,8 +282,12 @@ export async function pushYear(
   const selected = items.filter(canSync);
   if (!selected.length) return out;
   const target = await ensureCalendar();
+  // Only worth a listing when something actually lost its event id.
+  const orphans = selected.some((i) => !i.calendarEventId);
+  const index = orphans ? await stampedIndex(encodeURIComponent(target)) : null;
   for (const item of selected) {
-    const written = { id: item.id, eventId: await writeEvent(item, target) };
+    const resolved = index ? index.get(item.id) ?? null : null;
+    const written = { id: item.id, eventId: await writeEvent(item, target, resolved) };
     out.push(written);
     onProgress?.(out.length, selected.length, written);
   }
