@@ -65,12 +65,15 @@ function ItemPage() {
   const router = useRouter();
   const id = params.get("id");
   const {
-    plan, year, mode, visitYear, toggleCheck, addCheck, removeCheck, removeItem,
+    plan, year, mode, visitYear, toggleCheck, addCheck, renameCheck, removeCheck, removeItem,
     pushToCalendar, calendarBusy, calendarNote, setShared, shareBusy,
     relate, unrelate, budgets, patchItem, setTaskDue, endSeries, shareNote,
   } = usePlan();
   const [editing, setEditing] = useState(false);
   const [task, setTask] = useState("");
+  // Which task is being renamed, and the text so far.
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [failure, setFailure] = useState("");
@@ -294,15 +297,37 @@ function ItemPage() {
                       <Circle size={18} className="text-muted-foreground/50 hover:text-muted-foreground/75" />
                     )}
                   </button>
-                  <span
-                    className={
-                      c.done
-                        ? "flex-1 text-[13.5px] text-muted-foreground/75 line-through"
-                        : "flex-1 text-[13.5px] text-foreground/85"
-                    }
-                  >
-                    {c.text}
-                  </span>
+                  {renaming === c.id ? (
+                    <input
+                      autoFocus
+                      value={renameDraft}
+                      aria-label={`Rename ${c.text}`}
+                      onChange={(e) => setRenameDraft(e.target.value)}
+                      onBlur={() => {
+                        if (renameDraft.trim()) renameCheck(item.id, c.id, renameDraft.trim());
+                        setRenaming(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") e.currentTarget.blur();
+                        // Escape leaves the task as it was, so a mistyped rename is not a save.
+                        if (e.key === "Escape") { setRenaming(null); setRenameDraft(""); }
+                      }}
+                      className="min-w-0 flex-1 rounded-md border border-border bg-card px-2 py-1 text-[13.5px]"
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => { setRenaming(c.id); setRenameDraft(c.text); }}
+                      title="Rename this task"
+                      className={
+                        c.done
+                          ? "flex-1 cursor-text text-left text-[13.5px] text-muted-foreground/75 line-through"
+                          : "flex-1 cursor-text text-left text-[13.5px] text-foreground/85"
+                      }
+                    >
+                      {c.text}
+                    </button>
+                  )}
                   <details className="ml-auto open:order-last open:w-full">
                     <summary className="cursor-pointer rounded-md px-2 py-2 text-xs font-medium text-primary hover:bg-muted">
                       {c.due ? "Due " + format(day(c.due), c.due.startsWith(String(year)) ? "d MMM" : "d MMM yyyy") : "Set deadline"}

@@ -100,6 +100,7 @@ type Store = {
   setTaskDue: (itemId: string, entryId: string, due: string | null) => void;
   toggleCheck: (itemId: string, entryId: string) => void;
   addCheck: (itemId: string, text: string) => void;
+  renameCheck: (itemId: string, entryId: string, text: string) => void;
   removeCheck: (itemId: string, entryId: string) => void;
   loadExamples: () => void;
   importItems: (incoming: ItemExport[]) => void;
@@ -631,6 +632,16 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     [mutate],
   );
 
+  const renameCheck = useCallback(
+    (itemId: string, entryId: string, text: string) =>
+      mutate((items) => items.map((i) => i.id !== itemId ? i : {
+        ...i,
+        updatedAt: new Date().toISOString(),
+        checklist: i.checklist.map((c) => c.id === entryId ? { ...c, text } : c),
+      })),
+    [mutate],
+  );
+
   const removeCheck = useCallback(
     (itemId: string, entryId: string) =>
       mutate((items) =>
@@ -1007,6 +1018,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       removeItem,
       toggleCheck,
       addCheck,
+      renameCheck,
       removeCheck,
       loadExamples,
       importItems,
@@ -1036,7 +1048,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       calendarBusy, calendarNote, people, sharedWithMe, shareBusy, shareNote,
       signIn, resume, startDemo, startLocal, replacePlan, recoverDrive, signOut, openYear, refresh, saveNow, setCurrencyCode,
       patchSeries, endSeries, setTaskDue,
-      addItem, addItemForDate, patchItem, removeItem, toggleCheck, addCheck, removeCheck, loadExamples, importItems, adoptFromCalendar,
+      addItem, addItemForDate, patchItem, removeItem, toggleCheck, addCheck, renameCheck, removeCheck, loadExamples, importItems, adoptFromCalendar,
       pushToCalendar, syncYearToCalendar,
       plan.budgets, addBudget, patchBudget, removeBudget, addLine, patchLine, removeLine,
       addIncome, patchIncome, removeIncome, relate, unrelate,
