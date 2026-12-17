@@ -17,6 +17,7 @@
 import { addDays, differenceInCalendarDays, formatISO } from "date-fns";
 import type { Item, YearPlan } from "./types";
 import { day } from "./format";
+import { overlaps } from "./conflicts";
 import { monthsOf } from "./year-view";
 import { budgetLabel, totals } from "./budget";
 
@@ -115,7 +116,7 @@ export function whatIf(plan: YearPlan, item: Item, date: string, budget: number)
       before: plan.items.reduce((sum, i) => sum + i.budget, 0),
       after: after.reduce((sum, i) => sum + i.budget, 0),
     },
-    clashes: after.filter((i) => i.id !== item.id && i.date && i.date <= (next.end ?? date) && (i.end ?? i.date) >= date),
+    clashes: overlaps(next, after.filter((i) => i.id !== item.id)),
     majors: monthsAfter[goesTo]!.active.filter((i) => i.id !== item.id && i.weight === "major"),
     budgets,
   };

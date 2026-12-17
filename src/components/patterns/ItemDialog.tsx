@@ -31,6 +31,7 @@ import { usePlan } from "@/lib/plan-store";
 import { Button, Input, Label, Textarea } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/Select";
 import { REPEATS, REPEAT_KEYS, type Repeat } from "@/lib/repeat";
+import { ConflictNotes } from "./ConflictNotes";
 import { REMINDERS } from "@/lib/reminders";
 
 type Draft = {
@@ -461,6 +462,10 @@ export function ItemDialog({
               />
             </div>
           </details>
+          <ConflictNotes original={editing} candidate={{
+            date: draft.date, end: draft.end || null, time: draft.time, minutes: Number(draft.minutes) || 60,
+            budget: Number(draft.budget) || 0, checklist: editing?.checklist ?? [],
+          }} />
         </div>
 
         {error && <p role="alert" className="px-5 pb-3 text-[13px] text-destructive">{error}</p>}

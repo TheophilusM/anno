@@ -17,6 +17,7 @@ import { Check, TriangleAlert, X } from "lucide-react";
 import type { Item, YearPlan } from "@/lib/types";
 import { movedTasks, whatIf, type MonthView } from "@/lib/whatif";
 import { day, money, MONTHS_LONG } from "@/lib/format";
+import { ConflictNotes } from "./ConflictNotes";
 import { cn } from "@/lib/utils";
 import { Button, Input, Label } from "@/components/ui/primitives";
 
@@ -136,6 +137,7 @@ export function WhatIfDialog({
           </div>
 
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          {open && inYear && !changed && <ConflictNotes original={item} candidate={item} limit={last} suggest={setDate} />}
           {!inYear ? (
             <p className="text-[13px] text-muted-foreground">
               {monthly ? "Keep a monthly occurrence in its own month." : `Choose a date in ${plan.year}. Use Edit to move to another year.`}
@@ -186,11 +188,8 @@ export function WhatIfDialog({
                 </div>
               )}
 
-              {!!result.clashes.length && (
-                <Note tone="warn">
-                  These dates overlap with {list(result.clashes.map((i) => i.title))}.
-                </Note>
-              )}
+              <ConflictNotes original={item} candidate={{ ...item, date, end: result.end, budget: amount, checklist }}
+                limit={last} suggest={setDate} />
 
               {!!result.majors.length && (
                 <Note>
