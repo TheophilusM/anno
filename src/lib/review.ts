@@ -16,6 +16,7 @@
 import { differenceInCalendarDays, format } from "date-fns";
 import type { Item, Kind, YearPlan } from "./types";
 import { day } from "./format";
+import { cents, funding, unpaid } from "./payment";
 import { isSomeday } from "./year-view";
 
 export type Outcome = "done" | "missed" | "passed" | "ahead";
@@ -69,6 +70,12 @@ export type Review = {
   late: number;
   planned: number;
   spent: number;
+  outstanding: number;
+  toFund: number;
+  settledSpend: number;
+  savings: number;
+  overspend: number;
+  upcoming: boolean;
   slips: Slip[];
   months: MonthRow[];
   kinds: KindRow[];
@@ -121,8 +128,24 @@ export function review(plan: YearPlan, today: string): Review {
     };
   });
 
+  let planned = 0, spent = 0, outstanding = 0, toFund = 0;
+  let settledSpend = 0, savings = 0, overspend = 0;
   const kinds = new Map<Kind, KindRow>();
   for (const item of plan.items) {
+    const budget = cents(item.budget);
+    const paid = cents(item.spent);
+    const due = unpaid(item);
+    planned += budget;
+    spent += paid;
+    outstanding += due;
+    toFund += funding(item).needed;
+    // A cheaper bill only saves money once there is nothing left to pay.
+    if (!due) {
+      settledSpend += paid;
+      savings += Math.max(0, budget - paid);
+    }
+    overspend += Math.max(0, paid - budget);
+
     const row = kinds.get(item.kind) ?? { kind: item.kind, total: 0, done: 0, planned: 0, spent: 0 };
     row.total += 1;
     if (item.completedAt) row.done += 1;
@@ -139,8 +162,14 @@ export function review(plan: YearPlan, today: string): Review {
     late,
     // Money is counted across everything, undated included: a cost you have
     // already carried is real whether or not you ever fixed a day for it.
-    planned: plan.items.reduce((sum, i) => sum + i.budget, 0),
-    spent: plan.items.reduce((sum, i) => sum + i.spent, 0),
+    planned: planned / 100,
+    spent: spent / 100,
+    outstanding: outstanding / 100,
+    toFund: toFund / 100,
+    settledSpend: settledSpend / 100,
+    savings: savings / 100,
+    overspend: overspend / 100,
+    upcoming: today.slice(0, 4) < String(plan.year),
     slips,
     months,
     kinds: [...kinds.values()].sort((a, b) => b.total - a.total),

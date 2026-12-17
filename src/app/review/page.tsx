@@ -43,10 +43,11 @@ export default function ReviewPage() {
   const today = format(new Date(), "yyyy-MM-dd");
   const r = useMemo(() => review(plan, today), [plan, today]);
 
+  const title = r.upcoming ? `${year} preview` : r.running ? `${year} so far` : `${year} in review`;
   if (!plan.items.length) {
     return (
       <>
-        <PageBanner title={`${year} in review`} description="Nothing to look back on yet." icon={BarChart3} />
+        <PageBanner title={title} description="No plans for this year." icon={BarChart3} />
         <Card className="p-6 text-sm text-muted-foreground">
           Add a few plans and this fills in as the year goes. It reads whatever is
           in the year already, so there is nothing to switch on.
@@ -55,7 +56,7 @@ export default function ReviewPage() {
     );
   }
 
-  const difference = r.spent - r.planned;
+  const bands = r.upcoming ? BANDS.slice(0, 2) : BANDS;
   const finished = r.done + r.late === 0 ? 0 : Math.round((r.done / Math.max(1, r.total)) * 100);
   const slips = r.slips.slice(slipPage * PAGE_SIZE, (slipPage + 1) * PAGE_SIZE);
   const busiest = [...r.months].sort((a, b) => b.total - a.total)[0]!;
@@ -63,9 +64,9 @@ export default function ReviewPage() {
   return (
     <>
       <PageBanner
-        title={`${year} in review`}
+        title={title}
         description={
-          r.running
+          r.upcoming ? "What you have lined up and how much you still need to cover." : r.running
             ? "How the year is going so far. It reads the plan as it stands, so it keeps up as you do."
             : "How the year went, read off the plan as you left it."
         }
@@ -83,11 +84,11 @@ export default function ReviewPage() {
         />
         <KPICard
           index={1}
-          title="Missed"
-          value={r.missed}
-          subtitle={r.missed ? "Past, and needed you" : "Nothing went unanswered"}
-          icon={TriangleAlert}
-          variant={r.missed ? "rose" : "emerald"}
+          title={r.upcoming ? "Busiest month" : "Missed"}
+          value={r.upcoming ? (busiest.total ? MONTHS_SHORT[busiest.month] : "-") : r.missed}
+          subtitle={r.upcoming ? `${busiest.total} dated plans` : r.missed ? "Past, and needed you" : "Nothing went unanswered"}
+          icon={r.upcoming ? CalendarClock : TriangleAlert}
+          variant={r.upcoming ? "primary" : r.missed ? "rose" : "emerald"}
         />
         <KPICard
           index={2}
@@ -99,23 +100,45 @@ export default function ReviewPage() {
         />
         <KPICard
           index={3}
-          title={difference > 0 ? "Over plan" : "Under plan"}
-          value={money(Math.abs(difference), true)}
-          subtitle={`${money(r.spent, true)} spent of ${money(r.planned, true)}`}
+          title="Outstanding"
+          value={money(r.outstanding, true)}
+          subtitle={r.outstanding ? `${money(r.toFund, true)} still to fund` : "Nothing left to pay"}
           icon={Wallet}
-          variant={difference > 0 ? "amber" : "emerald"}
+          variant={r.outstanding ? "amber" : "emerald"}
         />
       </KPIRow>
+
+      <Card>
+        <CardHead title="Year finances" subtitle="All plans, including those without a date" />
+        <dl className="grid grid-cols-2 gap-4 px-5 py-4 sm:grid-cols-3 xl:grid-cols-6">
+          {([
+            ["Planned", r.planned], ["Spent", r.spent], ["Outstanding", r.outstanding],
+            ["Spent on settled plans", r.settledSpend], ["Saved on settled plans", r.savings], ["Over budget", r.overspend],
+          ] as const).map(([label, amount]) => (
+            <div key={label}>
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dd className={cn("mt-1 font-semibold tabular-nums", label === "Over budget" && amount > 0 && "text-destructive")}>
+                {money(amount, true)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p className="px-5 pb-4 text-xs text-muted-foreground">
+          Settled spending is part of total spending. Savings count only once a plan is paid or marked settled.
+          Money set aside reduces what you need to fund, even while the bill is outstanding.{" "}
+          <Link href="/money" className="font-semibold text-primary">View Money</Link>
+        </p>
+      </Card>
 
       <div className="grid items-start gap-3 sm:gap-5 lg:grid-cols-2">
         <Card>
           <CardHead
-            title="How it went"
+            title={r.upcoming ? "Plans for the year" : r.running ? "Progress so far" : "How it went"}
             subtitle={r.someday ? `${r.someday} more with no date, not counted here` : "Every dated plan in the year"}
           />
           <div className="space-y-4 px-5 py-4">
             <div className="flex h-3 w-full overflow-hidden rounded-full bg-muted">
-              {BANDS.map(({ key, label, color }) => {
+              {bands.map(({ key, label, color }) => {
                 const value = r[key];
                 if (!value) return null;
                 return (
@@ -128,7 +151,7 @@ export default function ReviewPage() {
               })}
             </div>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-[13px]">
-              {BANDS.map(({ key, label, color }) => (
+              {bands.map(({ key, label, color }) => (
                 <div key={key} className="flex items-center gap-2">
                   <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
                   <dt className="min-w-0 flex-1 truncate text-muted-foreground">{label}</dt>
@@ -192,7 +215,7 @@ export default function ReviewPage() {
       <Card>
         <CardHead
           title="Month by month"
-          subtitle={busiest.total > 1 ? `${MONTHS_LONG[busiest.month]} was the fullest, with ${busiest.total}` : undefined}
+          subtitle={busiest.total > 1 ? `${MONTHS_LONG[busiest.month]} ${r.running ? "is" : "was"} the fullest, with ${busiest.total}` : undefined}
         />
         <ActivityByMonth months={r.months} />
         <MoneyByMonth months={r.months} />
@@ -203,7 +226,7 @@ export default function ReviewPage() {
                 <th className="px-5 py-2.5 text-left font-semibold">Month</th>
                 <th className="px-3 py-2.5 text-right font-semibold">Plans</th>
                 <th className="px-3 py-2.5 text-right font-semibold">Done</th>
-                <th className="px-3 py-2.5 text-right font-semibold">Missed</th>
+                {!r.upcoming && <th className="px-3 py-2.5 text-right font-semibold">Missed</th>}
                 <th className="px-3 py-2.5 text-right font-semibold">Planned</th>
                 <th className="px-5 py-2.5 text-right font-semibold">Spent</th>
               </tr>
@@ -217,9 +240,9 @@ export default function ReviewPage() {
                   </td>
                   <td className="px-3 py-2.5 text-right tabular-nums">{m.total || "-"}</td>
                   <td className="px-3 py-2.5 text-right tabular-nums">{m.done || "-"}</td>
-                  <td className={cn("px-3 py-2.5 text-right tabular-nums", m.missed && "font-semibold text-destructive")}>
+                  {!r.upcoming && <td className={cn("px-3 py-2.5 text-right tabular-nums", m.missed && "font-semibold text-destructive")}>
                     {m.missed || "-"}
-                  </td>
+                  </td>}
                   <td className="px-3 py-2.5 text-right tabular-nums">{money(m.planned)}</td>
                   <td className={cn("px-5 py-2.5 text-right tabular-nums", m.spent > m.planned && "font-semibold text-[var(--warning)]")}>
                     {money(m.spent)}
@@ -232,7 +255,7 @@ export default function ReviewPage() {
       </Card>
 
       <Card>
-        <CardHead title="Where the year went" subtitle="By what sort of thing it was" />
+        <CardHead title={r.running ? "Plans by kind" : "Where the year went"} />
         <KindSplit kinds={r.kinds} />
         <ul className="divide-y divide-primary/5">
           {r.kinds.map(({ kind, total, done, planned, spent }) => (

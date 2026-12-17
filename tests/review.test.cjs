@@ -88,3 +88,30 @@ test("the year is still running until it is over", () => {
   assert.equal(review(plan([]), "2027-07-01").running, true);
   assert.equal(review(plan([]), "2028-01-01").running, false);
 });
+
+test("the sample preview reports unpaid commitments instead of savings", () => {
+  const r = review(load("lib/seed").seedYear(2027), "2026-12-17");
+  assert.ok(r.upcoming);
+  assert.equal(r.outstanding, 9250);
+  assert.equal(r.toFund, 9250);
+  assert.equal(r.savings, 0);
+});
+
+test("settlement, savings, money set aside and overruns stay separate down to cents", () => {
+  const p = plan([
+    item({ id: "trip", budget: 120.25, spent: 20, completedAt: "2027-03-10", setAside: 30.15 }),
+    item({ id: "bill", budget: 80, spent: 70.15, settled: true }),
+    item({ id: "idea", date: "", budget: 10, spent: 13.33 }),
+    item({ id: "paid", budget: 25, spent: 25 }),
+  ]);
+  for (const today of ["2027-07-01", "2028-01-01"]) {
+    const r = review(p, today);
+    assert.equal(r.upcoming, false);
+    assert.equal(r.spent, 128.48);
+    assert.equal(r.outstanding, 100.25);
+    assert.equal(r.toFund, 70.1);
+    assert.equal(r.settledSpend, 108.48);
+    assert.equal(r.savings, 9.85);
+    assert.equal(r.overspend, 3.33);
+  }
+});
