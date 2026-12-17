@@ -31,7 +31,19 @@
 const DB_NAME = "anno-keys";
 const STORE = "keys";
 const DEVICE_KEY = "device";
-const PBKDF2_ROUNDS = 310_000;
+/*
+ * OWASP's figure for PBKDF2-HMAC-SHA256. It was 310,000 when this was written
+ * and the sheet now says 600,000; the number only goes up, so check it rather
+ * than trust this comment. Their guidance is written for storing password
+ * hashes on a server, but the threat here is the same one - somebody holding
+ * the ciphertext, guessing offline, as fast as their hardware allows - so the
+ * same number is the right benchmark.
+ *
+ * Argon2id would be the better primitive. WebCrypto does not have it, and
+ * reaching for it means shipping WASM, which means putting eval back in the
+ * CSP to run it. That is a worse trade than a higher iteration count.
+ */
+const PBKDF2_ROUNDS = 600_000;
 
 export type Sealed = {
   v: 1;
