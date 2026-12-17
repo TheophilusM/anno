@@ -37,8 +37,8 @@ function setup(t, calendar = target) {
     else events.set(id, { ...events.get(id), ...body, id, etag: "etag" });
     return Response.json({ id });
   });
-  const run = (item, owner = "owner", live = true) => syncReminders(owner, "personal", [item],
-    agenda([item], ["tasks", "payments", "weekly"], today, "2027-12-31"), today, () => live);
+  const run = (item, owner = "owner", live = true, verify = async () => {}, preserve) => syncReminders(owner, "personal", [item],
+    agenda([item], ["tasks", "payments", "weekly"], today, "2027-12-31"), today, () => live, verify, preserve);
   return { writes, events, run, tokens: () => tokens };
 }
 
@@ -96,4 +96,62 @@ test("a reminder with invited guests is never modified, duplicated or removed", 
   assert.equal(writes.some((w) => w.id === payment.id || w.body?.extendedProperties?.private?.annoAlert === "pay-fees"), false);
   await run({ ...plan, settled: true });
   assert.ok(events.has(payment.id));
+});
+
+test("an old device cannot remove a remote reminder or rewrite a newer plan", async (t) => {
+  const { run, writes, events } = setup(t);
+  await run(plan);
+  const before = JSON.stringify([...events]);
+  writes.length = 0;
+  const file = { home: { mode: "drive", owner: "owner" }, plan: { year: 2027, items: [plan] },
+    version: "a:1", snapshots: new Map([[2028, { version: "b:2" }]]) };
+  const others = [{ year: 2028, items: [] }];
+  const a = { id: "a", version: "1" };
+  const b = { id: "b", version: "2" };
+  let index;
+  const { verifyReminderYears } = load("lib/year-storage", { "./drive": {
+    listYears: async (owner, background) => {
+      assert.equal(owner, "owner");
+      assert.equal(background, true);
+      return index;
+    },
+    revision: f => f.id + ":" + f.version,
+  } });
+  const verify = () => verifyReminderYears(file, file.plan, others);
+  for (const rows of [
+    [[2027, [{ ...a, version: "2" }]], [2028, [b]]],
+    [[2027, [a]], [2028, [{ ...b, version: "3" }]]],
+    [[2027, [a]], [2028, [b]], [2029, [{ id: "new", version: "1" }]]],
+    [[2027, [a]]],
+    [[2027, [a]], [2028, [b, a]]],
+    [[2027, [a]], [2028, [{ ...b, id: "replacement" }]]],
+  ]) {
+    index = new Map(rows);
+    await assert.rejects(run({ ...plan, title: "Old", settled: true }, "owner", true, verify), /Refresh/);
+  }
+  assert.equal(writes.length, 0);
+  assert.equal(JSON.stringify([...events]), before);
+  index = new Map([[2027, [a]], [2028, [b]]]);
+  await verify();
+  file.dirty = true;
+  await assert.rejects(verify(), /Refresh/);
+});
+
+test("another device saving during a batch stops pending removals", async (t) => {
+  const { run, writes, events } = setup(t);
+  await run(plan);
+  writes.length = 0;
+  let checks = 0;
+  await assert.rejects(run({ ...plan, settled: true, completedAt: today }, "owner", true, async () => {
+    if (++checks === 2) throw new Error("Drive changed");
+  }), /Drive changed/);
+  assert.equal(writes.some(w => w.method === "DELETE"), false);
+  assert.ok([...events.values()].some(e => e.extendedProperties.private.annoAlert === "pay-fees"));
+});
+
+test("unselected topics on another device can keep their live alerts", async (t) => {
+  const { run, events } = setup(t);
+  await run(plan);
+  await run({ ...plan, settled: true }, "owner", true, async () => {}, new Set(["pay-fees"]));
+  assert.ok([...events.values()].some(e => e.extendedProperties.private.annoAlert === "pay-fees"));
 });

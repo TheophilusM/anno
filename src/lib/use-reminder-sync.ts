@@ -4,21 +4,27 @@ import { agenda, topics, type Topic } from "./agenda";
 import { ensureCalendar } from "./calendar";
 import { calendarConnected, storedAccount } from "./google-auth";
 import { syncReminders } from "./reminder-sync";
+import { verifyReminderYears, type YearFile } from "./year-storage";
 import type { YearPlan } from "./types";
 
 export function preferences(scope: string) {
   return (Object.keys(topics) as Topic[]).filter((key) => localStorage.getItem(scope + "." + key) === "1");
 }
 
-export function useReminderSync(owner: string | undefined, plan: YearPlan, otherYears: YearPlan[], blocked: boolean) {
+export function useReminderSync(
+  owner: string | undefined, plan: YearPlan, otherYears: YearPlan[], blocked: boolean, currentFile: () => YearFile | null,
+) {
   const scope = "anno.alerts." + owner;
   const key = scope + ".calendar";
+  const lastKey = key + ".last";
   const [request, refresh] = useState(0);
   const [connecting, setConnecting] = useState(false);
   const [message, setMessage] = useState("");
   const [warning, setWarning] = useState(false);
   const queue = useRef(Promise.resolve());
   const target = owner ? localStorage.getItem(key) : null;
+  const last = owner ? localStorage.getItem(lastKey)?.split("|")[0] : null;
+  const lastSuccess = last && Number.isFinite(Date.parse(last)) ? format(new Date(last), "d MMM yyyy, HH:mm") : "";
 
   useEffect(() => {
     setMessage("");
@@ -28,7 +34,9 @@ export function useReminderSync(owner: string | undefined, plan: YearPlan, other
   useEffect(() => {
     if (!owner) return;
     function reload(e: StorageEvent) {
-      if (e.key?.startsWith(scope + ".")) refresh((n) => n + 1);
+      if (e.key === key || (e.key?.startsWith(scope + ".") && e.key.slice(scope.length + 1) in topics)) {
+        refresh((n) => n + 1);
+      }
     }
     const online = () => refresh((n) => n + 1);
     window.addEventListener("storage", reload);
@@ -37,12 +45,13 @@ export function useReminderSync(owner: string | undefined, plan: YearPlan, other
       window.removeEventListener("storage", reload);
       window.removeEventListener("online", online);
     };
-  }, [scope, owner]);
+  }, [scope, owner, key]);
 
   useEffect(() => {
     if (!owner || !target || connecting) return;
     if (blocked) {
-      setMessage("Waiting for all years to load and changes to save.");
+      setWarning(false);
+      setMessage("Pending. Finish saving, load all years and review any deferred repeats.");
       return;
     }
     if (!calendarConnected()) {
@@ -51,7 +60,7 @@ export function useReminderSync(owner: string | undefined, plan: YearPlan, other
       return;
     }
     let live = true;
-    const current = () => live && localStorage.getItem(key) === target;
+    const current = () => live && localStorage.getItem(key) === target && currentFile()?.plan === plan && !currentFile()?.dirty;
     const account = owner;
     const calendar = target;
     setMessage("Updating reminders...");
@@ -69,12 +78,24 @@ export function useReminderSync(owner: string | undefined, plan: YearPlan, other
               if (date && date > end) end = date;
             }
           }
-          const alerts = agenda(items, preferences(scope), today, end);
-          const { changed, missing } = await syncReminders(account, calendar, items, alerts, today, current);
+          const enabled = preferences(scope);
+          const alerts = agenda(items, enabled, today, end);
+          // Another device may have selected extra topics. Only remove a live topic
+          // when this browser has switched it off since its last successful sync.
+          const previous = localStorage.getItem(lastKey)?.split("|").slice(1) ?? [];
+          const untouched = (Object.keys(topics) as Topic[]).filter((t) => !enabled.includes(t) && !previous.includes(t));
+          const preserve = new Set(agenda(items, untouched, today, end).map((a) => a.id));
+          const verify = async () => {
+            const file = currentFile();
+            if (!file || !current()) throw new Error("Reminder sync interrupted. Refresh and try again.");
+            await verifyReminderYears(file, plan, otherYears);
+          };
+          const { changed, missing } = await syncReminders(account, calendar, items, alerts, today, current, verify, preserve);
           if (!current()) return;
+          if (!missing) localStorage.setItem(lastKey, [new Date().toISOString(), ...enabled].join("|"));
           setWarning(!!missing);
           setMessage(missing ? `Could not update ${missing} ${missing === 1 ? "event" : "events"}. Check Calendar.` :
-            `Up to date at ${format(new Date(), "HH:mm")}. ${changed} calendar ${changed === 1 ? "change" : "changes"}.`);
+            `Up to date. ${changed} calendar ${changed === 1 ? "change" : "changes"}.`);
         } catch (e) {
           if (!current()) return;
           setWarning(true);
@@ -91,7 +112,7 @@ export function useReminderSync(owner: string | undefined, plan: YearPlan, other
       });
     }, 900);
     return () => { live = false; clearTimeout(timer); };
-  }, [owner, plan, otherYears, target, key, scope, blocked, request, connecting]);
+  }, [owner, plan, otherYears, target, key, scope, blocked, request, connecting, currentFile, lastKey]);
 
   async function connect() {
     if (!owner || connecting || blocked || storedAccount()?.sub !== owner) return;
@@ -116,5 +137,5 @@ export function useReminderSync(owner: string | undefined, plan: YearPlan, other
     refresh((n) => n + 1);
   }
 
-  return { enabled: !!target, message, warning, blocked, connecting, connect, pause, refresh: () => refresh((n) => n + 1) };
+  return { enabled: !!target, message, lastSuccess, warning, blocked, connecting, connect, pause, refresh: () => refresh((n) => n + 1) };
 }

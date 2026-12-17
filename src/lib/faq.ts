@@ -256,7 +256,7 @@ export const FAQ: Section[] = [
         q: "Will it notify me?",
         a: [
           "With device reminders enabled, Anno checks all loaded years while the app is running. If the tab was asleep, a reminder can still appear later that day.",
-          "With Google Drive, enable reminder sync in Settings on one device. Anno updates dates, titles and popups on linked events and keeps selected extra reminders in your personal Anno calendar. Updates run after saves while connected. Use Sync now to reconnect. Pause leaves existing events in place. To remove future extra alerts, clear their choices while sync is on and wait for the update.",
+          "With Google Drive, enable reminder sync in Settings. Anno checks Drive before changing Calendar. If another device changed a year, refresh to load the latest plans. Settings shows the last successful sync on this device. Anno updates dates, titles and popups on linked events and keeps selected extra reminders in your personal Anno calendar. Updates run after saves while connected. Use Sync now to reconnect. Pause leaves existing events in place. To remove future extra alerts, clear their choices on the device that enabled them while sync is on and wait for the update.",
           "Settings also offers preparation and payment alerts a day ahead, plus Monday summaries. Download the reminders for a year and import them into a private calendar. This is a snapshot. Replace it after edits or payments.",
           "For alerts when Anno is closed, publish the plan to Calendar and enable notifications there.",
         ],

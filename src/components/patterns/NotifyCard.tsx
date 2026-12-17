@@ -141,7 +141,7 @@ export function NotifyCard() {
           <div className="mt-4 space-y-3 rounded-xl border border-border p-4 text-[13px]">
             <h3 className="font-semibold">Google Calendar reminder sync</h3>
             <p>Keep dates, titles and alerts up to date for plans already published to your personal Anno calendar. Completed plans lose their popup. Shared and imported events stay untouched.</p>
-            <p>Selected extras above use all years. Anno adds private events with plan and task titles, updates them after saves and removes upcoming extras that no longer apply. Anyone with edit access to this calendar may see them. Use sync on one device to avoid conflicting choices.</p>
+            <p>Selected extras above use all years. Anno adds private events with plan and task titles, updates them after saves and removes upcoming extras that no longer apply. Anyone with edit access to this calendar may see them. Anno checks Drive for newer plans before changing Calendar. If a year has changed elsewhere, refresh this planner first.</p>
             <p className="text-muted-foreground">Updates run while Anno is open and connected. Remove any previously imported reminder files from your calendar to avoid duplicates.</p>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" disabled={reminderSync.connecting || reminderSync.blocked} onClick={() => void reminderSync.connect()}>
@@ -151,6 +151,9 @@ export function NotifyCard() {
             </div>
             {reminderSync.blocked && !reminderSync.enabled && <p role="status">Finish saving and open any years with pending edits before enabling sync.</p>}
             {reminderSync.message && <p role="status" className={reminderSync.warning ? "text-destructive" : "text-muted-foreground"}>{reminderSync.message}</p>}
+            {(reminderSync.enabled || reminderSync.lastSuccess) && (
+              <p className="text-xs text-muted-foreground">Last successful sync on this device: {reminderSync.lastSuccess || "Never"}</p>
+            )}
           </div>
         )}
 

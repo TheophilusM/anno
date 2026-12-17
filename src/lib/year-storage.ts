@@ -194,6 +194,21 @@ export async function openFile(home: Home, y: number, ignoreDraft = false, previ
   return { file, years, others, incomplete, deferred };
 }
 
+export async function verifyReminderYears(file: YearFile, plan: YearPlan, others: YearPlan[]) {
+  const { home, snapshots } = file;
+  const stale = new Error("Reminder sync paused. Refresh your year to load the latest plans from Drive.");
+  if (home.mode !== "drive" || !snapshots || file.dirty || file.plan !== plan) throw stale;
+  const index = await drive.listYears(home.owner, true);
+  if (file.dirty || file.plan !== plan || index.size !== others.length + (file.version ? 1 : 0)) throw stale;
+  for (const year of [plan, ...others]) {
+    if (readDraft(home, year.year)) throw stale;
+    const files = index.get(year.year);
+    const version = year === plan ? file.version : snapshots.get(year.year)?.version;
+    if (year === plan && !version && !files && !plan.items.length) continue;
+    if (files?.length !== 1 || drive.revision(files[0]!) !== version) throw stale;
+  }
+}
+
 export async function restoreMove(file: YearFile, original: YearPlan, version: string | null, before: YearPlan, check: () => void) {
   const { home } = file;
   const target = await openFile(home, original.year);
@@ -207,14 +222,15 @@ export async function restoreMove(file: YearFile, original: YearPlan, version: s
   target.file.plan = { ...original, updatedAt: new Date().toISOString() };
   target.file.dirty = true;
   await saveFile(target.file);
+  const restored = { home, version: file.version, plan: before, dirty: true };
   try {
     check();
-    await saveFile({ home, version: file.version, plan: before, dirty: true });
+    await saveFile(restored);
   } catch {
     throw new Error(`Restored ${original.year}. Refresh and check ${before.year} for a second copy.`);
   }
   target.others = target.others.map((p) => p.year === before.year ? before : p);
-  target.file.snapshots?.delete(before.year);
+  target.file.snapshots?.set(before.year, { plan: before, version: restored.version });
   return target;
 }
 

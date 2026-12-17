@@ -437,6 +437,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     if (!(await saveNow())) throw new Error(`Copied to ${y}. Retry saving this year to finish the move.`);
     if (request === opening.current) {
       target.others = target.others.map((p) => p.year === plan.year ? source.plan : p);
+      target.file.snapshots?.set(plan.year, { plan: source.plan, version: source.version });
       show(target);
       setHistory([{ before: base, after: target.file.plan, label: `Moved from ${plan.year} to ${y}`,
         move: { original: plan, version: source.version } }]);
@@ -576,6 +577,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     setHistory([]);
     setPlan(emptyYear(defaultYear));
     setOtherYears([]);
+    setDeferred(false);
     setPeople([]);
     setSharedWithMe([]);
     setCalendarNote(null);
@@ -1075,7 +1077,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
 
   const reminderSync = useReminderSync(
     mode === "drive" && status === "ready" ? account?.sub : undefined, plan, otherYears,
-    incomplete || calendarBusy || shareBusy || undoBusy || (sync !== "idle" && sync !== "saved"),
+    incomplete || deferred || calendarBusy || shareBusy || undoBusy || (sync !== "idle" && sync !== "saved"), currentFile,
   );
 
   const value = useMemo<Store>(

@@ -35,14 +35,19 @@ async function call(
   init: RequestInit = {},
   retry = true,
   allow404 = false,
+  background = false,
 ): Promise<Response> {
-  const token = await accessToken();
+  const token = await accessToken(!background);
   if (storedAccount()?.sub !== owner) throw new Error("Sign in again to save this year.");
   const res = await fetch(url, {
     cache: "no-store",
     ...init,
     headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}` },
   });
+  if (res.status === 401 && background) {
+    forgetToken();
+    throw new Error("Refresh your year to reconnect Drive before syncing reminders.");
+  }
   if (res.status === 401 && retry) {
     forgetToken();
     return call(owner, url, init, false, allow404);
@@ -99,14 +104,15 @@ async function findFile(owner: string, year: number): Promise<DriveFile | null> 
 
 export type YearIndex = Map<number, DriveFile[]>;
 
-export async function listYears(owner: string): Promise<YearIndex> {
+export async function listYears(owner: string, background = false): Promise<YearIndex> {
+  if (background && folder?.owner !== owner) throw new Error("Refresh your year before syncing reminders.");
   const parent = await ensureFolder(owner);
   const q = encodeURIComponent(`'${parent}' in parents and trashed=false`);
   const index: YearIndex = new Map();
   let token = "";
   do {
     const page = token ? "&pageToken=" + encodeURIComponent(token) : "";
-    const res = await call(owner, `${API}/files?q=${q}&fields=nextPageToken,files(id,name,version)&orderBy=name%20desc${page}`);
+    const res = await call(owner, `${API}/files?q=${q}&fields=nextPageToken,files(id,name,version)&orderBy=name%20desc${page}`, {}, !background, false, background);
     const body = await res.json();
     for (const file of body.files ?? []) {
       const match = /^anno-(\d{4})\.json$/.exec(file.name);
@@ -121,7 +127,7 @@ export async function listYears(owner: string): Promise<YearIndex> {
   return index;
 }
 
-function revision(file: DriveFile): string {
+export function revision(file: DriveFile): string {
   if (!file.id || !file.version) throw new Error("Drive did not return a file version.");
   return `${file.id}:${file.version}`;
 }

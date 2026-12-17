@@ -190,9 +190,10 @@ export function preload(): void {
 }
 
 /** A valid token for the base scopes. One popup per call: see below. */
-export async function accessToken(): Promise<string> {
+export async function accessToken(interactive = true): Promise<string> {
   const cached = cachedToken();
   if (cached) return cached.token;
+  if (!interactive) throw new Error("Refresh your year to reconnect Drive before syncing reminders.");
   /*
    * This used to fall back to prompt=consent when the quiet request failed.
    * Two popups off one click cannot work - the first spends the gesture and

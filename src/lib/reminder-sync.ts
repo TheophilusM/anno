@@ -35,6 +35,7 @@ function sameAlarm(event: Event, minutes: number | null) {
 
 export async function syncReminders(
   owner: string, calendarId: string, items: Item[], alerts: Alert[], today: string, active: () => boolean,
+  verifyYears: () => Promise<void>, preserve: Set<string> = new Set(),
 ) {
   async function request(path: string, init?: RequestInit) {
     if (!active() || storedAccount()?.sub !== owner || !calendarConnected()) {
@@ -63,6 +64,9 @@ export async function syncReminders(
     token = data.nextPageToken;
   } while (token);
 
+  // Check after reading Calendar so an old tab cannot overwrite a newer device's events.
+  await verifyYears();
+  const removals: Event[] = [];
   const pending = new Map(alerts.map((a) => [a.id, a]));
   const linked = new Map(items.filter((i) => i.calendarEventId && i.sourceCalendarId !== calendarId)
     .map((i) => [i.calendarEventId, i]));
@@ -119,10 +123,14 @@ export async function syncReminders(
     if (alert) {
       await putAlert(alert, event);
       pending.delete(key);
-    } else if (format(new Date(event.start.dateTime), "yyyy-MM-dd") >= today) {
-      await write(event);
+    } else if (!preserve.has(key) && format(new Date(event.start.dateTime), "yyyy-MM-dd") >= today) {
+      removals.push(event);
     }
   }
   for (const alert of pending.values()) await putAlert(alert);
+  // A long run may span a save on another device. Keep deletions until last.
+  if (changed && removals.length) await verifyYears();
+  for (const event of removals) await write(event);
+  if (changed) await verifyYears();
   return { changed, missing: linked.size + protectedAlerts };
 }
