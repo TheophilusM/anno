@@ -25,6 +25,7 @@ import {
   Users,
 } from "lucide-react";
 import { usePlan } from "@/lib/plan-store";
+import { heldBack } from "@/lib/share";
 import { calendarConnected } from "@/lib/google-auth";
 import { CATEGORIES } from "@/lib/types";
 import { day, initials, money } from "@/lib/format";
@@ -121,7 +122,8 @@ export default function SharingPage() {
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   }
 
-  async function reviewShare() {
+  async function reviewShare(items = selected) {
+    setHides(heldBack(items));
     // Someone may have changed access directly in Google since this page opened.
     if (await loadSharing()) setReview("share");
     else setReady(false);
@@ -244,7 +246,7 @@ export default function SharingPage() {
                 disabled={shareBusy || mine.length === 0}
                 onClick={() => {
                   setPicked(mine.map((i) => i.id));
-                  void reviewShare();
+                  void reviewShare(mine);
                 }}
               >
                 <Share2 size={15} /> Review {mine.length} to share
@@ -472,7 +474,7 @@ export default function SharingPage() {
                 : "Nobody has access yet. Anyone you invite later will see these items."}
             </p>
           )}
-          <p className="mt-3 leading-relaxed text-muted-foreground">
+          {review === "share" && <p className="mt-3 leading-relaxed text-muted-foreground">
             Each copy includes dates, times, place, kind, category, size, people,
             checklist, links, reminders and repeat settings
             {hides.length === 2
@@ -483,7 +485,7 @@ export default function SharingPage() {
                   ? ", what it costs and what you have spent"
                   : ", what it costs, what you have spent and your notes"}
             . Anyone with access can keep a copy.
-          </p>
+          </p>}
 
           {review === "share" && (
             <fieldset className="mt-4 space-y-2 rounded-lg border border-border px-3 py-3">
@@ -507,8 +509,8 @@ export default function SharingPage() {
                 </label>
               ))}
               <p className="pt-1 text-xs leading-relaxed text-muted-foreground">
-                Anything kept back is left out of the copy entirely, so there is
-                nothing on the calendar for anyone to read it from.
+                These settings apply to every selected plan. Anything held back before starts checked.
+                Check task names, links and other text for details you want to keep private.
               </p>
             </fieldset>
           )}

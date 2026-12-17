@@ -195,7 +195,7 @@ export const FAQ: Section[] = [
         a: [
           "Yes. The confirmation before you share has a Keep back section, with what it costs and your notes as separate choices.",
           "Anything you keep back is left out of the copy entirely rather than hidden at the other end, so there is nothing on the calendar for anyone to read it back out of - not the other person, not an app they have connected to their Google account.",
-          "It is recorded per plan, because \"they can see the trip but not what it cost\" is usually a decision about that one trip rather than about sharing in general.",
+          "When you share again, anything you held back on any selected plan starts checked for the whole group. Review those choices before publishing. Check for sensitive details inside other fields such as task names and links.",
         ],
       },
       {

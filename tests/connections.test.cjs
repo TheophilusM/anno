@@ -238,6 +238,13 @@ test("what the owner keeps back never reaches Google", async () => {
   assert.match(payload, /Dentist/);
 });
 
+test("sharing again starts with every previously held field checked", () => {
+  const hidden = { ...item, shareHides: ["money"] };
+  assert.deepEqual(share.heldBack([item, hidden]), ["money"]);
+  assert.deepEqual(share.heldBack([hidden, { ...item, shareHides: ["note", "money"] }]), ["money", "note"]);
+  assert.deepEqual(share.heldBack([item]), []);
+});
+
 test("holding back the money still shares the note", async () => {
   google({ id: "evt" });
   await share.shareItem({ ...item, note: "Bring the X-rays", budget: 4200, shareHides: ["money"] }, 2027);

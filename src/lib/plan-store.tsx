@@ -881,21 +881,15 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       try {
         const picked = plan.items.filter((i) => ids.includes(i.id));
         for (const raw of picked) {
-          // Record the holds before the push, so what goes out and what the
-          // plan says went out can never disagree.
-          const item = shared ? { ...raw, shareHides: hides } : raw;
           if (shared) {
+            const eventId = await share.shareItem({ ...raw, shareHides: hides }, year);
             mutate((items) => items.map((i) =>
-              i.id === item.id ? { ...i, shareHides: hides } : i,
-            ));
-            const eventId = await share.shareItem(item, year);
-            mutate((items) => items.map((i) =>
-              i.id === item.id ? { ...i, sharedEventId: eventId } : i,
+              i.id === raw.id ? { ...i, sharedEventId: eventId, shareHides: hides } : i,
             ));
           } else {
-            await share.unshareItem(item);
+            await share.unshareItem(raw);
             mutate((items) => items.map((i) =>
-              i.id === item.id ? { ...i, sharedEventId: undefined } : i,
+              i.id === raw.id ? { ...i, sharedEventId: undefined } : i,
             ));
           }
         }

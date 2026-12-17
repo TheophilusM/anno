@@ -106,6 +106,11 @@ function unpack(props: Record<string, string> | undefined): Item | null {
   return { ...checked, id: checked.id ?? newId(), createdAt: now, updatedAt: now };
 }
 
+// Reviewing a group must never clear a restriction on one of its plans.
+export function heldBack(items: Item[]) {
+  return [...new Set(items.flatMap((item) => item.shareHides ?? []))];
+}
+
 export async function ensureShareCalendar(): Promise<string> {
   const cached = localStorage.getItem(SHARE_KEY);
   if (cached) {
