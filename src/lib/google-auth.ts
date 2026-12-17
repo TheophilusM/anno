@@ -176,17 +176,32 @@ export function forgetToken() {
   tokens.delete(TOKEN_KEY);
 }
 
-/** A valid token for the base scopes, refreshed without a popup where Google allows it. */
+/*
+ * Fetch the Google script early, so asking for a token is not waiting on a
+ * network round trip.
+ *
+ * Google's client always opens a popup, and a browser only allows one off a
+ * recent click. Loading the script inside that click spent the whole budget
+ * before the popup was asked for, so it was blocked and the reload looked
+ * like a sign-out even once there was a button behind it.
+ */
+export function preload(): void {
+  if (googleConfigured) void loadGis().catch(() => {});
+}
+
+/** A valid token for the base scopes. One popup per call: see below. */
 export async function accessToken(): Promise<string> {
   const cached = cachedToken();
   if (cached) return cached.token;
-  try {
-    const state = await requestToken("");
-    return state.token;
-  } catch {
-    const state = await requestToken("consent");
-    return state.token;
-  }
+  /*
+   * This used to fall back to prompt=consent when the quiet request failed.
+   * Two popups off one click cannot work - the first spends the gesture and
+   * the browser blocks the second - and it turned a recoverable miss into a
+   * consent screen nobody asked for. A caller that truly needs consent calls
+   * signIn, which is its own click.
+   */
+  const state = await requestToken("");
+  return state.token;
 }
 
 /** Whether this person has granted calendar access at some point. */

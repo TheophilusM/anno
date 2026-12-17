@@ -427,6 +427,8 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
        * token is fetched when the person clicks Continue instead.
        */
       if (cancelled) return;
+      // Ready before the click that needs it.
+      auth.preload();
       setStatus("signed-out");
     }
     void boot().catch((e) => {
@@ -454,7 +456,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     const profile = await auth.restore();
     if (request !== opening.current) return;
     // The grant can be gone from the Google side; the full sign-in still works.
-    if (!profile) throw new Error("That session has lapsed. Sign in again.");
+    if (!profile) throw new Error("Could not pick that session back up. Use Continue with Google.");
     await enter({ mode: "drive", owner: profile.sub }, profile);
   }, [enter]);
 
