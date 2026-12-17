@@ -3,6 +3,15 @@
  * Purpose: exercise the app's TypeScript with Node's test runner and stub Google at the module boundary.
  * Author: Theophilus Muganhu
  * Implemented: 2026-12-16
+ *
+ * This is why typescript is pinned below 7. The 7.0 package is the native
+ * port and ships no JS compiler API at all - it exports version and nothing
+ * else - so transpileModule and the ScriptTarget enum below are both gone.
+ * Moving up means transpiling these with esbuild or swc instead, since
+ * Node's own type stripping removes types without converting the modules to
+ * CommonJS, which is what the mocking underneath depends on. That is a
+ * change to the harness rather than a version bump, and 5.9 type-checks the
+ * same code, so it waits for a reason better than the number going up.
  */
 const fs = require("node:fs");
 const path = require("node:path");

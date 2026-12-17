@@ -14,7 +14,9 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ChevronDown, Search, Github } from "lucide-react";
+// lucide 1.x dropped the brand icons, GitHub among them. The link says
+// Source and goes to the repository, so a code mark says the same thing.
+import { ArrowLeft, ChevronDown, Code, Search } from "lucide-react";
 import { AnnoMark } from "@/components/AnnoMark";
 import { Input } from "@/components/ui/primitives";
 import { FAQ } from "@/lib/faq";
@@ -56,7 +58,7 @@ export default function FaqPage() {
               rel="noreferrer"
               className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
-              <Github size={15} />
+              <Code size={15} />
               <span className="hidden sm:inline">Source</span>
             </a>
             <Link
