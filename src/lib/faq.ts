@@ -123,7 +123,7 @@ export const FAQ: Section[] = [
       {
         q: "Can I try a different date before I commit?",
         a: [
-          "Open a dated plan and choose What if. Try a different day or amount to see the effect on the months, budgets and other plans that overlap those dates. A trip keeps its length.",
+          "Open a dated plan and choose What if. Try a different day or amount to see the effect on the months, budgets and other plans that overlap those dates. A trip keeps its length. The savings comparison uses your forecast pay schedule and shows the next payday total across plans. A separate payment deadline stays fixed.",
           "Anno checks appointment times, preparation dates and monthly budgets with income. If dates overlap, What if looks for an opening in the next 31 days.",
           "You can also move open task deadlines by the same number of days. Leave that option off for fixed deadlines. Completed tasks keep their original dates. Nothing changes until you choose Apply.",
         ],

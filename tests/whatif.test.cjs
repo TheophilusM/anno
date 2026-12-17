@@ -107,3 +107,43 @@ test("a monthly budget line does not follow the plan out of its month", () => {
   assert.equal(leaves.budgets[0].plannedAfter, 700);
   assert.equal(leaves.budgets[0].headroomAfter, -200);
 });
+
+const { compareFunding } = load("lib/whatif");
+const today = "2026-12-17";
+const pay = { first: today, frequency: "monthly", anchor: today };
+
+test("Cape Town in June spreads the same balance over seven paydays instead of three", () => {
+  const p = load("lib/seed").seedYear(2027);
+  const trip = p.items.find(i => i.title.includes("Cape Town"));
+  const original = JSON.stringify(p);
+  const r = compareFunding(p, [], trip, "2027-06-27", trip.budget, today, pay, 2027);
+  assert.deepEqual([r.before.count, r.after.count], [3, 7]);
+  assert.deepEqual([r.before.next, r.after.next, r.change], [78334, 33572, -44762]);
+  assert.deepEqual([r.before.combined, r.after.combined], [359223, 314461]);
+  assert.equal(JSON.stringify(p), original);
+});
+
+test("a fixed deadline, set-aside funds, other years and currency filtering match Forecast", () => {
+  const trip = item({ id: "trip", budget: 600, spent: 100, setAside: 200, paymentDue: "2027-01-17" });
+  const next = { ...plan([item({ id: "trip", date: "2028-02-01", paymentDue: "2027-01-01", budget: 20 })]), year: 2028 };
+  const foreign = { ...next, year: 2029, currency: "ZAR" };
+  const r = compareFunding(plan([trip]), [next, foreign], trip, "2027-06-01", 700, today, pay, 2027);
+  assert.equal(r.after.due, trip.paymentDue);
+  assert.deepEqual([r.before.count, r.after.count, r.after.excluded], [2, 2, 1]);
+  assert.deepEqual([r.before.combined, r.after.combined], [17000, 22000]);
+  trip.paymentDue = "2028-01-01";
+  const later = compareFunding(plan([trip]), [], trip, "2027-06-01", 700, today, pay, 2027);
+  assert.ok(later.after.outside && later.after.next > 0);
+  assert.equal(later.after.combined, 0);
+});
+
+test("a move ahead of payday cannot disguise a new immediate bill as a saving", () => {
+  const trip = item({ id: "trip", budget: 500 });
+  const schedule = { ...pay, first: "2027-01-17" };
+  const r = compareFunding(plan([trip]), [], trip, "2027-01-01", 500, today, schedule, 2027);
+  assert.equal(r.immediateChange, 50000);
+  assert.equal(r.after.now, 50000);
+  assert.equal(r.after.next, 0);
+  trip.settled = true;
+  assert.equal(compareFunding(plan([trip]), [], trip, "2027-01-01", 700, today, schedule, 2027).after.needed, 0);
+});

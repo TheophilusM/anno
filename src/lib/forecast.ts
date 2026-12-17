@@ -34,6 +34,11 @@ export function paySchedule(scope: string, today: string) {
   return { first: format(next, "yyyy-MM-dd"), frequency, anchor };
 }
 
+export function forecastHorizons(years: YearPlan[], year: number) {
+  return [...new Set(years.flatMap((p) => [p.year, ...p.items.map((i) => Number(i.paymentDue?.slice(0, 4)))]))]
+    .filter((y) => y >= year).sort((a, b) => a - b);
+}
+
 export function forecastThrough(scope: string, year: number, horizons: number[]) {
   const key = scope + ".through." + year;
   const end = Number(preference(key));

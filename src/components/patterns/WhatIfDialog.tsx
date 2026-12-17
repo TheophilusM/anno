@@ -15,7 +15,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { endOfMonth, format } from "date-fns";
 import { Check, TriangleAlert, X } from "lucide-react";
 import type { Item, YearPlan } from "@/lib/types";
-import { movedTasks, whatIf, type MonthView } from "@/lib/whatif";
+import { usePlan } from "@/lib/plan-store";
+import { forecastHorizons, forecastThrough, paySchedule } from "@/lib/forecast";
+import { compareFunding, movedTasks, whatIf, type MonthView } from "@/lib/whatif";
 import { currencySymbol, day, money, MONTHS_LONG } from "@/lib/format";
 import { ConflictNotes } from "./ConflictNotes";
 import { cn } from "@/lib/utils";
@@ -149,6 +151,9 @@ export function WhatIfDialog({
             </p>
           ) : (
             <div className="space-y-4">
+              {open && !!(item.budget || amount || item.spent || item.setAside) && (
+                <FundingPreview plan={plan} item={item} date={date} budget={amount} />
+              )}
               <div className="rounded-xl border border-primary/15 bg-muted/40 px-4 py-2.5">
                 {result.from && (
                   <Shift label={`${MONTHS_LONG[result.from.before.month]} loses it`}
@@ -222,6 +227,50 @@ export function WhatIfDialog({
         </div>
       </form>
     </dialog>
+  );
+}
+
+function FundingPreview({ plan, item, date, budget }: { plan: YearPlan; item: Item; date: string; budget: number }) {
+  const { otherYears, mode, account, incomplete, deferred } = usePlan();
+  const today = format(new Date(), "yyyy-MM-dd");
+  const scope = "anno.pay." + (account?.sub ?? mode);
+  const schedule = paySchedule(scope, today);
+  const through = forecastThrough(scope, plan.year, forecastHorizons([plan, ...otherYears], plan.year));
+  const { before, after, change, immediateChange } = compareFunding(plan, otherYears, item, date, budget, today, schedule, through);
+  const cash = (value: number) => money(value / 100, true);
+  const label = (value: string) => format(day(value), "d MMM yyyy");
+  const rows = [
+    ["Payment due", label(before.due), label(after.due)],
+    ["Still to fund", cash(before.needed), cash(after.needed)],
+    ["Paydays left", before.count ?? "-", after.count ?? "-"],
+    ["This plan next payday", cash(before.next), cash(after.next)],
+    ["All plans next payday", cash(before.combined), cash(after.combined)],
+    ["All plans due before payday", cash(before.now), cash(after.now)],
+  ];
+  return (
+    <section aria-label="Savings comparison" className="space-y-2 text-[13px]" aria-live="polite">
+      <p className="font-semibold">Next payday on {label(schedule.first)} ({schedule.frequency})</p>
+      <table className="w-full text-right text-xs tabular-nums sm:text-[13px]">
+        <thead><tr><th className="text-left">Forecast</th><th>Current</th><th>Proposed</th></tr></thead>
+        <tbody>{rows.map(([name, old, next]) => (
+          <tr key={name} className="border-t border-border">
+            <th className="py-1.5 text-left font-normal text-muted-foreground">{name}</th>
+            <td className="pl-1">{old}</td><td className="pl-1 font-semibold">{next}</td>
+          </tr>
+        ))}</tbody>
+      </table>
+      <Note tone={immediateChange > 0 || change > 0 ? "warn" : "plain"}>
+        {immediateChange !== 0 && `${cash(Math.abs(immediateChange))} ${immediateChange > 0 ? "more" : "less"} needed before payday. `}
+        {change ? `Set aside ${cash(Math.abs(change))} ${change > 0 ? "more" : "less"} for this plan next payday.` : "No change to the next payday amount."}
+      </Note>
+      {item.paymentDue && <p>Payment stays due on {label(item.paymentDue)} even if the plan moves.</p>}
+      {item.settled && <p>This plan is marked settled. No additional funding is included.</p>}
+      <p className="text-xs text-muted-foreground">Totals include {plan.currency ?? "USD"} payments through {through}, after spending and savings.
+        {after.outside && " This payment falls outside that period."}
+        {!!after.excluded && " Other currencies are excluded."}
+      </p>
+      {(incomplete || deferred) && <Note tone="warn">Some plans are missing. Review pending amounts and refresh before relying on the totals.</Note>}
+    </section>
   );
 }
 

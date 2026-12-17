@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { format, parseISO } from "date-fns";
 import { Banknote, CalendarDays, PiggyBank, Wallet } from "lucide-react";
 import { usePlan } from "@/lib/plan-store";
-import { forecast, forecastThrough, paySchedule, saveSchedule, type Frequency } from "@/lib/forecast";
+import { forecast, forecastHorizons, forecastThrough, paySchedule, saveSchedule, type Frequency } from "@/lib/forecast";
 import { money } from "@/lib/format";
 import { Card, CardHead, Input } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/Select";
@@ -26,8 +26,7 @@ export function Forecast({ tabs }: { tabs: React.ReactNode }) {
   const [first, setFirst] = useState(saved.first);
   const [frequency, setFrequency] = useState<Frequency>(saved.frequency);
   const years = [plan, ...otherYears];
-  const horizons = [...new Set(years.flatMap((p) => [p.year, ...p.items.map((i) => Number(i.paymentDue?.slice(0, 4)))]))]
-    .filter((y) => y >= year).sort((a, b) => a - b);
+  const horizons = forecastHorizons(years, year);
   const [until, setThrough] = useState(() => forecastThrough(scope, year, horizons));
   const through = horizons.includes(until) ? until : year;
   const [page, setPage] = useState(0);

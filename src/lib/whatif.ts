@@ -18,6 +18,8 @@ import { addDays, differenceInCalendarDays, formatISO } from "date-fns";
 import type { Item, YearPlan } from "./types";
 import { day } from "./format";
 import { overlaps } from "./conflicts";
+import { forecast, type paySchedule } from "./forecast";
+import { funding, paymentDate } from "./payment";
 import { monthsOf } from "./year-view";
 import { budgetLabel, totals } from "./budget";
 
@@ -120,4 +122,30 @@ export function whatIf(plan: YearPlan, item: Item, date: string, budget: number)
     majors: monthsAfter[goesTo]!.active.filter((i) => i.id !== item.id && i.weight === "major"),
     budgets,
   };
+}
+
+export function compareFunding(
+  plan: YearPlan, others: YearPlan[], item: Item, date: string, budget: number,
+  today: string, schedule: ReturnType<typeof paySchedule>, through: number,
+) {
+  const { first, frequency, anchor } = schedule;
+  const currency = plan.currency ?? "USD";
+  function scenario(candidate: Item) {
+    const changed = { ...plan, items: plan.items.map((i) => i.id === item.id ? candidate : i) };
+    const result = forecast([changed, ...others], currency, today, first, frequency, through, anchor);
+    const due = paymentDate(candidate);
+    const outside = due > through + "-12-31";
+    const own = outside
+      ? forecast([{ ...plan, items: [candidate] }], currency, today, first, frequency, undefined, anchor).lines[0]
+      : result.lines.find((line) => line.item === candidate);
+    const needed = funding(candidate).needed;
+    return {
+      due, outside, needed, count: needed ? own?.count ?? 0 : null, next: own?.next ?? 0,
+      combined: result.paydays[0]?.cents ?? 0, now: result.now, excluded: result.excluded,
+      immediate: needed && !own?.count ? needed : 0,
+    };
+  }
+  const before = scenario(item);
+  const after = scenario(proposed(item, date, budget));
+  return { before, after, change: after.next - before.next, immediateChange: after.immediate - before.immediate };
 }
