@@ -73,6 +73,7 @@ function Year({ scope }: { scope: string }) {
   const months = monthsOf(year, items);
   const selected = months[month]!;
   const tasks = nextTasks(items);
+  const preparing = selected.preparation;
   const coming = upcoming(items, today);
   const later = someday(items);
   /*
@@ -152,25 +153,28 @@ function Year({ scope }: { scope: string }) {
 
       <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1.85fr)_minmax(320px,1fr)]">
         <div className="grid min-w-0 grid-cols-3 gap-2 sm:gap-3">
-          {months.map(({ key, active, continuing, budget }, index) => {
+          {months.map(({ key, active, continuing, budget, preparation }, index) => {
             const chosen = index === month && view === "month";
             const current = today.startsWith(key);
             const count = active.length;
-            const hint = count === 0 ? (filtered ? "No match" : "Open")
+            const due = preparation.length;
+            const deadlineLabel = due === 1 ? "1 task due" : due + " tasks due";
+            const hint = count === 0 ? (due ? deadlineLabel : filtered ? "No match" : "Open")
               : continuing === count ? count + " ongoing" : count === 1 ? "1 plan" : count + " plans";
             return (
               <button key={key} aria-pressed={chosen} aria-current={current ? "date" : undefined}
-                aria-label={`${MONTHS_LONG[index]}, ${hint}${budget ? ", " + money(budget) + " planned" : ""}`}
+                aria-label={`${MONTHS_LONG[index]}, ${hint}${count && due ? ", " + deadlineLabel : ""}${budget ? ", " + money(budget) + " planned" : ""}`}
                 onClick={() => select(index)}
                 className={cn(
                   "relative flex min-h-[76px] min-w-0 flex-col rounded-xl border p-2.5 text-left transition-colors sm:min-h-[132px] sm:p-3.5 xl:min-h-[146px] xl:p-4",
                   chosen ? "border-primary bg-primary-soft ring-1 ring-primary"
-                    : count ? "border-border bg-card hover:border-primary/60"
+                    : count || due ? "border-border bg-card hover:border-primary/60"
                       : "border-dashed border-muted-foreground/35 hover:border-primary/60 hover:bg-card",
                 )}>
                 <span className="flex w-full items-center gap-1.5 text-sm font-semibold tracking-tight sm:text-base">
                   <span className="sm:hidden">{MONTHS_SHORT[index]}</span>
                   <span className="hidden sm:block">{MONTHS_LONG[index]}</span>
+                  {due > 0 && count > 0 && <span title={deadlineLabel} className="rounded bg-muted px-1 text-[10px] font-medium text-muted-foreground">{due} due</span>}
                   {current && <span className="size-1.5 rounded-full bg-[#e39e09]" title="This month" />}
                   {count > 0 && <span className="ml-auto text-xs font-medium tabular-nums text-muted-foreground">{count}</span>}
                 </span>
@@ -194,7 +198,7 @@ function Year({ scope }: { scope: string }) {
           })}
         </div>
         <section aria-label="Plan details" className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card lg:sticky lg:top-4">
-          <div className="flex gap-1 border-b border-border px-2 text-[12px] font-semibold sm:text-[13px]">
+          <div className="flex overflow-x-auto border-b border-border px-1 text-[12px] font-semibold sm:text-[13px]">
             {tabs.map(({ key, label }) => (
               <button key={key} onClick={() => setView(key)} aria-pressed={shown === key}
                 className={cn("flex-1 whitespace-nowrap border-b-2 px-1 py-3.5", shown === key ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>
@@ -203,6 +207,12 @@ function Year({ scope }: { scope: string }) {
             ))}
           </div>
           <div className="divide-y divide-border px-4 lg:max-h-[calc(100dvh-234px)] lg:overflow-y-auto">
+            {shown === "month" && preparing.length > 0 && (
+              <div className="py-3">
+                <h2 className="mb-1 text-xs font-semibold text-muted-foreground">Due in {MONTHS_LONG[month]}</h2>
+                {preparing.map((t) => taskRow(t, true))}
+              </div>
+            )}
             {shown === "tasks" ? (
               <>
                 {overdue > 0 && <p className="py-3 text-xs font-semibold text-destructive">{overdue} overdue</p>}
@@ -210,7 +220,7 @@ function Year({ scope }: { scope: string }) {
                   : <p className="py-6 text-sm text-muted-foreground">No open tasks{filtered ? " match these filters" : ""}.</p>}
               </>
             ) : list.length ? list.map((item) => {
-              const next = tasks.find((t) => t.item.id === item.id);
+              const next = tasks.find((t) => t.item.id === item.id && (shown !== "month" || !t.task.due));
               const status = itemStatus(item);
               return (
                 <article key={item.id} className="py-3">
@@ -230,7 +240,7 @@ function Year({ scope }: { scope: string }) {
                   {next && taskRow(next)}
                 </article>
               );
-            }) : (
+            }) : shown === "month" && preparing.length ? null : (
               <div className="py-6 text-sm">
                 <p>{filtered ? "No matching plans." : shown === "upcoming" ? "No upcoming plans this year." : shown === "someday" ? "Nothing without a date." : `${MONTHS_LONG[month]} is open.`}</p>
                 {empty && <p className="mt-1 text-muted-foreground">Start with a birthday, a bill or a trip. You can fill in the details later.</p>}

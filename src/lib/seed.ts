@@ -11,7 +11,7 @@ function item(
   partial: Omit<Item, "id" | "createdAt" | "updatedAt" | "checklist" | "links" | "category" | "weight"> & {
     category?: Category;
     weight?: Weight;
-    checklist?: [string, boolean][];
+    checklist?: [string, boolean, string?][];
     links?: [string, Item["links"][number]["source"]][];
   },
 ): Item {
@@ -24,7 +24,7 @@ function item(
     id: newId(),
     createdAt: now,
     updatedAt: now,
-    checklist: checklist.map(([text, done]) => ({ id: newId("c"), text, done })),
+    checklist: checklist.map(([text, done, due]) => ({ id: newId("c"), text, done, due })),
     links: links.map(([title, source]) => ({ id: newId("l"), title, source })),
   };
 }
@@ -113,9 +113,9 @@ export function seedYear(year: number): YearPlan {
         checklist: [
           ["Book flights", true],
           ["Renew Anesu's passport", true],
-          ["Choose accommodation", false],
+          ["Choose accommodation", false, `${y}-01-25`],
           ["Car hire", false],
-          ["Travel insurance", false],
+          ["Travel insurance", false, `${y}-02-20`],
           ["Tell the bank about the card", false],
         ],
         links: [["Flight booking", "Gmail"], ["Muizenberg listing", "Link"], ["Packing list", "Drive"]],

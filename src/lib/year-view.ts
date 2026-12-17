@@ -21,14 +21,17 @@ export function isSomeday(item: Item): boolean {
 
 export function monthsOf(year: number, plans: Item[]) {
   const items = plans.filter((i) => !isSomeday(i)).sort((a, b) => a.date.localeCompare(b.date));
+  const deadlines = nextTasks(plans).filter(({ task }) => task.due);
   return Array.from({ length: 12 }, (_, index) => {
     const key = `${year}-${String(index + 1).padStart(2, "0")}`;
     const active = items.filter((i) => i.date.slice(0, 7) <= key && (i.end ?? i.date).slice(0, 7) >= key);
     // A trip can occupy two months. Its cost only belongs to the first.
     const starts = active.filter((i) => i.date.startsWith(key));
+    const preparation = deadlines.filter(({ due }) => due.startsWith(key));
     return {
       key,
       active,
+      preparation,
       continuing: active.length - starts.length,
       budget: starts.reduce((sum, i) => sum + i.budget, 0),
     };

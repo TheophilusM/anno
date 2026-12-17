@@ -13,7 +13,7 @@
 import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { differenceInCalendarDays, format } from "date-fns";
+import { differenceInCalendarDays, format, subWeeks } from "date-fns";
 import {
   ArrowLeft,
   Braces,
@@ -246,21 +246,12 @@ function ItemPage() {
 
       <div className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
         <div className="space-y-5">
-          <Card>
-            <CardHead title="What this is" />
-            <div className="px-5 py-4">
-              {item.note ? (
-                <p className="whitespace-pre-line text-[13.5px] leading-[1.7] text-muted-foreground">
-                  {item.note}
-                </p>
-              ) : (
-                <p className="text-[13px] text-muted-foreground/75">
-                  Nothing written down yet. The note is where the decision lives - what you
-                  settled on and why, so you are not re-deciding it in six months.
-                </p>
-              )}
-            </div>
-          </Card>
+          {item.note && (
+            <Card>
+              <CardHead title="Notes" />
+              <p className="whitespace-pre-line break-words px-5 py-4 text-[13.5px] leading-relaxed text-muted-foreground">{item.note}</p>
+            </Card>
+          )}
 
           <Card>
             <CardHead
@@ -283,7 +274,7 @@ function ItemPage() {
               {item.checklist.map((c) => (
                 <div
                   key={c.id}
-                  className="group flex items-center gap-3 border-b border-primary/5 py-2.5 last:border-b-0"
+                  className="group flex flex-wrap items-center gap-2 border-b border-border py-2 last:border-b-0"
                 >
                   <button
                     type="button"
@@ -306,13 +297,24 @@ function ItemPage() {
                   >
                     {c.text}
                   </span>
-                  <input
-                    type="date"
-                    aria-label={`Due date for ${c.text}`}
-                    value={c.due ?? ""}
-                    onChange={(event) => setTaskDue(item.id, c.id, event.target.value || null)}
-                    className="w-30 min-w-0 rounded-md border border-border bg-background px-1 py-2 text-xs text-muted-foreground"
-                  />
+                  <details className="ml-auto open:order-last open:w-full">
+                    <summary className="cursor-pointer rounded-md px-2 py-2 text-xs font-medium text-primary hover:bg-muted">
+                      {c.due ? "Due " + format(day(c.due), c.due.startsWith(String(year)) ? "d MMM" : "d MMM yyyy") : "Set deadline"}
+                    </summary>
+                    <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted p-2">
+                      <input type="date" aria-label={`Due date for ${c.text}`}
+                        value={c.due ?? ""}
+                        onChange={(event) => setTaskDue(item.id, c.id, event.target.value || null)}
+                        className="min-w-0 rounded-md border border-border bg-card px-2 py-2 text-[13px]" />
+                      {item.date && [1, 2, 4].map((weeks) => (
+                        <button key={weeks} type="button" className="rounded-md bg-card px-2 py-2 text-xs hover:text-primary"
+                          onClick={() => setTaskDue(item.id, c.id, format(subWeeks(day(item.date), weeks), "yyyy-MM-dd"))}>
+                          {weeks} {weeks === 1 ? "week" : "weeks"} before
+                        </button>
+                      ))}
+                      {c.due && <button className="px-2 py-2 text-xs text-muted-foreground" onClick={() => setTaskDue(item.id, c.id, null)}>Clear</button>}
+                    </div>
+                  </details>
                   <button
                     type="button"
                     onClick={() => removeCheck(item.id, c.id)}

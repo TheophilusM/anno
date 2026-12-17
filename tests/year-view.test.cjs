@@ -41,6 +41,18 @@ test("preparation has its own deadline", () => {
   assert.equal(nextTasks(items)[0].item.title, "School fees, term one");
 });
 
+test("a deadline appears in its own month without moving or charging the plan", () => {
+  const trip = seedYear(2027).items.find((i) => i.kind === "trip");
+  const january = monthsOf(2027, [trip])[0];
+  assert.equal(january.active.length, 0);
+  assert.equal(january.budget, 0);
+  assert.equal(january.preparation[0].task.text, "Choose accommodation");
+  january.preparation[0].task.done = true;
+  assert.equal(monthsOf(2027, [trip])[0].preparation.length, 0);
+  trip.completedAt = "2027-01-21";
+  assert.equal(monthsOf(2027, [trip])[1].preparation.length, 0);
+});
+
 test("a plan with no date stays out of the months and off the deadlines", () => {
   const { items } = seedYear(2027);
   const idea = { ...items[0], id: "someday_1", title: "Repaint the kitchen", date: "", end: null,
