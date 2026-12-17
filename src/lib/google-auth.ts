@@ -29,12 +29,9 @@
  * Everyone can sign in and plan a year today; the calendar half lights up for
  * whoever grants it.
  */
-const BASE = [
-  "openid",
-  "email",
-  "profile",
-  "https://www.googleapis.com/auth/drive.file",
-].join(" ");
+const DRIVE = "https://www.googleapis.com/auth/drive.file";
+
+const BASE = ["openid", "email", "profile", DRIVE].join(" ");
 
 const CALENDAR = "https://www.googleapis.com/auth/calendar";
 
@@ -117,8 +114,18 @@ function requestToken(prompt: string, scope = BASE, key = TOKEN_KEY, account = s
     }))
     .then(async (response) => {
       if (response.error || !response.access_token) throw new Error(response.error ?? "No token returned.");
-      if (key === CAL_TOKEN_KEY && response.scope && !response.scope.split(" ").includes(CALENDAR)) {
+      const granted = response.scope ? response.scope.split(" ") : null;
+      if (key === CAL_TOKEN_KEY && granted && !granted.includes(CALENDAR)) {
         throw new Error("Calendar access was not granted.");
+      }
+      // Google's consent screen lists Drive as its own checkbox, unticked by
+      // default. Press Continue without it and the token looks fine until the
+      // first save comes back 403, so catch it here where it can still be
+      // explained rather than in the middle of writing somebody's year.
+      if (key === TOKEN_KEY && granted && !granted.includes(DRIVE)) {
+        throw new Error(
+          "Anno saves your year to your own Drive, so it needs that permission ticked. Sign in again and allow it.",
+        );
       }
       if (account && (await fetchProfile(response.access_token)).sub !== account.sub) {
         throw new Error(`Choose ${account.email} to continue with this plan.`);
