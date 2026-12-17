@@ -13,7 +13,7 @@
  * a search here can never see the rest of someone's Drive.
  */
 
-import { accessToken, storedAccount } from "./google-auth";
+import { accessToken, forgetToken, storedAccount } from "./google-auth";
 import type { YearPlan } from "./types";
 
 const FOLDER_NAME = "Anno";
@@ -44,7 +44,7 @@ async function call(
     headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}` },
   });
   if (res.status === 401 && retry) {
-    sessionStorage.removeItem("anno.token");
+    forgetToken();
     return call(owner, url, init, false, allow404);
   }
   if (res.status === 412 || res.status === 409) throw new YearConflict();

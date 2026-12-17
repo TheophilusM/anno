@@ -95,6 +95,24 @@ function loadGis(): Promise<void> {
   return scriptPromise;
 }
 
+/*
+ * Access tokens live here and nowhere else - not sessionStorage, which was
+ * where they were.
+ *
+ * The usual argument for memory is that any script on the origin can read
+ * storage, which is true but also true of this map, so on its own it would be
+ * theatre. The reason that actually applies to this app is persistence:
+ * browsers write sessionStorage to disk to restore tabs. A token good for
+ * somebody's Drive was therefore landing in the profile on disk, which is
+ * precisely the thing lib/crypto goes to the trouble of defending against.
+ * Holding it in memory keeps that promise instead of quietly breaking it.
+ *
+ * What it costs: a reload has no token and asks Google for a fresh one
+ * silently. That is not a new code path - it is the same one that already
+ * runs every hour when a token expires - but it does run more often now.
+ */
+const tokens = new Map<string, TokenState>();
+
 // Sharing reads the people and their events together. Both need the result of one popup.
 const pending = new Map<string, Promise<TokenState>>();
 
@@ -136,7 +154,7 @@ function requestToken(prompt: string, scope = BASE, key = TOKEN_KEY, account = s
         expiresAt: Date.now() + (response.expires_in ?? 3600) * 1000 - 60_000,
         sub: account?.sub,
       };
-      sessionStorage.setItem(key, JSON.stringify(state));
+      tokens.set(key, state);
       return state;
     })
     .finally(() => {
@@ -147,15 +165,15 @@ function requestToken(prompt: string, scope = BASE, key = TOKEN_KEY, account = s
 }
 
 function cachedToken(key = TOKEN_KEY): TokenState | null {
-  try {
-    const raw = sessionStorage.getItem(key);
-    if (!raw) return null;
-    const state = JSON.parse(raw) as TokenState;
-    if (state.sub !== storedAccount()?.sub) return null;
-    return state.expiresAt > Date.now() ? state : null;
-  } catch {
-    return null;
-  }
+  const state = tokens.get(key);
+  if (!state) return null;
+  if (state.sub !== storedAccount()?.sub) return null;
+  return state.expiresAt > Date.now() ? state : null;
+}
+
+/** Drop the base token so the next call fetches a fresh one. */
+export function forgetToken() {
+  tokens.delete(TOKEN_KEY);
 }
 
 /** A valid token for the base scopes, refreshed without a popup where Google allows it. */
@@ -185,7 +203,7 @@ export function calendarConnected(): boolean {
 }
 
 export function forgetCalendarToken() {
-  sessionStorage.removeItem(CAL_TOKEN_KEY);
+  tokens.delete(CAL_TOKEN_KEY);
 }
 
 /**
@@ -238,7 +256,7 @@ export async function signIn(): Promise<Profile> {
   const state = await requestToken("consent", BASE, TOKEN_KEY, null);
   const profile = await fetchProfile(state.token);
   if (storedAccount()?.sub !== profile.sub) clearCalendar();
-  sessionStorage.setItem(TOKEN_KEY, JSON.stringify({ ...state, sub: profile.sub }));
+  tokens.set(TOKEN_KEY, { ...state, sub: profile.sub });
   localStorage.setItem(ACCOUNT_KEY, JSON.stringify(profile));
   return profile;
 }
@@ -269,7 +287,7 @@ export function signOut() {
   if (cached && window.google) {
     window.google.accounts.oauth2.revoke(cached.token);
   }
-  sessionStorage.removeItem(TOKEN_KEY);
+  tokens.clear();
   localStorage.removeItem(ACCOUNT_KEY);
 }
 
