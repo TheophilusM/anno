@@ -178,6 +178,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Link href="/faq" aria-label="Questions" className={cn("flex items-center gap-3 rounded-lg px-2.5 py-2 text-[13px] font-medium text-sidebar-muted hover:text-white", !wide && "justify-center", active("/faq") && "text-white")}>
             <HelpCircle size={16} /> {wide && "Questions"}
           </Link>
+          {wide && (
+            <Link href="/privacy" className={cn("block px-2.5 py-1 text-[11.5px] text-sidebar-muted hover:text-white", active("/privacy") && "text-white")}>
+              Privacy
+            </Link>
+          )}
           <div className={cn("flex items-center", wide ? "gap-1" : "flex-col gap-1")}>
             <button
               type="button"

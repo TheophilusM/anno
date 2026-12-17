@@ -86,9 +86,19 @@ export function SignInGate() {
           <button disabled={busy} onClick={startDemo} className="mt-6 flex min-h-12 w-full items-center justify-between border-t border-border pt-3 text-sm font-semibold">
             Explore a sample year <ArrowRight size={17} />
           </button>
-          <Link href="/faq" className="mt-3 inline-flex items-center gap-2 text-xs text-muted-foreground hover:underline">
-            <LockKeyhole size={14} /> Where does my data go?
-          </Link>
+          {/*
+            * Google requires the privacy policy to be reachable from the home
+            * page and to be the same URL given on the consent screen, so this
+            * link is part of verification and not only good manners.
+            */}
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Link href="/faq" className="inline-flex items-center gap-2 text-xs text-muted-foreground hover:underline">
+              <LockKeyhole size={14} /> Where does my data go?
+            </Link>
+            <Link href="/privacy" className="text-xs text-muted-foreground hover:underline">
+              Privacy
+            </Link>
+          </div>
         </div>
       </div>
     </main>
