@@ -73,3 +73,8 @@ export function recallFromSession(sub: string | null, name: SecretName): string 
 export function forgetSession(): void {
   session.clear();
 }
+
+/* Drop one remembered passphrase, so a wrong one can be asked for again. */
+export function forgetForSession(sub: string | null, name: SecretName): void {
+  session.delete(vaultKeyFor(sub, name));
+}

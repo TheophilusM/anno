@@ -33,7 +33,7 @@ import {
 import { usePlan } from "@/lib/plan-store";
 import { parseImport } from "@/lib/item-json";
 import { ask, type ToolCall, type Turn } from "@/lib/gemini";
-import { getSecret, recallFromSession, rememberForSession, secretState } from "@/lib/vault";
+import { forgetForSession, getSecret, recallFromSession, rememberForSession, secretState } from "@/lib/vault";
 import {
   dictationAvailable,
   hush,
@@ -81,6 +81,7 @@ export function Assistant() {
   const [heard, setHeard] = useState("");
   const [passphrase, setPassphrase] = useState("");
   const [needsPass, setNeedsPass] = useState(false);
+  const [passError, setPassError] = useState<string | null>(null);
   const [aloud, setAloud] = useState(false);
   const dictation = useRef<Dictation | null>(null);
   const gauge = useRef<Meter | null>(null);
@@ -262,7 +263,17 @@ export function Assistant() {
       } catch (e) {
         const message = e instanceof Error ? e.message : "That did not work.";
         if (message === "locked") setNeedsPass(true);
-        else setError(message);
+        else if (message.startsWith("That passphrase")) {
+          /*
+           * The remembered passphrase is wrong, so asking again is the only
+           * way out. Without this it stays in the session map and every
+           * message after it fails the same way, which reads as the assistant
+           * having died.
+           */
+          forgetForSession(sub, "gemini");
+          setPassError(message);
+          setNeedsPass(true);
+        } else setError(message);
       } finally {
         setThinking(false);
       }
@@ -390,11 +401,19 @@ export function Assistant() {
               </p>
               <form
                 className="mx-auto mt-4 flex max-w-[280px] gap-2"
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
                   if (!passphrase) return;
+                  // Check it opens the key before trusting it for the session.
+                  try {
+                    await getSecret(sub, "gemini", passphrase);
+                  } catch (err) {
+                    setPassError(err instanceof Error ? err.message : "That passphrase does not open it.");
+                    return;
+                  }
                   rememberForSession(sub, "gemini", passphrase);
                   setPassphrase("");
+                  setPassError(null);
                   setNeedsPass(false);
                 }}
               >
@@ -409,6 +428,9 @@ export function Assistant() {
                   Unlock
                 </Button>
               </form>
+              {passError && (
+                <p className="mx-auto mt-2.5 max-w-[34ch] text-center text-[12px] text-destructive">{passError}</p>
+              )}
             </div>
           ) : said.length === 0 ? (
             <div className="py-6">
