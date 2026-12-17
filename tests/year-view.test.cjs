@@ -7,7 +7,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const load = require("./load.cjs");
-const { monthsOf, upcoming, nextTasks, someday } = load("lib/year-view");
+const { acrossYears, monthsOf, upcoming, nextTasks, someday } = load("lib/year-view");
 const { seedYear } = load("lib/seed");
 
 test("March and June are occupied without charging twice", () => {
@@ -71,4 +71,28 @@ test("a plan with no date stays out of the months and off the deadlines", () => 
   assert.equal(mine.someday, true);
   assert.equal(tasks[tasks.length - 1], mine);
   assert.equal(tasks.filter(t => !t.someday && t.due < "2027-01-01").length, 0);
+});
+
+test("payment months link back across years without moving the budget or treating savings as paid", () => {
+  const fees = { ...seedYear(2027).items[0], date: "2027-01-09", paymentDue: "2026-12-20",
+    budget: 1600, spent: 0, setAside: 400, completedAt: "2027-01-10", checklist: [] };
+  const sources = () => acrossYears(2026, [{ year: 2027, items: [fees] }]);
+  assert.equal(sources().get(fees), 2027);
+  const dec = monthsOf(2026, [...sources().keys()])[11];
+  assert.deepEqual(dec.payments, [fees]);
+  assert.equal(dec.active.length + dec.preparation.length + dec.budget, 0);
+  const jan = monthsOf(2027, [fees])[0];
+  assert.equal(jan.budget, 1600);
+  assert.equal(jan.payments.length, 0);
+  fees.settled = true;
+  assert.equal(sources().size, 0);
+  fees.settled = false;
+  fees.spent = 1600;
+  assert.equal(sources().size, 0);
+});
+
+test("payments default to the activity date and include dated bills on undated plans", () => {
+  const bill = { date: "", paymentDue: "2027-02-02", budget: 10, spent: 1, checklist: [] };
+  const trip = { ...bill, paymentDue: null, date: "2027-02-10" };
+  assert.deepEqual(monthsOf(2027, [trip, bill])[1].payments, [bill, trip]);
 });

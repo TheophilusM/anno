@@ -57,12 +57,13 @@ export function currencySymbol(): string {
   return symbol;
 }
 
-export function money(n: number | null | undefined, showZero = false): string {
+export function money(n: number | null | undefined, showZero = false, currency?: string): string {
   if (n == null || (!n && !showZero)) return "-";
   const amount = Math.round(Math.abs(n) * 100) / 100;
   const decimals = Number.isInteger(amount) ? 0 : 2;
   const sign = n < 0 && amount ? "-" : "";
-  return sign + symbol + amount.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  const prefix = currency ? CURRENCIES[currency as CurrencyCode]?.symbol ?? currency + " " : symbol;
+  return sign + prefix + amount.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 }
 
 /** "2.30pm" from "14:30". Nobody writes 14:30 on a reminder to themselves. */

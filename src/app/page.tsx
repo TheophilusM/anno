@@ -11,11 +11,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { format } from "date-fns";
-import { ArrowUpRight, ChevronRight, Plus, Search, X } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Plus, Search, Wallet, X } from "lucide-react";
 import { usePlan } from "@/lib/plan-store";
 import { KINDS, KIND_KEYS, type Item } from "@/lib/types";
 import { day, itemStatus, money, MONTHS_LONG, MONTHS_SHORT, whenLabel } from "@/lib/format";
 import { KIND_COLOR } from "@/lib/colors";
+import { funding, paymentDate, unpaid } from "@/lib/payment";
 import { acrossYears, monthsOf, nextTasks, someday, upcoming } from "@/lib/year-view";
 import { cn } from "@/lib/utils";
 import { Button, Input } from "@/components/ui/primitives";
@@ -172,28 +173,29 @@ function Year({ scope }: { scope: string }) {
 
       <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1.85fr)_minmax(320px,1fr)]">
         <div className="grid min-w-0 grid-cols-3 gap-2 sm:gap-3">
-          {months.map(({ key, active, continuing, budget, preparation }, index) => {
+          {months.map(({ key, active, continuing, budget, preparation, payments }, index) => {
             const chosen = index === month && view === "month";
             const current = today.startsWith(key);
             const count = active.length;
             const due = preparation.length;
             const deadlineLabel = due === 1 ? "1 task due" : due + " tasks due";
-            const hint = count === 0 ? (due ? deadlineLabel : filtered ? "No match" : "Open")
+            const paymentLabel = payments.length === 1 ? "1 payment due" : payments.length + " payments due";
+            const hint = count === 0 ? (due ? deadlineLabel : payments.length ? paymentLabel : filtered ? "No match" : "Open")
               : continuing === count ? count + " ongoing" : count === 1 ? "1 plan" : count + " plans";
             return (
               <button key={key} aria-pressed={chosen} aria-current={current ? "date" : undefined}
-                aria-label={`${MONTHS_LONG[index]}, ${hint}${count && due ? ", " + deadlineLabel : ""}${budget ? ", " + money(budget) + " planned" : ""}`}
+                aria-label={`${MONTHS_LONG[index]}, ${hint}${count && due ? ", " + deadlineLabel : ""}${payments.length && (count || due) ? ", " + paymentLabel : ""}${budget ? ", " + money(budget) + " planned" : ""}`}
                 onClick={() => select(index)}
                 className={cn(
                   "relative flex min-h-[76px] min-w-0 flex-col rounded-xl border p-2.5 text-left transition-colors sm:min-h-[132px] sm:p-3.5 lg:min-h-[clamp(116px,calc((100dvh-230px)/4),158px)] lg:p-3 xl:p-3.5",
                   chosen ? "border-primary bg-primary-soft ring-1 ring-primary"
-                    : count || due ? "border-border bg-card hover:border-primary/60"
+                    : count || due || payments.length ? "border-border bg-card hover:border-primary/60"
                       : "border-dashed border-muted-foreground/35 hover:border-primary/60 hover:bg-card",
                 )}>
                 <span className="flex w-full items-center gap-1.5 text-sm font-semibold tracking-tight sm:text-base">
                   <span className="sm:hidden">{MONTHS_SHORT[index]}</span>
                   <span className="hidden sm:block">{MONTHS_LONG[index]}</span>
-                  {due > 0 && count > 0 && <span title={deadlineLabel} className="shrink-0 whitespace-nowrap rounded bg-muted px-0.5 text-[10px] font-medium text-muted-foreground min-[380px]:px-1">{due} due</span>}
+                  {due > 0 && count > 0 && <span title={deadlineLabel} className="shrink-0 whitespace-nowrap rounded bg-muted px-0.5 text-[10px] font-medium text-muted-foreground min-[380px]:px-1">{due} task{due === 1 ? "" : "s"}</span>}
                   {current && <span className="size-1.5 rounded-full bg-[#e39e09]" title="This month" />}
                   {count > 0 && <span className="ml-auto text-xs font-medium tabular-nums text-muted-foreground">{count}</span>}
                 </span>
@@ -208,8 +210,13 @@ function Year({ scope }: { scope: string }) {
                     {count > 2 && <span className="size-1.5 rounded-full sm:hidden" style={{ backgroundColor: KIND_COLOR[active[2]!.kind] }} />}
                   </span>
                 )}
-                <span className={cn("mt-auto block w-full truncate text-xs tabular-nums", budget ? "font-semibold text-foreground" : "text-muted-foreground")}>
-                  {budget ? money(budget) : hint}
+                <span className={cn("mt-auto flex w-full items-center gap-1 text-xs tabular-nums", budget ? "font-semibold text-foreground" : "text-muted-foreground")}>
+                  <span className="truncate">{budget ? money(budget) : hint}</span>
+                  {!!payments.length && !!(count || due) && (
+                    <span title={paymentLabel} className="ml-auto flex shrink-0 items-center gap-1 font-medium text-primary">
+                      <Wallet size={13} />{payments.length}
+                    </span>
+                  )}
                   {!!continuing && continuing < count && <span className="hidden font-normal text-muted-foreground sm:inline"> / {continuing} ongoing</span>}
                 </span>
               </button>
@@ -226,9 +233,35 @@ function Year({ scope }: { scope: string }) {
             ))}
           </div>
           <div className="divide-y divide-border px-4 lg:max-h-[calc(100dvh-234px)] lg:overflow-y-auto">
+            {shown === "month" && selected.payments.length > 0 && (
+              <div className="py-3">
+                <h2 className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+                  <Wallet size={14} /> Payments due in {MONTHS_LONG[month]}
+                </h2>
+                {selected.payments.map((item) => {
+                  const source = sources.get(item);
+                  const currency = source ? otherYears.find((p) => p.year === source)?.currency ?? "USD" : plan.currency;
+                  const due = paymentDate(item);
+                  const { saved, needed } = funding(item);
+                  return (
+                    <button key={(source ?? year) + item.id} onClick={() => source ? visit(item) : router.push(itemHref(item))}
+                      className="flex min-h-11 w-full items-center gap-2 py-2 text-left text-[13px] hover:text-primary">
+                      <span className="min-w-0 flex-1 break-words">{item.title}{source && " / " + source}
+                        <span className={cn("block text-xs", due < today ? "text-destructive" : "text-muted-foreground")}>
+                          {due < today ? "Overdue " : "Due "}{format(day(due), "d MMM")}
+                          {saved > 0 && (needed ? " / " + money(needed / 100, true, currency) + " to fund" : " / Fully funded")}
+                        </span>
+                      </span>
+                      <span className="font-semibold tabular-nums">{money(unpaid(item) / 100, true, currency)}</span>
+                      {source ? <ArrowUpRight size={15} /> : <ChevronRight size={14} />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {shown === "month" && preparing.length > 0 && (
               <div className="py-3">
-                <h2 className="mb-1 text-xs font-semibold text-muted-foreground">Due in {MONTHS_LONG[month]}</h2>
+                <h2 className="mb-1 text-xs font-semibold text-muted-foreground">Tasks due in {MONTHS_LONG[month]}</h2>
                 {preparing.map((t) => taskRow(t, true))}
               </div>
             )}
@@ -270,7 +303,7 @@ function Year({ scope }: { scope: string }) {
                   {next && taskRow(next)}
                 </article>
               );
-            }) : shown === "month" && preparing.length ? null : (
+            }) : shown === "month" && (preparing.length || selected.payments.length) ? null : (
               <div className="py-6 text-sm">
                 <p>{filtered ? "No matching plans." : shown === "upcoming" ? "No upcoming plans this year." : shown === "someday" ? "Nothing without a date." : `${MONTHS_LONG[month]} is open.`}</p>
                 {empty && <p className="mt-1 text-muted-foreground">Start with a birthday, a bill or a trip. You can fill in the details later.</p>}

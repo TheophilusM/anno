@@ -6,6 +6,7 @@
  * Implemented: 2026-12-16
  */
 
+import { paymentDate, unpaid } from "./payment";
 import type { Item, YearPlan } from "./types";
 
 /*
@@ -25,7 +26,8 @@ export function acrossYears(year: number, others: YearPlan[]) {
     for (const item of source.items) {
       const active = item.date && item.date <= year + "-12-31" && (item.end ?? item.date) >= year + "-01-01";
       const due = !item.completedAt && item.checklist.some((t) => !t.done && t.due?.startsWith(year + "-"));
-      if (active || due) sources.set(item, source.year);
+      const payment = unpaid(item) > 0 && paymentDate(item).startsWith(year + "-");
+      if (active || due || payment) sources.set(item, source.year);
     }
   }
   return sources;
@@ -33,6 +35,8 @@ export function acrossYears(year: number, others: YearPlan[]) {
 
 export function monthsOf(year: number, plans: Item[]) {
   const items = plans.filter((i) => !isSomeday(i)).sort((a, b) => a.date.localeCompare(b.date));
+  const outstanding = plans.filter((i) => unpaid(i) > 0 && paymentDate(i))
+    .sort((a, b) => paymentDate(a).localeCompare(paymentDate(b)));
   const deadlines = nextTasks(plans).filter(({ task }) => task.due);
   return Array.from({ length: 12 }, (_, index) => {
     const key = `${year}-${String(index + 1).padStart(2, "0")}`;
@@ -44,6 +48,7 @@ export function monthsOf(year: number, plans: Item[]) {
       key,
       active,
       preparation,
+      payments: outstanding.filter((i) => paymentDate(i).startsWith(key)),
       continuing: active.length - starts.length,
       budget: starts.reduce((sum, i) => sum + i.budget, 0),
     };
