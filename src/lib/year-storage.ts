@@ -7,6 +7,7 @@
 
 import * as drive from "./drive";
 import { destinationCosts, type AskAmounts } from "./currency";
+import { mergePlans } from "./merge";
 import { expandMonthly, latest, missingIn, reconcileSeries, seriesOf } from "./repeat";
 import { seedYear } from "./seed";
 import { emptyYear, hydrate, type Item, type YearPlan } from "./types";
@@ -253,8 +254,27 @@ export async function saveFile(file: YearFile) {
   // the returned revision, and the next request writes the latest edits.
   while (file.dirty) {
     const next = file.plan;
-    file.version = await drive.writeYear(file.home.owner, next, file.version);
-    if (file.plan === next) {
+    let written: YearPlan = next;
+    try {
+      file.version = await drive.writeYear(file.home.owner, next, file.version);
+    } catch (e) {
+      /*
+       * Losing the race is not the same as disagreeing. Another copy got
+       * there first, so read what it wrote and fold this year into it: two
+       * copies almost always have opinions about different plans. mergePlans
+       * returns null when it cannot decide safely, and then the conflict
+       * stands and the person is asked, which is the whole point of it.
+       */
+      if (!(e instanceof drive.YearConflict) || !file.version) throw e;
+      const current = await drive.readCurrent(file.home.owner, file.version);
+      const merged = mergePlans(next, current.plan);
+      if (!merged) throw e;
+      file.version = await drive.writeYear(file.home.owner, merged, current.version);
+      written = merged;
+      // What is on screen was this year alone; it is now both years.
+      if (file.plan === next) file.plan = merged;
+    }
+    if (file.plan === written) {
       file.dirty = false;
       clearDraft(file);
     } else {

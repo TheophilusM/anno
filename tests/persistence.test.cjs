@@ -59,6 +59,9 @@ test("failed saves retain the original Drive version and only the owner can resu
   let offline = true;
   const { openFile, keepDraft, saveFile } = load("lib/year-storage", {
     "./drive": {
+      // saveFile asks whether a failure was a conflict before it tries to
+      // merge, so the mock has to carry the class as well as the calls.
+      YearConflict: class YearConflict extends Error {},
       listYears: async () => [],
       readYear: async () => ({ plan: null, version: null }),
       writeYear: async (owner, plan, version) => {

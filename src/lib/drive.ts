@@ -158,6 +158,21 @@ export async function readYear(
   return { plan, version };
 }
 
+/**
+ * The file as it stands now, by id rather than by listing the folder. Used to
+ * replay a save that lost the race: files.list is eventually consistent and
+ * could hand back the very revision we are trying to get past.
+ */
+export async function readCurrent(owner: string, base: string) {
+  const id = base.slice(0, base.indexOf(":"));
+  const head = await call(owner, `${API}/files/${id}?fields=id,version,trashed`, {}, true, true);
+  if (head.status === 404) throw new YearConflict();
+  const file = await head.json();
+  if (file.trashed) throw new YearConflict();
+  const res = await call(owner, `${API}/files/${id}?alt=media`);
+  return { plan: (await res.json()) as YearPlan, version: revision(file) };
+}
+
 export type DriveRevision = { id: string; modifiedTime: string; keepForever?: boolean };
 
 async function currentHead(owner: string, base: string) {

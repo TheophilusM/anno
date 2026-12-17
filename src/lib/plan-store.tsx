@@ -27,6 +27,7 @@ import { setCurrency } from "./format";
 import * as calendar from "./calendar";
 import { useReminderSync } from "./use-reminder-sync";
 import * as share from "./share";
+import { stamp } from "./merge";
 import { rememberChange, remainingChanges, restoreChange, type Change } from "./undo";
 import * as budgetLib from "./budget";
 import {
@@ -251,10 +252,16 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     const file = active.current;
     if (!file || file.plan.year !== next.year) return;
     const before = file.plan;
-    setHistory((past) => label ? rememberChange(past, { before, after: next, label, group }) : []);
-    file.plan = next;
+    /*
+     * Stamp here rather than at the forty places that build a new plan. Every
+     * edit funnels through commit, so this is the one spot that can see what
+     * actually changed - and a merge is only as good as those stamps.
+     */
+    const marked = stamp(before, next, new Date().toISOString());
+    setHistory((past) => label ? rememberChange(past, { before, after: marked, label, group }) : []);
+    file.plan = marked;
     file.dirty = true;
-    setPlan(next);
+    setPlan(marked);
     if (file.home.mode !== "drive") {
       try {
         writeLocal(file);
