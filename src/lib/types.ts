@@ -194,10 +194,15 @@ export type Budget = {
   updatedAt: string;
 };
 
+/** A plan that was deleted, and when. Kept so a merge cannot resurrect it. */
+export type Removal = { id: string; at: string };
+
 export type YearPlan = {
   schemaVersion: 1;
   year: number;
   items: Item[];
+  /** Tombstones. Absent on years written before merging existed. */
+  removed?: Removal[];
   budgets?: Budget[];
   skipped?: string[];
   /** ISO code. On the plan rather than the device, so it is the same everywhere. */
