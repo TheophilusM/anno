@@ -23,6 +23,7 @@ function example() {
   fees.calendarEventId = "foreign";
   fees.shareHides = ["money"];
   fees.spent = 50;
+  fees.estimates = [{ id: "quote", label: "Uniforms", amount: 300 }];
   fees.expenses = [{ id: "paid", label: "Deposit", amount: 50 }];
   fees.movedFrom = "2027-01-03";
   fees.checklist[0].due = "2027-01-04";
@@ -41,6 +42,7 @@ test("a full backup keeps plans, budget links, tasks, expenses and preferences",
   assert.equal(fees.movedFrom, "2027-01-03");
   assert.deepEqual(fees.shareHides, ["money"]);
   assert.equal(fees.expenses[0].amount, 50);
+  assert.deepEqual(fees.estimates, source.items[0].estimates);
   assert.equal(fees.checklist[0].due, "2027-01-04");
   assert.equal(fees.calendarEventId, undefined);
   assert.equal(read(empty).items.length, 0);

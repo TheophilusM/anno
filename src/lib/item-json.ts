@@ -89,6 +89,7 @@ export function toExport(item: Item): ItemExport {
     checklist: item.checklist,
     links: item.links,
     expenses: item.expenses,
+    estimates: item.estimates,
     completedAt: item.completedAt,
     related: item.related,
     remind: item.remind,
@@ -257,7 +258,8 @@ function checkOne(raw: unknown, at: string, year?: number, match?: Item): { item
   const checklist: ChecklistEntry[] = [];
   const links: LinkEntry[] = [];
   const expenses: Item["expenses"] = [];
-  for (const field of ["checklist", "links", "expenses"] as const) {
+  const estimates: Item["estimates"] = [];
+  for (const field of ["checklist", "links", "expenses", "estimates"] as const) {
     const list = o[field];
     if (list === undefined) continue;
     if (!Array.isArray(list)) {
@@ -303,7 +305,7 @@ function checkOne(raw: unknown, at: string, year?: number, match?: Item): { item
       } else if (typeof value.amount !== "number" || !Number.isFinite(value.amount) || value.amount < 0) {
         problems.push({ path, message: "Enter an amount of zero or more." });
       } else {
-        expenses.push({ id, label: label.trim(), amount: value.amount });
+        (field === "expenses" ? expenses : estimates).push({ id, label: label.trim(), amount: value.amount });
       }
     });
   }
@@ -349,6 +351,7 @@ function checkOne(raw: unknown, at: string, year?: number, match?: Item): { item
       checklist,
       links,
       expenses,
+      estimates,
       completedAt: o.completedAt as string | null | undefined,
       related: o.related as string[] | undefined,
       seriesId: o.seriesId as string | undefined,

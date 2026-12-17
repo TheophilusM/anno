@@ -100,6 +100,7 @@ export type Item = {
   budget: number;
   spent: number;
   expenses?: Expense[];
+  estimates?: Expense[];
   completedAt?: string | null;
 
   /*

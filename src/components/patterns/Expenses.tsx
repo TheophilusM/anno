@@ -29,6 +29,16 @@ export function Expenses({ item }: { item: Item }) {
     <Card>
       <CardHead title="Expenses" subtitle={`${money(item.spent)} spent`} />
       <div className="space-y-3 px-5 py-4 text-[13px]">
+        {!!item.estimates?.length && (
+          <details className="rounded-lg bg-muted/60 p-3">
+            <summary className="cursor-pointer font-semibold">Original estimates</summary>
+            {item.estimates.map((row) => (
+              <div key={row.id} className="mt-2 flex justify-between gap-3">
+                <span className="break-words">{row.label}</span><span>{money(row.amount)}</span>
+              </div>
+            ))}
+          </details>
+        )}
         {other > 0 && (
           <div className="flex justify-between text-muted-foreground">
             <span>Other spending</span><span>{money(other)}</span>

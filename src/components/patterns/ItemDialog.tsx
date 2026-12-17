@@ -17,6 +17,7 @@ import {
   CATEGORIES,
   CATEGORY_KEYS,
   KINDS,
+  newId,
   KIND_CATEGORY,
   KIND_KEYS,
   WEIGHTS,
@@ -31,6 +32,7 @@ import { usePlan } from "@/lib/plan-store";
 import { Button, Input, Label, Textarea } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/Select";
 import { REPEATS, REPEAT_KEYS, type Repeat } from "@/lib/repeat";
+import { templates, preparation, type Template } from "@/lib/templates";
 import { ConflictNotes } from "./ConflictNotes";
 import { REMINDERS } from "@/lib/reminders";
 
@@ -109,6 +111,9 @@ export function ItemDialog({
   const [draft, setDraft] = useState<Draft>(() => toDraft(editing, year, initialDate));
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [template, setTemplate] = useState<Template | null>(null);
+  const [tasks, setTasks] = useState<Template["tasks"]>([]);
+  const [estimates, setEstimates] = useState<string[]>([]);
   const [applyLater, setApplyLater] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
 
@@ -117,6 +122,9 @@ export function ItemDialog({
     if (!open || !el) return;
     setDraft(toDraft(editing, year, initialDate));
     setApplyLater(false);
+    setTemplate(null);
+    setTasks([]);
+    setEstimates([]);
     setError("");
     el.showModal();
     el.querySelector<HTMLInputElement>("#f-title")?.focus();
@@ -137,6 +145,10 @@ export function ItemDialog({
     ? formatISO(new Date(), { representation: "date" })
     : `${year}-01-01`);
 
+  const checklist = editing?.checklist ?? preparation(tasks, draft.date);
+  const estimate = estimates.reduce((sum, value) => sum + Math.round(Number(value) * 100), 0) / 100;
+  const breakdown = template?.costs.flatMap((name, index) => Number(estimates[index]) > 0
+    ? [{ label: name, amount: Number(estimates[index]) }] : []) ?? [];
   const recurring = editing?.repeat && editing.repeat !== "none";
   const cadenceChanged = recurring && draft.repeat !== editing.repeat;
   const expenses = (editing?.expenses ?? []).reduce((sum, x) => sum + Math.round(x.amount * 100), 0) / 100;
@@ -180,7 +192,10 @@ export function ItemDialog({
     setSaving(true);
     setError("");
     try {
-      if (!editing) await addItemForDate({ ...shared, checklist: [], links: [] });
+      if (!editing) await addItemForDate({
+        ...shared, estimates: breakdown.map((row) => ({ ...row, id: newId("e") })),
+        checklist: checklist.map((t) => ({ ...t, id: newId("c") })), links: [],
+      });
       else if (cadenceChanged || applyLater) await patchSeries(editing.id, shared);
       else await patchItem(editing.id, shared);
       onSaved?.(draft.date);
@@ -224,6 +239,21 @@ export function ItemDialog({
         </div>
 
         <div className="space-y-4 overflow-y-auto px-4 py-5 sm:px-5">
+          {!editing && (
+            <Select aria-label="Plan template" className="w-full" value={template?.label ?? ""}
+              options={[{ value: "", label: "Start without a template" }, ...templates.map((t) => ({ value: t.label, label: t.label }))]}
+              onChange={(label) => {
+                const picked = templates.find((t) => t.label === label) ?? null;
+                setTemplate(picked);
+                setTasks(picked?.tasks ?? []);
+                setEstimates(picked?.costs.map(() => "") ?? []);
+                setDraft((d) => ({
+                  ...d, title: !d.title || d.title === template?.label ? label : d.title,
+                  kind: picked?.kind ?? "celebration", category: picked?.category ?? "event",
+                  budget: estimate > 0 && Number(d.budget) === estimate ? "" : d.budget,
+                }));
+              }} />
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="f-title">Title</Label>
             <Input
@@ -296,6 +326,38 @@ export function ItemDialog({
                   Future copies with edits, spending or links stay as separate plans. Other future copies will be removed.
                 </p>
               )}
+            </div>
+          )}
+
+          {template && (
+            <div className="space-y-3 rounded-xl border border-border bg-muted/30 p-3">
+              <div className="flex justify-between gap-2 text-xs font-semibold">
+                <span>Preparation</span>{!noDate && <span>Days before</span>}
+              </div>
+              {tasks.map(([text, days], i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <Input aria-label={"Preparation task " + (i + 1)} value={text} placeholder="Clear to omit"
+                    onChange={(e) => setTasks(tasks.map((t, j) => i === j ? [e.target.value, days] : t))} />
+                  {!noDate && <Input type="number" aria-label={"Days before task " + (i + 1)} value={days} min={0} max={3650} className="w-20 shrink-0"
+                    onChange={(e) => setTasks(tasks.map((t, j) => i === j ? [text, Number(e.target.value)] : t))} />}
+                </div>
+              ))}
+              <p className="text-xs text-muted-foreground">Clear a task to skip it. {noDate ? "Tasks will have no deadline." : "Deadlines follow the start date until you save."}</p>
+              <p className="text-xs font-semibold">Estimated costs</p>
+              {template.costs.map((name, i) => (
+                <label key={name} className="flex items-center justify-between gap-2 text-[13px]">{name}
+                  <Input type="number" step="0.01" min={0} placeholder="0" className="w-28 shrink-0" value={estimates[i]}
+                    onChange={(e) => {
+                      const values = estimates.map((v, j) => j === i ? e.target.value : v);
+                      setEstimates(values);
+                      const sum = values.reduce((total, v) => total + Math.round(Number(v) * 100), 0) / 100;
+                      if (!draft.budget || Number(draft.budget) === estimate) set("budget", sum ? String(sum) : "");
+                    }} />
+                </label>
+              ))}
+              <p className="text-xs text-muted-foreground">Estimates stay separate from spending. Budget {money(Number(draft.budget), true)}. Adjust it under More details.</p>
+              {estimate > 0 && Number(draft.budget) !== estimate &&
+                <Button type="button" size="sm" onClick={() => set("budget", String(estimate))}>Use {money(estimate)} as budget</Button>}
             </div>
           )}
 
@@ -464,7 +526,7 @@ export function ItemDialog({
           </details>
           <ConflictNotes original={editing} candidate={{
             date: draft.date, end: draft.end || null, time: draft.time, minutes: Number(draft.minutes) || 60,
-            budget: Number(draft.budget) || 0, checklist: editing?.checklist ?? [],
+            budget: Number(draft.budget) || 0, checklist,
           }} />
         </div>
 
