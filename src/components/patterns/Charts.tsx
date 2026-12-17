@@ -227,7 +227,7 @@ export function BudgetLines({ lines }: { lines: { id: string; label: string; pla
       </ResponsiveContainer>
       {lines.filter((l) => l.planned || l.actual).length > drawn.length && (
         <p className="px-3 pt-1 text-[11px] text-muted-foreground">
-          The {drawn.length} biggest lines. Every line is in the table below.
+          The {drawn.length} biggest. Everything is in the table below.
         </p>
       )}
     </div>

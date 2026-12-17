@@ -16,7 +16,8 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
 import {
-  BarChart3, CalendarClock, CheckCircle2, ChevronRight, MoveRight, TriangleAlert, Wallet,
+  BarChart3, CalendarClock, CalendarRange, CheckCircle2, ChevronRight, MoveRight, PieChart,
+  TriangleAlert, Wallet,
 } from "lucide-react";
 import { usePlan } from "@/lib/plan-store";
 import { review } from "@/lib/review";
@@ -29,6 +30,7 @@ import { ActivityByMonth, KindSplit, MoneyByMonth } from "@/components/patterns/
 import { KPICard, KPIRow } from "@/components/patterns/KPICard";
 import { PageBanner } from "@/components/patterns/PageBanner";
 import { PAGE_SIZE, Pager } from "@/components/ui/Pager";
+import { TabNavigation, type Tab } from "@/components/ui/TabNavigation";
 
 const BANDS = [
   { key: "done", label: "Finished", color: "var(--success)" },
@@ -40,6 +42,7 @@ const BANDS = [
 export default function ReviewPage() {
   const { plan, year } = usePlan();
   const [slipPage, setSlipPage] = useState(0);
+  const [tab, setTab] = useState("months");
   const today = format(new Date(), "yyyy-MM-dd");
   const r = useMemo(() => review(plan, today), [plan, today]);
 
@@ -60,6 +63,13 @@ export default function ReviewPage() {
   const finished = r.done + r.late === 0 ? 0 : Math.round((r.done / Math.max(1, r.total)) * 100);
   const slips = r.slips.slice(slipPage * PAGE_SIZE, (slipPage + 1) * PAGE_SIZE);
   const busiest = [...r.months].sort((a, b) => b.total - a.total)[0]!;
+  const hasActivity = r.months.some((m) => m.total);
+  const hasMoney = r.months.some((m) => m.planned || m.spent);
+
+  const tabs: Tab[] = [
+    { id: "months", label: "Month by month", icon: CalendarRange },
+    { id: "kinds", label: r.running ? "By kind" : "Where it went", icon: PieChart, count: r.kinds.length },
+  ];
 
   return (
     <>
@@ -212,13 +222,34 @@ export default function ReviewPage() {
         </Card>
       </div>
 
-      <Card>
-        <CardHead
-          title="Month by month"
-          subtitle={busiest.total > 1 ? `${MONTHS_LONG[busiest.month]} ${r.running ? "is" : "was"} the fullest, with ${busiest.total}` : undefined}
-        />
-        <ActivityByMonth months={r.months} />
-        <MoneyByMonth months={r.months} />
+      <TabNavigation tabs={tabs} activeTab={tab} onTabChange={setTab} />
+
+      {tab === "months" ? (
+        <>
+          {/*
+            * Two readings of the same twelve months, so they belong side by side
+            * on a screen with the width for it rather than stacked a scroll apart.
+            */}
+          <div className="grid items-start gap-3 sm:gap-5 lg:grid-cols-2">
+            {hasActivity && (
+              <Card>
+                <CardHead
+                  title="Plans each month"
+                  subtitle={busiest.total > 1 ? `${MONTHS_LONG[busiest.month]} ${r.running ? "is" : "was"} the fullest, with ${busiest.total}` : undefined}
+                />
+                <ActivityByMonth months={r.months} />
+              </Card>
+            )}
+            {hasMoney && (
+              <Card>
+                <CardHead title="Planned against spent" subtitle="Costs count in the month the plan starts" />
+                <MoneyByMonth months={r.months} />
+              </Card>
+            )}
+          </div>
+
+          <Card>
+            <CardHead title="Month by month" subtitle="Every month, including the empty ones" />
         <div className="overflow-x-auto">
           <table className="w-full text-[13px]">
             <thead className="border-b border-primary/5 text-[11px] uppercase tracking-wider text-muted-foreground">
@@ -252,10 +283,11 @@ export default function ReviewPage() {
             </tbody>
           </table>
         </div>
-      </Card>
-
-      <Card>
-        <CardHead title={r.running ? "Plans by kind" : "Where the year went"} />
+          </Card>
+        </>
+      ) : (
+        <Card>
+          <CardHead title={r.running ? "Plans by kind" : "Where the year went"} subtitle="By what sort of thing it was" />
         <KindSplit kinds={r.kinds} />
         <ul className="divide-y divide-primary/5">
           {r.kinds.map(({ kind, total, done, planned, spent }) => (
@@ -273,7 +305,9 @@ export default function ReviewPage() {
             </li>
           ))}
         </ul>
-      </Card>
+        </Card>
+      )}
+
     </>
   );
 }

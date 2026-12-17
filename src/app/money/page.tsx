@@ -318,6 +318,8 @@ function Money() {
       {showPlans || !budget ? (
         <Card>
           <CardHead title={period} subtitle="Costs count once, in the month the plan starts." />
+          {/* The same chart the budget uses: a plan's budget is a line like any other. */}
+          <BudgetLines lines={plans.map((i) => ({ id: i.id, label: i.title, planned: i.budget, actual: i.spent }))} />
           {!plans.length && (
             <EmptyState
               title="No costs in this period"
