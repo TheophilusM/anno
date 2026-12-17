@@ -118,7 +118,15 @@ paste has been read and what it would do is on screen.
 Bulawayo" and it is in the year. Gemini, on your own API key and your own free
 quota, calling tools the app executes - the model never touches the plan
 directly. Dictation through the Web Speech API, so it works with a phone in a
-cradle.
+cradle. Attach a screenshot if a picture says it faster, and pick the model
+yourself - the list is whatever your own key can reach, rather than one baked
+in to go stale.
+
+**Charts where the shape is the point.** Review draws the year: plans a month,
+planned against spent, and where it all went by kind. Money draws the budget
+lines against what they actually cost. Every amount is in whichever of the
+world's currencies you picked, and Anno writes them rather than converting
+them, because it has no rate and inventing one would be worse.
 
 ## Light and dark
 

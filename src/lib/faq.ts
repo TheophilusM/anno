@@ -70,6 +70,13 @@ export const FAQ: Section[] = [
         ],
       },
       {
+        q: "Does Anno keep me signed in?",
+        a: [
+          "Only if you ask it to. The sign-in screen has a box marked Stay signed in, and it is off until you tick it. Leave it alone and a reload asks you to click Continue again, because the token Google issues is held in memory and nothing else.",
+          "Tick it and that token is encrypted with a key held in this browser that no script can read, then kept in session storage for the open tab so a reload does not sign you out. It goes when the tab closes, when the token expires after about an hour, or when you untick the box. It does not survive closing the browser, and it is off by default because browsers write session storage to disk in order to restore tabs.",
+        ],
+      },
+      {
         q: "Can you read my plan? Can Vercel? Can Google?",
         a: [
           "I do not receive a copy of your plans. Vercel handles page requests, including their web addresses. The contents of the year file go directly between your browser and Drive if you use it.",
@@ -164,6 +171,13 @@ export const FAQ: Section[] = [
         ],
       },
       {
+        q: "Can I use a currency other than dollars?",
+        a: [
+          "Yes. Settings lists every currency your browser knows, and the choice applies to every amount in that year. The dropdown has a search box because the list is long.",
+          "Anno only changes how amounts are written. It does not convert anything: 100 dollars becomes 100 of whatever you pick, with the same number. There is no exchange rate in Anno and inventing one would be worse than leaving the number alone.",
+        ],
+      },
+      {
         q: "What is the JSON console for?",
         a: [
           "Use JSON to copy a plan out or bring plans in. You can paste a list and review the proposed changes before applying them. To back up the whole year, including your budgets, use Settings.",
@@ -174,7 +188,16 @@ export const FAQ: Section[] = [
         a: [
           "The assistant is optional. Connect your own Gemini API key in Settings. Usage counts against your Google quota and may cost money depending on your account.",
           "When you send a message, Gemini receives the conversation and a list of up to 60 plans in date order, including their titles, dates, kinds and IDs. A plan marked private in Sharing can still appear in that list.",
+          "You can attach a picture to a message, up to three at a time. The picture is sent to Google with that message so Gemini can read it, and it is not kept afterwards or sent anywhere else.",
+          "You can also pick which Gemini model answers. The list is whatever your own key can reach, and the default is chosen for you if you do not pick one.",
           "The assistant can add a plan to the open year. Anno asks before changing or deleting an existing plan, or adding one to another year. Check the proposed changes before confirming.",
+        ],
+      },
+      {
+        q: "What happens when I dictate instead of typing?",
+        a: [
+          "The microphone button uses your browser's own speech recognition. Where that happens depends on the browser, not on Anno: Chrome and Edge send the audio to Google to be transcribed, Safari does it on the device, and Firefox does not offer it at all.",
+          "Anno never records or keeps the audio. What you see in the box is the transcript, and nothing is sent anywhere until you send the message.",
         ],
       },
       {
