@@ -23,6 +23,7 @@ import {
   Loader2,
   Lock,
   Mic,
+  Paperclip,
   Settings2,
   Sparkles,
   Square,
@@ -32,7 +33,7 @@ import {
 } from "lucide-react";
 import { usePlan } from "@/lib/plan-store";
 import { parseImport } from "@/lib/item-json";
-import { ask, type ToolCall, type Turn } from "@/lib/gemini";
+import { ask, models as listModels, type Attachment, type ToolCall, type Turn } from "@/lib/gemini";
 import { forgetForSession, getSecret, recallFromSession, rememberForSession, secretState } from "@/lib/vault";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import {
@@ -79,6 +80,10 @@ const STEP: Record<string, string> = {
   delete_item: "Removing a plan",
 };
 
+const MODEL_KEY = "anno.gemini.model";
+/* Gemini takes a picture inline, so the whole thing rides in one request. */
+const MAX_SHOT = 4 * 1024 * 1024;
+
 function elapsed(ms: number): string {
   const total = Math.floor(ms / 1000);
   const mins = Math.floor(total / 60);
@@ -117,6 +122,10 @@ export function Assistant() {
    */
   const trail = useRef<number[]>([]);
   const [steps, setSteps] = useState<string[]>([]);
+  const [model, setModel] = useState("");
+  const [choices, setChoices] = useState<string[]>([]);
+  const [shots, setShots] = useState<{ name: string; mime: string; data: string; url: string }[]>([]);
+  const picker = useRef<HTMLInputElement>(null);
   const [since, setSince] = useState(0);
   const [now, setNow] = useState(0);
   const tail = useRef<HTMLDivElement>(null);
@@ -274,6 +283,28 @@ export function Assistant() {
   );
 
   useEffect(() => {
+    setModel(localStorage.getItem(MODEL_KEY) ?? "");
+  }, []);
+
+  /*
+   * Ask the key what it can run rather than shipping a list. Anno has already
+   * had a hardcoded model retired underneath it once, and a picker built from
+   * a guess would go stale the same way.
+   */
+  useEffect(() => {
+    if (!open || !vault.present || needsPass || choices.length) return;
+    const pass = recallFromSession(sub, "gemini") ?? undefined;
+    void (async () => {
+      try {
+        const key = await getSecret(sub, "gemini", pass);
+        if (key) setChoices(await listModels(key));
+      } catch {
+        /* The picker is a convenience. A locked key must not raise an error here. */
+      }
+    })();
+  }, [open, vault.present, needsPass, choices.length, sub]);
+
+  useEffect(() => {
     if (!thinking) return;
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
@@ -288,6 +319,9 @@ export function Assistant() {
 
       setDraft("");
       setHeard("");
+      const sending: Attachment[] = shots.map((f) => ({ mime: f.mime, data: f.data }));
+      shots.forEach((f) => URL.revokeObjectURL(f.url));
+      setShots([]);
       setError(null);
       setSaid((s) => [...s, { who: "you", text: message }]);
       setSteps([]);
@@ -307,7 +341,11 @@ export function Assistant() {
         );
 
         const out = await ask(
-          { apiKey, year, items: plan.items, history, said: message },
+          {
+            apiKey, year, items: plan.items, history, said: message,
+            model: model || undefined,
+            files: sending.length ? sending : undefined,
+          },
           async (call) => {
             setSteps((taken) => [...taken, STEP[call.name] ?? call.name.replace(/_/g, " ")]);
             return runTool(call);
@@ -334,8 +372,36 @@ export function Assistant() {
         setThinking(false);
       }
     },
-    [thinking, sub, said, year, plan.items, runTool, aloud],
+    [thinking, sub, said, year, plan.items, runTool, aloud, model, shots],
   );
+
+  /* ---- pictures ---- */
+
+  async function addShots(list: FileList | null) {
+    if (!list) return;
+    const next: typeof shots = [];
+    for (const f of Array.from(list)) {
+      if (!f.type.startsWith("image/")) continue;
+      if (f.size > MAX_SHOT) {
+        setError(`${f.name} is bigger than 4MB. Gemini takes the picture inline, so it has to be small.`);
+        continue;
+      }
+      const data = await new Promise<string>((done, fail) => {
+        const r = new FileReader();
+        r.onload = () => done(String(r.result).split(",")[1] ?? "");
+        r.onerror = () => fail(new Error("Could not read that picture."));
+        r.readAsDataURL(f);
+      });
+      next.push({ name: f.name, mime: f.type, data, url: URL.createObjectURL(f) });
+    }
+    // Three is already a lot to send inline, and the quota is the user's own.
+    setShots((cur) => [...cur, ...next].slice(0, 3));
+  }
+
+  function dropShot(url: string) {
+    URL.revokeObjectURL(url);
+    setShots((cur) => cur.filter((f) => f.url !== url));
+  }
 
   /* ---- the microphone ---- */
 
@@ -574,6 +640,29 @@ export function Assistant() {
               void send(draft);
             }}
           >
+            {!!shots.length && (
+              <div className="mb-2 flex flex-wrap gap-2">
+                {shots.map((f) => (
+                  <span key={f.url} className="relative">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={f.url}
+                      alt={f.name}
+                      className="h-14 w-14 rounded-lg border border-primary/20 object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => dropShot(f.url)}
+                      aria-label={`Remove ${f.name}`}
+                      className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-destructive text-white"
+                    >
+                      <X size={11} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+
             {/*
               * The field sits above its controls rather than between them. A
               * single row gave the input whatever width the buttons left over,
@@ -599,6 +688,45 @@ export function Assistant() {
             )}
 
             <div className="mt-2 flex items-center gap-2">
+              <input
+                ref={picker}
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                onChange={(e) => {
+                  void addShots(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => picker.current?.click()}
+                aria-label="Attach a picture"
+                disabled={thinking || shots.length >= 3}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-card text-primary transition-colors hover:bg-muted disabled:opacity-40"
+              >
+                <Paperclip size={16} />
+              </button>
+
+              {choices.length > 1 && (
+                <select
+                  value={model}
+                  onChange={(e) => {
+                    setModel(e.target.value);
+                    if (e.target.value) localStorage.setItem(MODEL_KEY, e.target.value);
+                    else localStorage.removeItem(MODEL_KEY);
+                  }}
+                  aria-label="Model"
+                  className="h-10 max-w-[9.5rem] shrink-0 rounded-lg border border-primary/20 bg-card px-2 text-[11.5px] text-muted-foreground outline-none"
+                >
+                  <option value="">Default</option>
+                  {choices.map((m) => (
+                    <option key={m} value={m}>{m.replace(/^gemini-/, "")}</option>
+                  ))}
+                </select>
+              )}
+
               {listening ? (
                 <div className="flex h-6 min-w-0 flex-1 items-center gap-[2px] overflow-hidden" aria-hidden>
                   {Array.from({ length: 44 }, (_, i) => {
@@ -614,7 +742,7 @@ export function Assistant() {
                   })}
                 </div>
               ) : (
-                <span className="min-w-0 flex-1 truncate text-[11.5px] text-muted-foreground/60">
+                <span className="hidden min-w-0 flex-1 truncate text-[11.5px] text-muted-foreground/60 sm:block">
                   Enter sends. Shift and Enter for a new line.
                 </span>
               )}
@@ -634,6 +762,7 @@ export function Assistant() {
                   {listening ? <Square size={15} /> : <Mic size={17} />}
                 </button>
               )}
+              <span className="flex-1 sm:hidden" />
               <button
                 type="submit"
                 disabled={!draft.trim() || thinking}

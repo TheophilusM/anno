@@ -176,7 +176,11 @@ type Part =
       functionCall: { name: string; args: Record<string, unknown> };
       thoughtSignature?: string;
     }
-  | { functionResponse: { name: string; response: Record<string, unknown> } };
+  | { functionResponse: { name: string; response: Record<string, unknown> } }
+  | { inlineData: { mimeType: string; data: string } };
+
+/** A picture to read alongside the message. Base64, no data URL prefix. */
+export type Attachment = { mime: string; data: string };
 
 type Content = { role: "user" | "model"; parts: Part[] };
 
@@ -269,12 +273,22 @@ export async function ask(
     items: Item[];
     history: Turn[];
     said: string;
+    files?: Attachment[];
   },
   run: (call: ToolCall) => Promise<{ ok: boolean; detail: string }>,
 ): Promise<Outcome> {
   const today = new Date().toISOString().slice(0, 10);
 
   const contents = toContents([...opts.history, { role: "user", text: opts.said }]);
+  /*
+   * Pictures go on the turn being sent, not into the history. Replaying them
+   * on every later message would re-send the bytes each time and spend the
+   * user's quota on something they already asked about once.
+   */
+  const last = contents[contents.length - 1];
+  if (last && opts.files?.length) {
+    for (const f of opts.files) last.parts.push({ inlineData: { mimeType: f.mime, data: f.data } });
+  }
   const base = {
     systemInstruction: {
       parts: [{ text: systemInstruction(opts.year, opts.items, today) }],
@@ -348,6 +362,23 @@ async function available(apiKey: string): Promise<string[]> {
     // Flash only: the assistant is a short tool-calling turn, not an essay, and
     // the preview and speciality models are not worth falling back onto.
     .filter((n) => /flash/i.test(n) && !/preview|exp|thinking|image|audio|tts|embedding/i.test(n))
+    .sort((a, b) => rank(b) - rank(a));
+}
+
+/**
+ * What this key can actually use, for the picker. Wider than available(),
+ * which stays deliberately narrow because it is a fallback and not a choice.
+ */
+export async function models(apiKey: string): Promise<string[]> {
+  const res = await fetch(`${ENDPOINT}?pageSize=200`, { headers: { "x-goog-api-key": apiKey } });
+  if (!res.ok) return [];
+  const body = (await res.json()) as {
+    models?: { name?: string; supportedGenerationMethods?: string[] }[];
+  };
+  return (body.models ?? [])
+    .filter((m) => (m.supportedGenerationMethods ?? []).includes("generateContent"))
+    .map((m) => String(m.name ?? "").replace(/^models\//, ""))
+    .filter((n) => /gemini/i.test(n) && !/embedding|aqa|tts|audio|image|vision|learnlm/i.test(n))
     .sort((a, b) => rank(b) - rank(a));
 }
 
