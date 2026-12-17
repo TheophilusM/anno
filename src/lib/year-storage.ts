@@ -118,7 +118,9 @@ export async function openFile(home: Home, y: number, ignoreDraft = false, previ
     for (let i = 0; i < pending.length; i += 4) {
       await Promise.all(pending.slice(i, i + 4).map(async (other) => {
         try {
-          const snapshot = readDraft(home, other) ?? await read(other);
+          const draftYear = readDraft(home, other);
+          if (draftYear && home.mode === "drive") incomplete = true;
+          const snapshot = draftYear ?? await read(other);
           if (snapshot.plan?.year === other) loaded.set(other, hydrate(snapshot.plan));
           else incomplete = true;
         } catch (error) {

@@ -205,6 +205,7 @@ test("five Drive years use one index and parallel downloads, then only changed f
   const third = await openFile(anna, 2026, false, second.file);
   assert.deepEqual(reads.sort(), [2026, 2029]);
   assert.equal(third.others.find((p) => p.year === 2025).items[0].id, "draft");
+  assert.equal(third.incomplete, true);
   reads.length = 0;
   await openFile(anna, 2026, false, third.file);
   assert.deepEqual(reads.sort(), [2026, 2027, 2028, 2029]);

@@ -122,7 +122,7 @@ const ADD = "add";
 export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const { account, year, years, openYear, signOut, refresh, sync, error, saveNow, recoverDrive, mode } = usePlan();
-  const { undoLabel, undoChange, undoBusy, dismissUndo, calendarBusy, shareBusy } = usePlan();
+  const { undoLabel, undoChange, undoBusy, dismissUndo, calendarBusy, shareBusy, reminderSync } = usePlan();
   const [wide, setWide] = useState(true);
   const [addYear, setAddYear] = useState(false);
 
@@ -285,6 +285,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
             {sync === "error" && <Link href="/storage" className="underline">Export a backup</Link>}
           </div>
+        )}
+        {reminderSync.enabled && reminderSync.warning && path !== "/storage" && (
+          <Link href="/storage" className="border-b border-border bg-card px-4 py-2 text-sm text-primary underline">
+            Reminder sync needs attention. Open Settings
+          </Link>
         )}
         {undoLabel && (
           <div role="status" className="flex items-center gap-3 border-b border-border bg-primary-soft px-4 py-2 text-[13px]">

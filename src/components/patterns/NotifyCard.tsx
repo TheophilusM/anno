@@ -15,10 +15,7 @@ import { downloadAlerts } from "@/lib/calendar";
 import { usePlan } from "@/lib/plan-store";
 import { dueNow, notifyState, tell, turnOff, turnOn } from "@/lib/notify";
 import { Button, Card, CardHead } from "@/components/ui/primitives";
-
-function preferences(scope: string) {
-  return (Object.keys(topics) as Topic[]).filter((key) => localStorage.getItem(scope + "." + key) === "1");
-}
+import { preferences } from "@/lib/use-reminder-sync";
 
 /** Raises today's reminders while the app is open. Renders nothing. */
 export function Reminders() {
@@ -32,14 +29,16 @@ export function Reminders() {
     const run = () => {
       if (notifyState() !== "on") return;
       const today = format(new Date(), "yyyy-MM-dd");
-      void tell(plan.items, agenda(items, preferences(scope), today, today), scope).catch(() => undefined);
+      void tell(items, agenda(items, preferences(scope), today, today), scope).catch(() => undefined);
     };
     run();
     const timer = setInterval(run, 60_000);
     window.addEventListener("focus", run);
+    window.addEventListener("anno-reminders", run);
     return () => {
       clearInterval(timer);
       window.removeEventListener("focus", run);
+      window.removeEventListener("anno-reminders", run);
     };
   }, [plan, otherYears, scope, status]);
 
@@ -47,7 +46,7 @@ export function Reminders() {
 }
 
 export function NotifyCard() {
-  const { plan, year, otherYears, account, mode, incomplete } = usePlan();
+  const { plan, year, otherYears, account, mode, incomplete, reminderSync } = usePlan();
   const scope = "anno.alerts." + (account?.sub ?? mode);
   const [enabled, setEnabled] = useState(() => preferences(scope));
   const items = [plan, ...otherYears].flatMap((p) => p.items);
@@ -56,13 +55,19 @@ export function NotifyCard() {
   const [state, setState] = useState<ReturnType<typeof notifyState>>("off");
   const [message, setMessage] = useState("");
 
-  useEffect(() => setState(notifyState()), []);
+  useEffect(() => {
+    setState(notifyState());
+    const reload = () => setEnabled(preferences(scope));
+    reload();
+    window.addEventListener("storage", reload);
+    return () => window.removeEventListener("storage", reload);
+  }, [scope]);
 
   async function check() {
     try {
       const extra = agenda(items, enabled, today, today);
-      await tell(plan.items, extra, scope);
-      const due = [...dueNow(plan.items), ...extra.filter(() => new Date().getHours() >= 9)];
+      await tell(items, extra, scope);
+      const due = [...dueNow(items), ...extra.filter(() => new Date().getHours() >= 9)];
       setMessage(due.length ? due.map((i) => i.title).join(", ") : "No reminders due right now.");
     } catch {
       setMessage("This browser could not show a notification. Check your notification settings.");
@@ -86,28 +91,30 @@ export function NotifyCard() {
         <div className="flex items-start gap-3">
           <CalendarClock size={16} className="mt-0.5 shrink-0 text-primary" />
           <p className="text-[13px] leading-[1.7] text-muted-foreground">
-            For alerts when Anno is closed, add the plan to your calendar and enable
-            notifications there. Update the calendar event after changing a reminder.
+            For alerts when Anno is closed, enable notifications in your calendar.
+            {mode === "drive" ? " Use reminder sync below to keep them up to date." : " Replace imported files after changes."}
           </p>
         </div>
 
         <div className="mt-4 flex items-start gap-3">
           <Bell size={16} className="mt-0.5 shrink-0 text-primary" />
           <p className="text-[13px] leading-[1.7] text-muted-foreground">
-            While Anno is open it checks reminders in the selected year. If your tab was
+            While Anno is open it checks reminders across all loaded years. If your tab was
             asleep, you can still get the alert later that day. Completed plans stay quiet.
           </p>
         </div>
 
         <div className="mt-5 space-y-2 rounded-xl border border-border p-4 text-[13px]">
           <h3 className="font-semibold">Extra reminders</h3>
-          <p className="leading-relaxed text-muted-foreground">At 9am the day before a task is due or a plan with an unpaid balance starts. Monday summaries include the next seven days. These use all saved years in this planner.</p>
+          <p className="leading-relaxed text-muted-foreground">At 9am the day before a task or payment is due. Payments use the plan date unless you set a separate deadline. Monday summaries include the next seven days. These use all saved years in this planner.</p>
           {(Object.keys(topics) as Topic[]).map((key) => (
             <label key={key} className="flex min-h-8 cursor-pointer items-center gap-2">
               <input type="checkbox" className="size-4 accent-primary" checked={enabled.includes(key)}
                 onChange={(e) => {
                   localStorage.setItem(scope + "." + key, e.target.checked ? "1" : "0");
                   setEnabled(preferences(scope));
+                  reminderSync.refresh();
+                  window.dispatchEvent(new Event("anno-reminders"));
                   setMessage("");
                 }} />
               {topics[key]}
@@ -129,6 +136,23 @@ export function NotifyCard() {
             </> : <p>No upcoming alerts in {year} for these choices.</p>}
           </>}
         </div>
+
+        {mode === "drive" && (
+          <div className="mt-4 space-y-3 rounded-xl border border-border p-4 text-[13px]">
+            <h3 className="font-semibold">Google Calendar reminder sync</h3>
+            <p>Keep dates, titles and alerts up to date for plans already published to your personal Anno calendar. Completed plans lose their popup. Shared and imported events stay untouched.</p>
+            <p>Selected extras above use all years. Anno adds private events with plan and task titles, updates them after saves and removes upcoming extras that no longer apply. Anyone with edit access to this calendar may see them. Use sync on one device to avoid conflicting choices.</p>
+            <p className="text-muted-foreground">Updates run while Anno is open and connected. Remove any previously imported reminder files from your calendar to avoid duplicates.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" disabled={reminderSync.connecting || reminderSync.blocked} onClick={() => void reminderSync.connect()}>
+                {reminderSync.connecting ? "Connecting..." : reminderSync.enabled ? "Sync now" : "Enable reminder sync"}
+              </Button>
+              {reminderSync.enabled && <Button size="sm" disabled={reminderSync.connecting} onClick={reminderSync.pause}>Pause sync</Button>}
+            </div>
+            {reminderSync.blocked && !reminderSync.enabled && <p role="status">Finish saving and open any years with pending edits before enabling sync.</p>}
+            {reminderSync.message && <p role="status" className={reminderSync.warning ? "text-destructive" : "text-muted-foreground"}>{reminderSync.message}</p>}
+          </div>
+        )}
 
         {state === "blocked" ? (
           <p className="mt-5 rounded-lg bg-accent/10 px-3 py-2.5 text-[12.5px] leading-relaxed text-accent">

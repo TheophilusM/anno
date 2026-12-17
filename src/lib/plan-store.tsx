@@ -23,6 +23,7 @@ import * as auth from "./google-auth";
 import * as drive from "./drive";
 import { setCurrency } from "./format";
 import * as calendar from "./calendar";
+import { useReminderSync } from "./use-reminder-sync";
 import * as share from "./share";
 import { rememberChange, remainingChanges, restoreChange, type Change } from "./undo";
 import * as budgetLib from "./budget";
@@ -70,6 +71,7 @@ type Store = {
   lastSaved: Date | null;
   error: string | null;
   googleConfigured: boolean;
+  reminderSync: ReturnType<typeof useReminderSync>;
   calendarBusy: boolean;
   calendarNote: string | null;
 
@@ -1057,6 +1059,11 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     [commit, plan],
   );
 
+  const reminderSync = useReminderSync(
+    mode === "drive" && status === "ready" ? account?.sub : undefined, plan, otherYears,
+    incomplete || calendarBusy || shareBusy || undoBusy || (sync !== "idle" && sync !== "saved"),
+  );
+
   const value = useMemo<Store>(
     () => ({
       status,
@@ -1076,6 +1083,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       lastSaved,
       error,
       googleConfigured: auth.googleConfigured,
+      reminderSync,
       calendarBusy,
       calendarNote,
       people,
@@ -1132,7 +1140,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       status, mode, account, year, years, otherYears, incomplete, switchYear, history, undoChange, undoBusy, plan, sync, lastSaved, error,
-      calendarBusy, calendarNote, people, sharedWithMe, shareBusy, shareNote,
+      reminderSync, calendarBusy, calendarNote, people, sharedWithMe, shareBusy, shareNote,
       signIn, resume, startDemo, startLocal, replacePlan, listVersions, readVersion, recoverDrive, signOut, openYear, refresh, saveNow, setCurrencyCode,
       patchSeries, endSeries, setTaskDue,
       addItem, addItemForDate, patchItem, removeItem, toggleCheck, addCheck, renameCheck, removeCheck, loadExamples, importItems, adoptFromCalendar,

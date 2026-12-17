@@ -46,6 +46,7 @@ export async function call(url: string, init: RequestInit = {}, retry = true): P
   if (res.status === 401) {
     forgetCalendarToken();
     if (retry) return call(url, init, false);
+    throw new Error("Reconnect Calendar and try again.");
   }
   if (!res.ok) throw new CalendarError(res.status);
   return res;
@@ -218,7 +219,7 @@ async function stampedIndex(calendarId: string): Promise<Map<string, string>> {
 async function writeEvent(item: Item, target: string, resolved?: string | null): Promise<string> {
   if (item.sourceCalendarId === target) throw new Error("Choose a different source calendar.");
   const calendarId = encodeURIComponent(target);
-  const lead = leadMinutes(item.remind);
+  const lead = item.completedAt ? null : leadMinutes(item.remind);
   const payload = JSON.stringify({
     summary: item.title,
     description: item.note,
