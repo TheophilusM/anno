@@ -31,6 +31,7 @@ import {
   X,
 } from "lucide-react";
 import { usePlan } from "@/lib/plan-store";
+import { parseImport } from "@/lib/item-json";
 import { ask, type ToolCall, type Turn } from "@/lib/gemini";
 import { getSecret, recallFromSession, rememberForSession, secretState } from "@/lib/vault";
 import { dictationAvailable, hush, listen, say, speechOutAvailable, type Dictation } from "@/lib/speech";
@@ -114,12 +115,7 @@ export function Assistant() {
         if (typeof a.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(a.date))
           return { ok: false, detail: "A date as yyyy-mm-dd is required." };
 
-        const target = Number(String(a.date).slice(0, 4));
-        const place = target && target !== year ? addItemForDate : addItem;
-        if (target !== year && !window.confirm(`Add "${a.title.trim()}" to ${target} and switch years?`)) {
-          return { ok: false, detail: "Cancelled. This plan was not added." };
-        }
-        const made = await place({
+        const draft = {
           kind,
           title: a.title.trim(),
           date: a.date,
@@ -141,7 +137,14 @@ export function Assistant() {
           checklist: asStrings(a.checklist).map((text) => ({ id: newId("c"), text, done: false })),
           links: [],
           remind: typeof a.remind === "string" && a.remind ? a.remind : "none",
-        });
+        };
+        const parsed = parseImport(JSON.stringify(draft));
+        if (!parsed.ok) return { ok: false, detail: parsed.problems[0]!.message };
+        const target = Number(a.date.slice(0, 4));
+        if (target !== year && !window.confirm(`Add "${draft.title}" to ${target} and switch years?`)) {
+          return { ok: false, detail: "Cancelled. This plan was not added." };
+        }
+        const made = await (target === year ? addItem : addItemForDate)(parsed.items[0]!);
         return { ok: true, detail: `Created ${made.title} on ${made.date}, id ${made.id}.` };
       }
 
@@ -179,8 +182,8 @@ export function Assistant() {
         }
 
         if (!Object.keys(patch).length) return { ok: false, detail: "Nothing to change." };
-        if (patch.spent !== undefined && patch.spent < (existing.expenses ?? []).reduce((sum, e) => sum + e.amount, 0))
-          return { ok: false, detail: "The total cannot be less than the recorded expenses." };
+        const parsed = parseImport(JSON.stringify({ ...patch, id }), undefined, [existing]);
+        if (!parsed.ok) return { ok: false, detail: parsed.problems[0]!.message };
         if (!window.confirm(`Update "${existing.title}"?\n\n${Object.entries(patch)
           .map(([key, value]) => key === "checklist" ? "Add checklist entries" : key + " - " + (value ?? "clear"))
           .join("\n")}`)) return { ok: false, detail: "Cancelled. This plan was not changed." };
@@ -331,8 +334,7 @@ export function Assistant() {
                 No Gemini key connected
               </div>
               <p className="mx-auto mt-1.5 max-w-[34ch] text-[12.5px] leading-relaxed text-muted-foreground">
-                Anno uses your own key and your own free quota, so nothing you say here is
-                billed to anyone else or passes through a server of ours.
+                Connect your Gemini key in Settings. Messages go to Google and count against your account's quota.
               </p>
               <Link href="/storage" onClick={() => setOpen(false)}>
                 <Button variant="primary" className="mt-4">

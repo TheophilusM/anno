@@ -84,9 +84,7 @@ export function GeminiCard() {
       />
       <div className="px-5 py-5">
         <p className="text-[13px] leading-[1.7] text-muted-foreground">
-          Connect a key and you can talk to your year instead of filling in a form. Say what
-          is happening and it gets added, moved or removed. Useful at a desk, genuinely
-          useful with the phone in a cradle and both hands on the wheel.
+          Gemini can add plans and suggest edits. Each request sends Google your conversation and the titles, dates, kinds and IDs of up to 60 plans, including private plans. Your Google account may incur charges.
         </p>
 
         {!supported && (
@@ -201,9 +199,7 @@ export function GeminiCard() {
         )}
 
         <p className="mt-5 border-t border-primary/5 pt-4 text-[12.5px] leading-[1.7] text-muted-foreground">
-          Keys are never written to Drive. They stay on this device, encrypted, and a key
-          saved here does not follow you to another browser - paste it again there. That is
-          the cost of not having a server to keep it on, and it is the right trade.
+          Anno encrypts your key in this browser and sends it to Google to verify and use Gemini. It stays out of Drive and backups.
         </p>
       </div>
     </Card>
