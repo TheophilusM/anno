@@ -20,6 +20,7 @@ import {
   CalendarDays,
   Link2,
   Pencil,
+  PiggyBank,
   Plus,
   Trash2,
   TrendingDown,
@@ -46,6 +47,7 @@ import { Filter, PageActions } from "@/components/patterns/PageActions";
 import { EmptyState } from "@/components/patterns/ItemRow";
 import { ItemDialog } from "@/components/patterns/ItemDialog";
 import { TabNavigation, type Tab } from "@/components/ui/TabNavigation";
+import { Forecast } from "@/components/patterns/Forecast";
 import { BudgetDialog } from "@/components/patterns/BudgetDialog";
 import { Pager, PAGE_SIZE } from "@/components/ui/Pager";
 
@@ -142,9 +144,12 @@ export default function MoneyPage() {
 
   const tabs: Tab[] = [
     { id: "plans", label: "Plans", icon: CalendarDays, count: plans.length },
+    { id: "forecast", label: "Forecast", icon: PiggyBank },
     { id: "out", label: "Expenses", icon: ArrowDownRight, count: budget?.lines.length ?? 0 },
     { id: "in", label: "Income", icon: ArrowUpRight, count: budget?.income.length ?? 0 },
   ];
+
+  const navigation = <TabNavigation tabs={budget ? tabs : tabs.slice(0, 2)} activeTab={tab === "forecast" ? tab : showPlans ? "plans" : tab} onTabChange={setTab} />;
 
   /* The period the dialog asks about is its own, not the Plans filter's. */
   const plansFor = useCallback(
@@ -163,6 +168,13 @@ export default function MoneyPage() {
     setStarting(false);
     setTab("out");
   }
+
+  if (tab === "forecast") return (
+    <>
+      <PageBanner title="Money" description="See how much to put aside each payday." icon={Wallet} />
+      <Forecast key={year} tabs={navigation} />
+    </>
+  );
 
   return (
     <>
@@ -282,7 +294,7 @@ export default function MoneyPage() {
         onCreate={create}
       />
 
-      {budget && <TabNavigation tabs={tabs} activeTab={tab} onTabChange={setTab} />}
+      {navigation}
 
       {showPlans || !budget ? (
         <Card>
