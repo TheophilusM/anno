@@ -20,21 +20,22 @@ export function Forecast({ tabs }: { tabs: React.ReactNode }) {
   const { plan, year, otherYears, visitYear, incomplete, mode, account } = usePlan();
   const router = useRouter();
   const today = format(new Date(), "yyyy-MM-dd");
-  const current = Number(today.slice(0, 4));
   const scope = "anno.pay." + (account?.sub ?? mode);
   const [saved] = useState(() => paySchedule(scope, today));
   const [first, setFirst] = useState(saved.first);
   const [frequency, setFrequency] = useState<Frequency>(saved.frequency);
+  const years = [plan, ...otherYears];
+  const horizons = [...new Set(years.flatMap((p) => [p.year, ...p.items.map((i) => Number(i.paymentDue?.slice(0, 4)))]))]
+    .filter((y) => y >= year).sort((a, b) => a - b);
   const [through, setThrough] = useState(() => {
     const end = Number(sessionStorage.getItem(scope + ".through." + year));
-    return end > year && otherYears.some((p) => p.year === end) ? end : year;
+    return horizons.includes(end) ? end : year;
   });
   const [page, setPage] = useState(0);
   const [period, setPeriod] = useState(0);
   const currency = plan.currency ?? "USD";
-  const years = [plan, ...otherYears].filter((p) => p.year >= Math.min(current, year));
   const valid = first.length === 10 && first >= today;
-  const result = forecast(years.filter((p) => p.year <= through), currency, today, first, frequency);
+  const result = forecast(years, currency, today, first, frequency, through);
   const { lines, paydays, total, now } = result;
   const next = paydays[0]?.cents ?? 0;
   const offset = Math.min(page, Math.max(0, Math.ceil(lines.length / PAGE_SIZE) - 1));
@@ -44,7 +45,7 @@ export function Forecast({ tabs }: { tabs: React.ReactNode }) {
       <KPIRow>
         <KPICard index={0} icon={PiggyBank} title="Next payday" value={valid ? amount(next) : "-"} subtitle={valid ? label(first) : "Choose a payday"} />
         <KPICard index={1} icon={Banknote} title="Needed now" value={valid ? amount(now) : "-"} subtitle="Due before payday" />
-        <KPICard index={2} icon={Wallet} title="Unpaid balance" value={amount(total)} subtitle={lines.length + " open plans in " + currency} />
+        <KPICard index={2} icon={Wallet} title="Unpaid balance" value={amount(total)} subtitle={lines.length +  " balances in " + currency} />
         <KPICard index={3} icon={CalendarDays} title="Paydays" value={valid ? paydays.length : "-"} subtitle="Through the last deadline" />
       </KPIRow>
       <PageActions>
@@ -63,13 +64,13 @@ export function Forecast({ tabs }: { tabs: React.ReactNode }) {
         </Filter>
         <Filter label="Through" htmlFor="pay-year">
           <Select id="pay-year" value={String(through)} className="w-full sm:w-32"
-            options={years.filter((p) => p.year >= year).sort((a, b) => a.year - b.year).map((p) => ({ value: String(p.year), label: String(p.year) }))}
+            options={horizons.map((y) => ({ value: String(y), label: String(y) }))}
             onChange={(v) => { setThrough(Number(v)); sessionStorage.setItem(scope + ".through." + year, v); setPage(0); setPeriod(0); }} />
         </Filter>
       </PageActions>
       {tabs}
       <div className="space-y-1 text-[13px] text-muted-foreground">
-        <p>Open plans from {Math.min(current, year)} through {through}. Each unpaid balance is split across paydays up to and including the start date. This assumes no other savings. Someday plans and separate budget lines are excluded.</p>
+        <p>Payments due through {through}, including older unpaid balances. Each balance is split over paydays up to its payment date or the plan start. Undated balances and separate budget lines are excluded.</p>
         {result.excluded > 0 && <p>{result.excluded} in other currencies excluded. Open the original year to forecast those costs.</p>}
         {incomplete && <p role="alert">Some years were unavailable. Refresh before relying on these totals.</p>}
       </div>
@@ -78,13 +79,13 @@ export function Forecast({ tabs }: { tabs: React.ReactNode }) {
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
           <Card>
             <CardHead title="What to set aside" subtitle="Select a plan to check its cost or record a payment." />
-            {lines.slice(offset * PAGE_SIZE, (offset + 1) * PAGE_SIZE).map(({ item, year: source, count, next, cents }) => (
+            {lines.slice(offset * PAGE_SIZE, (offset + 1) * PAGE_SIZE).map(({ item, year: source, count, next, cents, due }) => (
               <button key={source + item.id} className="flex w-full items-center justify-between gap-3 border-t border-border px-4 py-3 text-left text-sm hover:bg-muted"
                 onClick={async () => {
                   if (year === source || await visitYear(source)) router.push("/item?from=forecast&id=" + encodeURIComponent(item.id) + "&returnYear=" + year);
                 }}>
                 <span className="min-w-0 break-words font-semibold">{item.title}
-                  <span className="block text-xs font-normal text-muted-foreground">{amount(cents)} left / {label(item.date)}</span>
+                  <span className="block text-xs font-normal text-muted-foreground">{amount(cents)} left / Due {label(due)}{item.completedAt ? " / Activity done" : ""}</span>
                 </span>
                 <span className="shrink-0 text-right font-semibold tabular-nums">{amount(count ? next : cents)}
                   <span className="block text-xs font-normal text-muted-foreground">{count ? "Next payday" : "Needed now"}</span>

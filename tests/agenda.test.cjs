@@ -10,7 +10,7 @@ const item = {
 test("extras are opt-in and a January payment appears in December", () => {
   const range = ["2026-12-01", "2026-12-31"];
   assert.deepEqual(agenda([item], [], ...range), []);
-  const alerts = agenda([item, { ...item, completedAt: "done" }], ["tasks", "payments", "weekly"], ...range);
+  const alerts = agenda([item, { ...item, completedAt: "done", settled: true }], ["tasks", "payments", "weekly"], ...range);
   assert.deepEqual(alerts.map((a) => a.date), ["2026-12-28", "2026-12-30", "2026-12-31"]);
   assert.match(alerts[0].detail, /Check amount/);
   assert.match(alerts[0].detail, /Payment for Fees/);

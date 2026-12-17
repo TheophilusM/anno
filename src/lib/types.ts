@@ -99,6 +99,8 @@ export type Item = {
   weight: Weight;
   budget: number;
   spent: number;
+  settled?: boolean;
+  paymentDue?: string | null;
   expenses?: Expense[];
   estimates?: Expense[];
   completedAt?: string | null;
@@ -232,6 +234,8 @@ export function newId(prefix = "i"): string {
  * here and a file written months ago stays readable forever.
  */
 export function hydrate(plan: YearPlan): YearPlan {
+  // Older files only recorded settlement on the linked budget line.
+  const paid = new Set((plan.budgets ?? []).flatMap((b) => b.lines.filter((l) => l.done && l.itemId).map((l) => l.itemId)));
   return {
     ...plan,
     budgets: plan.budgets ?? [],
@@ -239,6 +243,7 @@ export function hydrate(plan: YearPlan): YearPlan {
       const item = raw as Item;
       return {
         ...item,
+        settled: item.settled ?? (paid.has(item.id) || undefined),
         category: item.category ?? KIND_CATEGORY[item.kind] ?? "event",
         weight: item.weight ?? "normal",
         checklist: item.checklist ?? [],

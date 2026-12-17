@@ -84,6 +84,8 @@ export function toExport(item: Item): ItemExport {
     weight: item.weight,
     budget: item.budget,
     spent: item.spent,
+    settled: item.settled,
+    paymentDue: item.paymentDue,
     people: item.people,
     note: item.note,
     checklist: item.checklist,
@@ -121,6 +123,8 @@ export function schemaText(year: number): string {
       people: ["string"],
       note: "string. What you have decided and why.",
       checklist: [{ text: "string", done: false, due: "yyyy-mm-dd or null" }],
+      settled: false,
+      paymentDue: "yyyy-mm-dd or null to use the plan date",
       expenses: [{ label: "string", amount: 0 }],
       completedAt: "ISO timestamp or null",
       links: [{ title: "string", source: "Gmail | Drive | Link", url: "optional" }],
@@ -214,6 +218,12 @@ function checkOne(raw: unknown, at: string, year?: number, match?: Item): { item
   }
   for (const key of ["repeatUntil", "repeatAnchor"]) {
     if (o[key] != null && !validDate(o[key])) problems.push({ path: p(key), message: "Expected yyyy-mm-dd." });
+  }
+  if (o.settled !== undefined && typeof o.settled !== "boolean") {
+    problems.push({ path: p("settled"), message: "Use true or false for settlement." });
+  }
+  if (o.paymentDue != null && !validDate(o.paymentDue)) {
+    problems.push({ path: p("paymentDue"), message: "Enter a real payment date as yyyy-mm-dd." });
   }
   for (const key of ["seriesChangedAt", "completedAt"]) {
     if (o[key] != null && !timestamp(o[key])) problems.push({ path: p(key), message: "Expected an ISO date or timestamp." });
@@ -352,6 +362,8 @@ function checkOne(raw: unknown, at: string, year?: number, match?: Item): { item
       links,
       expenses,
       estimates,
+      settled: o.settled as boolean | undefined,
+      paymentDue: o.paymentDue as string | null | undefined,
       completedAt: o.completedAt as string | null | undefined,
       related: o.related as string[] | undefined,
       seriesId: o.seriesId as string | undefined,

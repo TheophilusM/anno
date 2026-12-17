@@ -8,6 +8,7 @@
  * testing by eye - these are the numbers somebody will plan a year around.
  */
 
+import { unpaid } from "./payment";
 import { MONTHS_LONG } from "./format";
 import { newId, type Budget, type BudgetLine, type IncomeLine, type Item } from "./types";
 
@@ -30,6 +31,7 @@ export function resolveLine(line: BudgetLine, items: Item[]): ResolvedLine {
     label: item.title,
     planned: item.budget,
     actual: item.spent,
+    done: !unpaid(item) || (item.settled === undefined && line.done),
     item,
   };
 }
@@ -41,7 +43,7 @@ export function detachItem(budget: Budget, item: Item): Budget {
     ...budget,
     lines: budget.lines.map((line) =>
       line.itemId === item.id
-        ? { id: line.id, label: item.title, planned: item.budget, actual: item.spent, done: line.done }
+        ? { id: line.id, label: item.title, planned: item.budget, actual: item.spent, done: resolveLine(line, [item]).done }
         : line,
     ),
     updatedAt: new Date().toISOString(),
@@ -110,7 +112,7 @@ export function newLine(label = "", planned = 0): BudgetLine {
 }
 
 export function lineFromItem(item: Item): BudgetLine {
-  return { id: newId("bl"), label: item.title, planned: item.budget, actual: item.spent, done: false, itemId: item.id };
+  return { id: newId("bl"), label: item.title, planned: item.budget, actual: item.spent, done: !unpaid(item), itemId: item.id };
 }
 
 export function newIncome(label = "", expected = 0): IncomeLine {

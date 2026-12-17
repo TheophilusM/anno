@@ -38,6 +38,7 @@ import { usePlan } from "@/lib/plan-store";
 import { CATEGORIES, KINDS } from "@/lib/types";
 import { KIND_COLOR } from "@/lib/colors";
 import { day, itemStatus, money, progress, whenLabel } from "@/lib/format";
+import { unpaid } from "@/lib/payment";
 import { budgetLabel } from "@/lib/budget";
 import { Button, Card, CardHead, Input } from "@/components/ui/primitives";
 import { KPICard, KPIRow } from "@/components/patterns/KPICard";
@@ -127,7 +128,7 @@ function ItemPage() {
   const daysAway = item.date ? differenceInCalendarDays(day(item.date), new Date()) : null;
   const pctSpent = item.budget ? Math.round((item.spent / item.budget) * 100) : 0;
   const balance = item.budget - item.spent;
-  const balanceText = balance < 0 ? money(-balance) + " over budget" : balance === 0 ? "No balance" : money(balance) + " left";
+  const balanceText = item.settled ? "Settled" : balance < 0 ? money(-balance) + " over budget" : balance === 0 ? "No balance" : money(balance) + " left";
   const drive = folderUrl();
 
   return (
@@ -203,7 +204,11 @@ function ItemPage() {
 
       <PageActions className="[&>div]:flex-row [&>div]:flex-wrap [&>div]:gap-2 max-sm:[&>div:last-child]:grid max-sm:[&>div:last-child]:grid-cols-2 max-sm:[&_button]:px-2">
         <Button onClick={() => setMore(!more)} aria-expanded={more}>More</Button>
-        <Button onClick={() => void patchItem(item.id, { completedAt: item.completedAt ? null : new Date().toISOString() })}>
+        <Button onClick={() => {
+          if (!item.completedAt && unpaid(item) &&
+              !window.confirm(`Mark this activity done? The balance of ${money(unpaid(item) / 100)} will stay open until paid or settled.`)) return;
+          void patchItem(item.id, { completedAt: item.completedAt ? null : new Date().toISOString() });
+        }}>
           <CheckCircle2 size={15} /> {item.completedAt ? "Reopen" : "Mark done"}
         </Button>
         {!!item.date && (

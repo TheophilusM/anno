@@ -13,6 +13,7 @@ import { newId, type Item } from "@/lib/types";
 import { usePlan } from "@/lib/plan-store";
 import { day, money } from "@/lib/format";
 import { format } from "date-fns";
+import { unpaid, paymentLabel } from "@/lib/payment";
 import { forecast, paySchedule } from "@/lib/forecast";
 import { Card, CardHead, Input, Button } from "@/components/ui/primitives";
 
@@ -21,6 +22,7 @@ export function Expenses({ item }: { item: Item }) {
   const [label, setLabel] = useState("");
   const [amount, setAmount] = useState("");
   const entries = item.expenses ?? [];
+  const remaining = unpaid(item);
   // A year file can already have a total before its first named expense.
   const other = Math.round((item.spent - entries.reduce((sum, e) => sum + e.amount, 0)) * 100) / 100;
   const today = format(new Date(), "yyyy-MM-dd");
@@ -31,6 +33,34 @@ export function Expenses({ item }: { item: Item }) {
     <Card>
       <CardHead title="Expenses" subtitle={`${money(item.spent)} spent`} />
       <div className="space-y-3 px-5 py-4 text-[13px]">
+        {(item.budget > 0 || item.spent > 0 || item.settled) && (
+          <div className="space-y-3 rounded-xl border border-border p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong>{paymentLabel(item)}</strong>
+              {!!remaining && <span className="tabular-nums">{money(remaining / 100)} outstanding</span>}
+            </div>
+            {!!remaining && (
+              <div className="space-y-1">
+                <label htmlFor="payment-date" className="font-medium">Payment due</label>
+                <Input id="payment-date" type="date" min="1000-01-01" max="9999-12-31" value={item.paymentDue ?? ""}
+                  onChange={(e) => {
+                    if (e.target.validity.valid) void patchItem(item.id, { paymentDue: e.target.value || null });
+                  }} />
+                <p className="text-xs text-muted-foreground">{item.paymentDue ? "Clear to use the plan date." : item.date
+                  ? "Using the plan date, " + format(day(item.date), "d MMM yyyy") + "."
+                  : "Set a date to include this balance in Forecast."}</p>
+              </div>
+            )}
+            {(item.settled || remaining > 0) && (
+              <div className="space-y-1">
+                <Button size="sm" onClick={() => void patchItem(item.id, { settled: !item.settled })}>
+                  {item.settled ? "Reopen payment" : "Mark settled"}
+                </Button>
+                <p className="text-xs text-muted-foreground">Settlement closes the balance without changing spending.</p>
+              </div>
+            )}
+          </div>
+        )}
         {!!item.estimates?.length && (
           <details className="rounded-lg bg-muted/60 p-3">
             <summary className="cursor-pointer font-semibold">Original estimates</summary>

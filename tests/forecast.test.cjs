@@ -7,7 +7,7 @@ test("aggregate unpaid commitments across years in cents, including money needed
   const result = forecast([
     { year: 2026, items: [{ ...fee, date: "2026-12-24", budget: 10 }] },
     { year: 2027, items: [fee, { ...fee, date: "2027-03-31" }, { ...fee, date: "" },
-      { ...fee, completedAt: "done" }, { ...fee, spent: 110 }], budgets: [{ lines: [{ itemId: "fees" }] }] },
+      { ...fee, completedAt: "done", settled: true }, { ...fee, spent: 110 }], budgets: [{ lines: [{ itemId: "fees" }] }] },
     { year: 2028, currency: "ZAR", items: [fee] },
   ], "USD", "2026-12-20", "2026-12-31", "monthly");
   assert.equal(result.now, 900);

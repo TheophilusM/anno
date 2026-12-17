@@ -28,6 +28,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import { paymentLabel, unpaid } from "@/lib/payment";
 import { usePlan } from "@/lib/plan-store";
 import {
   budgetLabel,
@@ -79,6 +80,7 @@ function Money() {
     budgets,
     addBudget,
     patchBudget,
+    patchItem,
     removeBudget,
     addLine,
     patchLine,
@@ -322,12 +324,12 @@ function Money() {
             <div key={i.id} className="grid grid-cols-[1fr_auto] items-center gap-3 border-b border-border px-4 py-3 last:border-0 sm:grid-cols-[1fr_1.5fr_auto] sm:px-5">
               <Link href={`/item?id=${i.id}&from=money`} className="min-w-0 hover:text-primary">
                 <div className="truncate text-sm font-semibold">{i.title}</div>
-                <div className="text-xs text-muted-foreground">{whenLabel(i)}</div>
+                <div className="text-xs text-muted-foreground">{whenLabel(i)} / {paymentLabel(i)}{unpaid(i) && i.paymentDue ? " / Due " + i.paymentDue : ""}</div>
               </Link>
               <div className="col-span-2 row-start-2 grid grid-cols-3 gap-2 text-right text-[13px] sm:col-span-1 sm:row-start-auto">
                 <div><span className="block text-xs text-muted-foreground">Planned</span><Figure value={i.budget} /></div>
                 <div><span className="block text-xs text-muted-foreground">Spent</span><Figure value={i.spent} /></div>
-                <div><span className="block text-xs text-muted-foreground">Left</span><Figure value={i.budget - i.spent} tone={i.spent > i.budget ? "bad" : undefined} /></div>
+                <div><span className="block text-xs text-muted-foreground">Outstanding</span><Figure value={unpaid(i) / 100} tone={i.spent > i.budget ? "bad" : undefined} /></div>
               </div>
               <Button size="icon" variant="ghost" aria-label={`Edit ${i.title}`} onClick={() => setEditId(i.id)}>
                 <Pencil size={15} />
@@ -341,7 +343,7 @@ function Money() {
         <Card>
           <CardHead
             title={periodLabel(budget, year)}
-            subtitle={`${sums!.settled} of ${budget.lines.length} settled. Tick a line when paid. Open a linked plan to change the amounts.`}
+            subtitle={`${sums!.settled} of ${budget.lines.length} settled. Tick a linked line to settle its plan across all budgets. Open the plan to record payments.`}
           />
 
           {picking && (
@@ -417,7 +419,10 @@ function Money() {
                         type="checkbox"
                         className="h-4 w-4 accent-primary"
                         checked={l.done}
-                        onChange={(e) => patchLine(budget.id, l.id, { done: e.target.checked })}
+                        disabled={!!l.item && !l.item.settled && l.item.spent >= l.item.budget}
+                        onChange={(e) => l.item
+                          ? void patchItem(l.item.id, { settled: e.target.checked })
+                          : patchLine(budget.id, l.id, { done: e.target.checked })}
                         aria-label={`Settled: ${l.label}`}
                       />
                       <span className="text-[11px] text-muted-foreground sm:hidden">Paid</span>

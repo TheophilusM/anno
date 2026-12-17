@@ -1,4 +1,5 @@
 import { addDays, format, parseISO, startOfWeek, subDays } from "date-fns";
+import { paymentDate, unpaid } from "./payment";
 import type { Item } from "./types";
 
 export const topics = {
@@ -33,9 +34,11 @@ export function agenda(items: Item[], enabled: Topic[], from: string, to: string
     weeks.set(monday, list);
   }
   for (const item of items) {
+    const due = paymentDate(item);
+    const payment = unpaid(item) > 0;
+    if (payment) include(due, "Payment for " + item.title, "pay-" + item.id, "payments");
     if (item.completedAt) continue;
-    const payment = item.budget > item.spent;
-    include(item.date, (payment ? "Payment for " : "") + item.title, "pay-" + item.id, payment ? "payments" : undefined);
+    if (!payment || due !== item.date) include(item.date, item.title, item.id);
     for (const task of item.checklist) {
       if (!task.done && task.due) include(task.due, task.text + " / " + item.title, "task-" + item.id + "-" + task.id, "tasks");
     }
