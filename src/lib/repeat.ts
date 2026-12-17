@@ -107,6 +107,7 @@ export function copyFor(item: Item, date: string): Item {
     spent: 0,
     expenses: [],
     completedAt: null,
+    movedFrom: undefined,
     checklist: item.checklist.map((c) => ({
       ...c, id: newId("c"), done: false, due: offset(item.date, date, c.due),
     })),

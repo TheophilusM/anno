@@ -37,6 +37,14 @@ test("a birthday that passed is not a failure, an unpaid bill is", () => {
   assert.equal(outcomeOf(bill, "2027-06-01"), "done");
 });
 
+test("the review uses local days and a fresh repeat has no previous move", () => {
+  const done = item({ id: "job", completedAt: new Date(2027, 2, 11, 0, 1).toISOString(),
+    movedFrom: "2027-02-10", repeat: "yearly" });
+  const { copyFor } = load("lib/repeat");
+  assert.equal(review(plan([done]), "2027-03-12").late, 1);
+  assert.equal(copyFor(done, "2028-03-10").movedFrom, undefined);
+});
+
 test("finishing after the day it was due counts as late, not missed", () => {
   const early = item({ id: "early", completedAt: "2027-03-01T08:00:00.000Z" });
   const overdue = item({ id: "overdue", completedAt: "2027-04-02T08:00:00.000Z" });

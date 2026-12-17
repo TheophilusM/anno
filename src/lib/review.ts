@@ -13,7 +13,7 @@
  * counted as missed, which is the same rule itemStatus uses on screen.
  */
 
-import { differenceInCalendarDays } from "date-fns";
+import { differenceInCalendarDays, format } from "date-fns";
 import type { Item, Kind, YearPlan } from "./types";
 import { day } from "./format";
 import { isSomeday } from "./year-view";
@@ -89,7 +89,8 @@ export function review(plan: YearPlan, today: string): Review {
 
     if (item.completedAt) {
       // Finished on or before the last day it was supposed to run.
-      if (item.completedAt.slice(0, 10) <= (item.end ?? item.date)) onTime += 1;
+      const finished = format(day(item.completedAt), "yyyy-MM-dd");
+      if (finished <= (item.end ?? item.date)) onTime += 1;
       else late += 1;
     }
 
