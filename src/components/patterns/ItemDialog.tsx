@@ -379,7 +379,14 @@ export function ItemDialog({
               </div>
             </div>
 
-            {(draft.category === "appointment" || draft.time) && (
+            {/*
+              * Any dated plan can carry a time, not just an appointment. The
+              * field used to appear only for that one category, so a flight at
+              * 06:40 or a call at four had nowhere to put the clock, even
+              * though the calendar, the clash check and the assistant could
+              * all handle it. Blank still means the whole day.
+              */}
+            {!noDate && (
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label htmlFor="f-time">Time</Label>
@@ -389,19 +396,24 @@ export function ItemDialog({
                     value={draft.time}
                     onChange={(e) => set("time", e.target.value)}
                   />
+                  {!draft.time && (
+                    <p className="text-[11.5px] text-muted-foreground">Leave it blank for the whole day.</p>
+                  )}
                 </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="f-minutes">How long, in minutes</Label>
-                  <Input
-                    id="f-minutes"
-                    type="number"
-                    min="1"
-                    inputMode="numeric"
-                    placeholder="60"
-                    value={draft.minutes}
-                    onChange={(e) => set("minutes", e.target.value)}
-                  />
-                </div>
+                {draft.time && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="f-minutes">How long, in minutes</Label>
+                    <Input
+                      id="f-minutes"
+                      type="number"
+                      min="1"
+                      inputMode="numeric"
+                      placeholder="60"
+                      value={draft.minutes}
+                      onChange={(e) => set("minutes", e.target.value)}
+                    />
+                  </div>
+                )}
               </div>
             )}
 
