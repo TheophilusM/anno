@@ -26,6 +26,7 @@
 
 import { API, SHARE_NAME, call, eventDates, missingEvent } from "./calendar";
 import { hydrate, newId, type Item, type YearPlan } from "./types";
+import { parseImport } from "./item-json";
 
 const SHARE_KEY = "anno.shareCalendarId";
 
@@ -36,6 +37,14 @@ const SHARE_KEY = "anno.shareCalendarId";
  * payload is cut into numbered parts and put back together on the way out.
  */
 const CHUNK = 900;
+
+/*
+ * Enough for an item many times longer than anything the app writes. The part
+ * count comes off somebody else's calendar event, so it is bounded on the way
+ * in. This is hygiene rather than a fix: the loop below already stops at the
+ * first part that is not there, so a silly count was never going to spin.
+ */
+const MAX_PARTS = 40;
 
 /*
  * Whatever the owner held back never leaves this function. Stripping it here,
@@ -71,17 +80,30 @@ function pack(item: Item, year: number): Record<string, string> {
 function unpack(props: Record<string, string> | undefined): Item | null {
   if (!props?.annoParts) return null;
   const parts = Number(props.annoParts);
+  if (!Number.isInteger(parts) || parts < 1 || parts > MAX_PARTS) return null;
+
   let json = "";
   for (let i = 0; i < parts; i++) {
     const piece = props[`anno${i}`];
     if (piece === undefined) return null;
     json += piece;
   }
-  try {
-    return JSON.parse(json) as Item;
-  } catch {
-    return null;
-  }
+
+  /*
+   * This was JSON.parse followed by a cast to Item, which trusted whoever
+   * owns the shared calendar to have written well-formed fields. They are not
+   * the attacker in the normal case, but they are not the app either, and a
+   * copied plan goes straight into the reader's own year and from there into
+   * their Drive file. A checklist that arrived as a string crashed the page
+   * that rendered it; numbers that arrived as text quietly spoiled their
+   * totals. It gets the same check as a pasted import file now.
+   */
+  const read = parseImport(json);
+  if (!read.ok || !read.items[0]) return null;
+
+  const checked = read.items[0];
+  const now = new Date().toISOString();
+  return { ...checked, id: checked.id ?? newId(), createdAt: now, updatedAt: now };
 }
 
 export async function ensureShareCalendar(): Promise<string> {

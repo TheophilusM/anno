@@ -247,3 +247,52 @@ test("holding back the money still shares the note", async () => {
   assert.doesNotMatch(payload, /4200/);
   assert.match(payload, /X-rays/);
 });
+
+/* A shared plan is written by somebody else, so it is input, not data we trust. */
+const SHARED = {
+  id: "trip", kind: "trip", title: "Cape Town", date: "2027-03-10", end: null,
+  where: null, time: null, minutes: null, category: "event", weight: "normal",
+  budget: 1200, spent: 0, people: [], note: "", checklist: [], links: [],
+  remind: "none", repeat: "none",
+};
+
+function theirCalendar(...events) {
+  google(
+    { items: [{ id: "hers", summary: calendar.SHARE_NAME, accessRole: "reader" }] },
+    { items: events },
+  );
+}
+
+function sharedEvent(payload) {
+  const json = JSON.stringify(payload);
+  assert.ok(json.length < 900, "test payload must fit one part");
+  return {
+    extendedProperties: {
+      shared: { annoYear: "2027", annoId: payload.id, annoParts: "1", anno0: json },
+    },
+    creator: { email: "her@example.com" },
+  };
+}
+
+test("a plan from somebody else's calendar is checked, not cast", async () => {
+  theirCalendar(
+    sharedEvent(SHARED),
+    sharedEvent({ ...SHARED, id: "broken", title: "Bad list", checklist: "not a list" }),
+    sharedEvent({ ...SHARED, id: "odd", title: "Bad kind", kind: "not-a-kind" }),
+    sharedEvent({ ...SHARED, id: "money", title: "Bad money", budget: "1200" }),
+    sharedEvent({ ...SHARED, id: "when", title: "Bad date", date: "the tenth" }),
+  );
+
+  const rows = await share.readSharedWithMe(2027);
+  // Only the well-formed one is offered. The rest would otherwise have gone
+  // into the reader's own year and from there into their Drive file.
+  assert.deepEqual(rows.map((r) => r.item.title), ["Cape Town"]);
+  assert.equal(rows[0].item.budget, 1200);
+  assert.equal(rows[0].owner, "her@example.com");
+  assert.ok(Array.isArray(rows[0].item.checklist));
+});
+
+test("a nonsense part count is refused rather than pieced together", async () => {
+  theirCalendar({ extendedProperties: { shared: { annoParts: "1e9", anno0: "{}" } } });
+  assert.deepEqual(await share.readSharedWithMe(2027), []);
+});

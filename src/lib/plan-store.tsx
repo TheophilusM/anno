@@ -871,6 +871,11 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
 
   const setShared = useCallback(
     async (ids: string[], shared: boolean, hides: ("money" | "note")[] = []) => {
+      // Sharing rides on a calendar, and a calendar needs a day.
+      if (shared && plan.items.some((i) => ids.includes(i.id) && !i.date)) {
+        setShareNote("A plan with no date cannot be shared, because sharing works through a calendar. Give it a date first.");
+        return;
+      }
       setShareBusy(true);
       setShareNote(null);
       try {
