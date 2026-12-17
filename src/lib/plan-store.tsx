@@ -205,12 +205,20 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     return file;
   }, [mode, account?.sub, year]);
 
+  /*
+   * Which kind of failure it was, readable straight after the await that
+   * caused it. The sync state is a render away and callers need it now.
+   */
+  const stale = useRef(false);
+
   const failed = useCallback((e: unknown) => {
+    stale.current = e instanceof drive.YearConflict;
     setSync(e instanceof drive.YearConflict ? "conflict" : "error");
     setError(e instanceof Error ? e.message : "Could not save this year.");
   }, []);
 
   const saved = useCallback(() => {
+    stale.current = false;
     setSync("saved");
     setLastSaved(new Date());
     setError(null);
@@ -370,7 +378,22 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       return false;
     }
     const request = ++opening.current;
-    if (!source || !(await saveNow()) || request !== opening.current) return false;
+    if (!source) return false;
+    if (!(await saveNow())) {
+      /*
+       * A year whose save keeps losing to a newer copy can never be left by
+       * saving it first, and refusing to move locked every other year behind
+       * the stuck one - silently, which made it look like the year picker was
+       * broken. The edits here are already kept as a draft, so moving on
+       * costs nothing. An ordinary save error still holds, because that one
+       * does clear on a retry.
+       */
+      if (!stale.current) {
+        setError("This year could not be saved, so it stayed open. Retry the save, then switch.");
+        return false;
+      }
+    }
+    if (request !== opening.current) return false;
     const original = source.plan;
     try {
       const target = await openFile(source.home, y, false, source, askAmounts);
