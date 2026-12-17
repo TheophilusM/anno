@@ -202,10 +202,6 @@ page, from https://aistudio.google.com/apikey, and it is sealed on their device.
 
 ## What is not built yet
 
-- **Gmail.** Read-only access that finds the booking confirmation, the quote and
-  the receipt and files them against the item they belong to. It is the best
-  idea in the whole app and it needs a Google verification review before anyone
-  but the developer can turn it on, so it waits until the rest is in use.
 - **Push notifications.** The calendar does the nagging for now, which is better
   anyway, because that is where people already look.
 
