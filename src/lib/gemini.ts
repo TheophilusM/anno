@@ -209,12 +209,29 @@ export class GeminiError extends Error {
   }
 }
 
+/*
+ * A turn that never answers used to hang forever: no timeout meant the promise
+ * never settled, so the caller's spinner stayed up with nothing behind it and
+ * no way to tell a slow answer from a dead one. Long enough for a real
+ * tool-calling turn, short enough that a stall becomes a message.
+ */
+const PATIENCE = 45_000;
+
 async function post(apiKey: string, model: string, payload: unknown) {
-  const res = await fetch(`${ENDPOINT}/${model}:generateContent`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-    body: JSON.stringify(payload),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${ENDPOINT}/${model}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(PATIENCE),
+    });
+  } catch (e) {
+    if (e instanceof DOMException && (e.name === "TimeoutError" || e.name === "AbortError")) {
+      throw new GeminiError("Gemini did not answer in time. Try again.");
+    }
+    throw new GeminiError("Could not reach Gemini. Check the connection.");
+  }
 
   if (!res.ok) {
     const text = await res.text();
