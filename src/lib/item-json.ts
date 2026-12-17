@@ -107,7 +107,7 @@ export function schemaText(year: number): string {
       id: "Keep the id to update a plan. Leave it out to create one.",
       kind: Object.keys(KINDS).join(" | "),
       title: "string",
-      date: `${year}-03-14`,
+      date: `${year}-03-14 or an empty string for Someday`,
       end: `null, or ${year}-03-21 for something that runs over a window`,
       where: "string or null",
       time: "HH:MM or null, only for an appointment",
@@ -175,7 +175,14 @@ function checkOne(raw: unknown, at: string, year?: number, match?: Item): { item
   }
 
   const date = o.date;
-  if (!validDate(date)) {
+  if (date === "") {
+    if (o.end != null || (o.repeat && o.repeat !== "none") || o.seriesId) {
+      problems.push({ path: p("date"), message: "A date is required for a range or a repeat." });
+    }
+    if (match?.sharedEventId || match?.calendarEventId) {
+      problems.push({ path: p("date"), message: "A calendar plan needs a date." });
+    }
+  } else if (!validDate(date)) {
     problems.push({ path: p("date"), message: "Required, as yyyy-mm-dd." });
   } else if (year && Number(date.slice(0, 4)) !== year) {
     problems.push({ path: p("date"), message: `Open ${date.slice(0, 4)} to import this plan.` });

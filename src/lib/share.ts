@@ -99,7 +99,7 @@ function unpack(props: Record<string, string> | undefined): Item | null {
    * totals. It gets the same check as a pasted import file now.
    */
   const read = parseImport(json);
-  if (!read.ok || !read.items[0]) return null;
+  if (!read.ok || !read.items[0]?.date) return null;
 
   const checked = read.items[0];
   const now = new Date().toISOString();

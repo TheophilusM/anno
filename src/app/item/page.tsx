@@ -120,7 +120,7 @@ function ItemPage() {
     ? others.filter((o) => o.title.toLowerCase().includes(relateQuery.trim().toLowerCase()))
     : others;
   const inBudgets = budgets.filter((b) => b.lines.some((l) => l.itemId === item.id));
-  const daysAway = differenceInCalendarDays(day(item.date), new Date());
+  const daysAway = item.date ? differenceInCalendarDays(day(item.date), new Date()) : null;
   const pctSpent = item.budget ? Math.round((item.spent / item.budget) * 100) : 0;
   const balance = item.budget - item.spent;
   const balanceText = balance < 0 ? money(-balance) + " over budget" : balance === 0 ? "No balance" : money(balance) + " left";
@@ -176,9 +176,9 @@ function ItemPage() {
       <KPIRow>
         <KPICard
           index={0}
-          title={daysAway >= 0 ? "Days away" : "Days since"}
-          value={Math.abs(daysAway)}
-          subtitle={format(day(item.date), "EEEE d MMMM")}
+          title={daysAway === null ? "Date" : daysAway >= 0 ? "Days away" : "Days since"}
+          value={daysAway === null ? "Someday" : Math.abs(daysAway)}
+          subtitle={item.date ? format(day(item.date), "EEEE d MMMM") : "No date yet"}
           icon={Timer}
         />
         <KPICard index={1} title="Budget" value={money(item.budget)} subtitle={`${pctSpent}% used`} icon={Wallet} />
@@ -206,7 +206,7 @@ function ItemPage() {
       </PageActions>
       {more && (
         <div className="flex flex-wrap gap-2">
-          {mode === "drive" && (
+          {mode === "drive" && (item.date || item.sharedEventId) && (
             <Button
               onClick={() => item.sharedEventId
                 ? void setShared([item.id], false)
@@ -218,14 +218,14 @@ function ItemPage() {
             </Button>
           )}
           <Button onClick={() => setJson(true)}><Braces size={15} /> JSON</Button>
-          <Button
+          {!!item.date && <Button
             onClick={() => mode === "drive" ? void pushToCalendar(item.id) : downloadIcs(item)}
             disabled={calendarBusy}
           >
             <CalendarPlus size={15} />
             {mode !== "drive" ? "Download calendar file" : item.calendarEventId
               ? "Update in Calendar" : item.sourceEventId ? "Publish a copy in Anno" : "Add to Google Calendar"}
-          </Button>
+          </Button>}
           {item.repeat && item.repeat !== "none" && !item.repeatUntil && (
             <Button onClick={() => {
               if (window.confirm("End this series here? Later unused copies will be removed. Recorded spending and linked plans will be kept.")) endSeries(item.id);

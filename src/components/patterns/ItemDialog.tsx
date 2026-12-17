@@ -144,6 +144,9 @@ export function ItemDialog({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (saving || !draft.title.trim()) return;
+    if (noDate && (editing?.sharedEventId || editing?.calendarEventId || editing?.seriesId || recurring)) {
+      return setError("Calendar plans and existing series need a date.");
+    }
     if (noDate && draft.repeat !== "none") {
       return setError("A plan with no date cannot repeat. Give it a date, or set repeating to none.");
     }

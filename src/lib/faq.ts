@@ -107,7 +107,7 @@ export const FAQ: Section[] = [
       {
         q: "What is an item?",
         a: [
-          "One plan, such as a birthday, a trip or a bill. Give it a name and a date. Add a time for an appointment or an end date for a trip. You can fill in people, costs and notes later.",
+          "One plan, such as a birthday, a trip or a bill. Give it a name and a date, or tick Someday to decide later. Undated plans appear under Someday and in Everything. They need a date before they can repeat, sync to Calendar or be shared. Add a time for an appointment or an end date for a trip. You can fill in people, costs and notes later.",
           "A checklist is for getting ready. Give each task its own deadline if it needs one. Without a deadline, Anno uses the plan's start date. You can finish booking the flights today and mark the trip itself done when you get back.",
         ],
       },

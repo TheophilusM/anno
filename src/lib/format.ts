@@ -99,10 +99,9 @@ export function progress(item: Item) {
 
 export function itemStatus(item: Item, today = new Date()): string {
   if (item.completedAt) return "Done";
-  // No date, so nothing to be early or late against.
-  if (!item.date) return "Someday";
   const open = item.checklist.filter((c) => !c.done);
   if (open.some((c) => c.due && differenceInCalendarDays(day(c.due), today) < 0)) return "Overdue";
+  if (!item.date) return "Someday";
   const end = day(item.end ?? item.date);
   if (differenceInCalendarDays(end, today) < 0) {
     // A past birthday is history. An unpaid bill still needs a decision.

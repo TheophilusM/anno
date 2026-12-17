@@ -50,13 +50,13 @@ export function WeightMark({ weight }: { weight: Item["weight"] }) {
 }
 
 export function ItemRow({ item }: { item: Item }) {
-  const start = day(item.date);
+  const start = item.date ? day(item.date) : null;
   const p = progress(item);
   const hex = KIND_COLOR[item.kind]!;
 
   return (
     <Link
-      href={`/item?id=${item.id}`}
+      href={`/item?id=${encodeURIComponent(item.id)}&from=all`}
       className="flex items-start gap-3.5 border-b border-primary/5 px-4 py-3.5 transition-colors last:border-b-0 hover:bg-muted sm:px-5"
     >
       <div
@@ -64,10 +64,10 @@ export function ItemRow({ item }: { item: Item }) {
         style={{ borderColor: `${hex}33`, backgroundColor: `${hex}0A` }}
       >
         <div className="text-[17px] font-bold leading-none tabular-nums text-foreground">
-          {format(start, "d")}
+          {start ? format(start, "d") : "-"}
         </div>
         <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-          {format(start, "MMM")}
+          {start ? format(start, "MMM") : "TBD"}
         </div>
       </div>
 

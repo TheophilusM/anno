@@ -84,7 +84,7 @@ export default function SharingPage() {
 
   const mine = useMemo(
     () =>
-      [...plan.items]
+      plan.items.filter((i) => i.date || i.sharedEventId)
         .sort((a, b) => a.date.localeCompare(b.date))
         .filter((i) => {
           if (only === "shared" && !i.sharedEventId) return false;
@@ -267,7 +267,7 @@ export default function SharingPage() {
           <Card>
             <CardHead
               title={`${mine.length} item${mine.length === 1 ? "" : "s"}`}
-              subtitle="Tick items to share them or send the latest changes."
+              subtitle="Select dated plans to share. Give a Someday plan a date first."
             />
             {paged.length === 0 ? (
               <EmptyState title="Nothing here" body="Nothing in the year matches what you are filtering on." />
@@ -290,10 +290,10 @@ export default function SharingPage() {
                         />
                         <div className="w-[52px] shrink-0 text-center">
                           <div className="text-[15px] font-bold leading-none tabular-nums text-foreground">
-                            {format(day(i.date), "d")}
+                            {i.date ? format(day(i.date), "d") : "-"}
                           </div>
                           <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                            {format(day(i.date), "MMM")}
+                            {i.date ? format(day(i.date), "MMM") : "TBD"}
                           </div>
                         </div>
                         <div className="min-w-0 flex-1">
@@ -519,7 +519,7 @@ export default function SharingPage() {
             {preview.map((item) => (
               <li key={item.id} className="flex justify-between gap-3 py-2">
                 <span className="break-words">{item.title}</span>
-                <span className="shrink-0 text-muted-foreground">{format(day(item.date), "d MMM")}</span>
+                <span className="shrink-0 text-muted-foreground">{item.date ? format(day(item.date), "d MMM") : "Someday"}</span>
               </li>
             ))}
           </ul>
