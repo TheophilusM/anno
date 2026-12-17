@@ -262,3 +262,15 @@ https://annoplanner.com exists so that someone can try it without
 installing anything; it holds no data of yours either way.
 
 See CONTRIBUTING.md for what will and will not be merged.
+
+## Buying me a coffee
+
+Off by default. Set NEXT_PUBLIC_SUPPORT_URL to a Ko-fi or Buy Me a Coffee link
+and the FAQ grows one answer pointing at it. Leave it unset and the app never
+mentions money anywhere - which is the right default for a build somebody
+forked, since a dead tip jar pointing at me is worse than no tip jar.
+
+It is a tip jar and not a price. Nothing sits behind it, there is no supporter
+tier, and the app never knows whether anyone clicked. It goes towards the
+domain, about twelve dollars a year; hosting is free at this size and the
+storage is the user's own Drive, so that is the whole running cost.

@@ -14,6 +14,13 @@
 export type Answer = { q: string; a: string[] };
 export type Section = { id: string; title: string; blurb: string; items: Answer[] };
 
+/*
+ * Ko-fi or Buy Me a Coffee link. The answer below only exists when this is
+ * set, so a build nobody configured never ships a dead tip jar - and an app
+ * whose whole pitch is "there is no catch" never mentions money by accident.
+ */
+const SUPPORT = process.env.NEXT_PUBLIC_SUPPORT_URL?.trim() ?? "";
+
 export const FAQ: Section[] = [
   {
     id: "data",
@@ -249,12 +256,26 @@ export const FAQ: Section[] = [
       {
         q: "Is this free? What is the catch?",
         a: [
-          "Free, and there is no catch in the sense you are checking for. No paid tier planned, no ads, and nothing is sold - there is nothing to sell, because I do not hold anything of yours.",
+          "Free, and there is no catch in the sense you are checking for. No paid tier planned, no ads, and nothing is sold - there is nothing to sell, because I do not hold anything of yours." +
+            (SUPPORT ? " There is a tip jar, answered below, and that is the only place money comes up anywhere in the project." : ""),
           "Two things do measure something, and I would rather name them than let you find them in the source. Vercel Web Analytics counts page views, and Speed Insights measures how quickly pages load. Both are cookieless, neither follows you to other sites, and neither can see a plan - what they report is that a page was opened, roughly from where, and how fast it rendered.",
           "Nothing about what is in your year reaches them, because your plans never travel anywhere except between your browser and your own Google account. That is the part that matters, and it is enforced by there being no server to send them to.",
           "It costs me almost nothing to run precisely because there is no server and no storage. You are using your own Drive and, if you turn the assistant on, your own Gemini quota.",
         ],
       },
+      ...(SUPPORT
+        ? [
+            {
+              q: "Can I buy you a coffee?",
+              a: [
+                `If you want to, the link is ${SUPPORT}. It is a tip jar, not a price.`,
+                "Nothing in the app changes either way. There is no supporter tier, no feature behind it, no badge, and the app never learns whether you clicked it - it is a link on this page and nothing else.",
+                "What it goes towards is the domain, which is about twelve dollars a year. Hosting is free at this size and the storage is your own Drive, so that is genuinely the whole running cost.",
+                "Use it for a year first. If it has not earned it by then, it has not earned it.",
+              ],
+            },
+          ]
+        : []),
       {
         q: "Is it open source?",
         a: [
