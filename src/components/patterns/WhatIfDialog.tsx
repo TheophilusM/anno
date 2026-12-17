@@ -16,7 +16,7 @@ import { endOfMonth, format } from "date-fns";
 import { Check, TriangleAlert, X } from "lucide-react";
 import type { Item, YearPlan } from "@/lib/types";
 import { movedTasks, whatIf, type MonthView } from "@/lib/whatif";
-import { day, money, MONTHS_LONG } from "@/lib/format";
+import { currencySymbol, day, money, MONTHS_LONG } from "@/lib/format";
 import { ConflictNotes } from "./ConflictNotes";
 import { cn } from "@/lib/utils";
 import { Button, Input, Label } from "@/components/ui/primitives";
@@ -130,7 +130,7 @@ export function WhatIfDialog({
                 value={date} onChange={(e) => setDate(e.target.value)} autoFocus />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="wi-budget">Budget</Label>
+              <Label htmlFor="wi-budget">Budget ({currencySymbol().trim()})</Label>
               <Input id="wi-budget" type="number" min={0} step="0.01" inputMode="decimal"
                 value={budget} placeholder="0" onChange={(e) => setBudget(e.target.value)} />
             </div>

@@ -34,6 +34,7 @@ import { usePlan } from "@/lib/plan-store";
 import { folderUrl } from "@/lib/drive";
 import { canSync, calendarUrl } from "@/lib/calendar";
 import { CURRENCIES, CURRENCY_KEYS, initials, money } from "@/lib/format";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { Select } from "@/components/ui/Select";
 import { Button, Card, CardHead } from "@/components/ui/primitives";
 import { PageBanner } from "@/components/patterns/PageBanner";
@@ -51,6 +52,7 @@ export default function StoragePage() {
     plan, year, years, mode, account, lastSaved, sync,
     replacePlan, saveNow, shareBusy, signOut, syncYearToCalendar, calendarBusy, calendarNote, setCurrencyCode,
   } = usePlan();
+  const confirm = useConfirm();
   const input = useRef<HTMLInputElement>(null);
   const [restore, setRestore] = useState<{ before: YearPlan; after: YearPlan; date?: string } | null>(null);
   const [notice, setNotice] = useState("");
@@ -210,7 +212,16 @@ export default function StoragePage() {
               <Select
                 aria-label="Currency"
                 value={plan.currency ?? "USD"}
-                onChange={setCurrencyCode}
+                onChange={async (code) => {
+                  const old = plan.currency ?? "USD";
+                  if (old === code) return;
+                  if ((plan.items.length || plan.budgets?.length) && !await confirm({
+                    title: `Change ${year} from ${old} to ${code}?`,
+                    body: `Every amount in this year will keep its number. For example, 100 ${old} will read as 100 ${code}. This affects budgets, spending and savings. Anno does not convert currencies.`,
+                    action: `Use ${code}`,
+                  })) return;
+                  setCurrencyCode(code);
+                }}
                 className="w-full sm:w-72"
                 options={CURRENCY_KEYS.map((c) => ({
                   value: c,

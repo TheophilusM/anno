@@ -21,6 +21,8 @@ import {
 } from "react";
 import * as auth from "./google-auth";
 import * as drive from "./drive";
+import { useCurrencyDialog } from "@/components/patterns/CurrencyDialog";
+import { destinationCosts } from "./currency";
 import { setCurrency } from "./format";
 import * as calendar from "./calendar";
 import { useReminderSync } from "./use-reminder-sync";
@@ -61,6 +63,7 @@ type Store = {
   years: number[];
   otherYears: YearPlan[];
   incomplete: boolean;
+  deferred: boolean;
   visitYear: (year: number) => Promise<boolean>;
   plan: YearPlan;
   undoLabel: string | null;
@@ -148,6 +151,8 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   const [year, setYear] = useState(defaultYear);
   const [years, setYears] = useState<number[]>([defaultYear]);
   const [otherYears, setOtherYears] = useState<YearPlan[]>([]);
+  const { askAmounts, currencyDialog } = useCurrencyDialog();
+  const [deferred, setDeferred] = useState(false);
   const [incomplete, setIncomplete] = useState(false);
   const [plan, setPlan] = useState<YearPlan>(() => emptyYear(defaultYear));
 
@@ -313,7 +318,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("online", retry);
   }, [saveNow]);
 
-  const show = useCallback(({ file, years, others, incomplete }: Awaited<ReturnType<typeof openFile>>) => {
+  const show = useCallback(({ file, years, others, incomplete, deferred }: Awaited<ReturnType<typeof openFile>>) => {
     const y = file.plan.year;
     rememberYear(file.home, y);
     active.current = file;
@@ -321,6 +326,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     setPlan(file.plan);
     setOtherYears(others);
     setIncomplete(incomplete);
+    setDeferred(deferred);
     setYear(y);
     setYears(offer(years, y));
     setError(null);
@@ -367,10 +373,14 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     if (!source || !(await saveNow()) || request !== opening.current) return false;
     const original = source.plan;
     try {
-      const target = await openFile(source.home, y, false, source);
+      const target = await openFile(source.home, y, false, source, askAmounts);
       if (request !== opening.current || source.plan !== original || busy.current) return false;
       if (append) {
         const base = target.file.plan;
+        const approved = await destinationCosts(append, original.currency ?? "USD", base.currency ?? "USD", y, askAmounts);
+        if (!approved) throw new Error("Plan not added. Confirm the destination amounts to continue.");
+        if (request !== opening.current || source.plan !== original || busy.current) return false;
+        Object.assign(append, approved);
         target.file.plan = {
           ...base,
           items: expandMonthly([...base.items, append], base.skipped),
@@ -381,12 +391,13 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       show(target);
       return true;
     } catch (e) {
+      if (append) throw e;
       if (request === opening.current) {
         setError(e instanceof Error ? e.message : `Could not open ${y}.`);
       }
       return false;
     }
-  }, [saveNow, show, currentFile]);
+  }, [saveNow, show, currentFile, askAmounts]);
 
   const openYear = useCallback(async (y: number) => {
     await switchYear(y);
@@ -404,14 +415,17 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     };
     check();
     const y = Number(moved.date.slice(0, 4));
-    const target = await openFile(source.home, y, false, source);
+    const target = await openFile(source.home, y, false, source, askAmounts);
     check();
     const base = target.file.plan;
     if (base.items.some((i) => i.id === moved.id)) {
       throw new Error(`A copy is already in ${y}. Check both years before moving it again.`);
     }
+    const approved = await destinationCosts(moved, plan.currency ?? "USD", base.currency ?? "USD", y, askAmounts);
+    if (!approved) throw new Error("Plan stayed in " + plan.year + ". Confirm the destination amounts to move it.");
+    check();
     target.file.plan = {
-      ...base, items: expandMonthly([...base.items, moved], base.skipped),
+      ...base, items: expandMonthly([...base.items, approved], base.skipped),
       updatedAt: new Date().toISOString(),
     };
     target.file.dirty = true;
@@ -427,7 +441,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       setHistory([{ before: base, after: target.file.plan, label: `Moved from ${plan.year} to ${y}`,
         move: { original: plan, version: source.version } }]);
     }
-  }, [commit, plan, saveNow, show, currentFile]);
+  }, [commit, plan, saveNow, show, currentFile, askAmounts]);
 
   const savedDriveFile = useCallback(() => {
     const file = currentFile();
@@ -463,7 +477,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     a.click();
     URL.revokeObjectURL(a.href);
     try {
-      const latest = await openFile(file.home, draft.year, true);
+      const latest = await openFile(file.home, draft.year, true, undefined, askAmounts);
       if (request !== opening.current || file.plan !== draft || writing.current || busy.current) return false;
       clearDraft(file);
       show(latest);
@@ -472,11 +486,11 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       setError(e instanceof Error ? e.message : "Could not open the latest version.");
       return false;
     }
-  }, [show, currentFile]);
+  }, [show, currentFile, askAmounts]);
 
   const enter = useCallback(async (home: Home, profile: Account | null = null, selected = lastYear(home)) => {
     const request = ++opening.current;
-    const target = await openFile(home, selected);
+    const target = await openFile(home, selected, false, undefined, askAmounts);
     if (request !== opening.current) return;
     if (home.mode === "drive") localStorage.removeItem(LOCAL_MODE);
     else localStorage.setItem(LOCAL_MODE, home.mode === "local" ? "1" : "device");
@@ -484,7 +498,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     setAccount(profile);
     setMode(home.mode);
     setStatus("ready");
-  }, [show]);
+  }, [show, askAmounts]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1073,6 +1087,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       years,
       otherYears,
       incomplete,
+      deferred,
       visitYear: switchYear,
       undoLabel: history.at(-1)?.label ?? null,
       undoChange,
@@ -1139,7 +1154,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       copyShared,
     }),
     [
-      status, mode, account, year, years, otherYears, incomplete, switchYear, history, undoChange, undoBusy, plan, sync, lastSaved, error,
+      status, mode, account, year, years, otherYears, incomplete, deferred, switchYear, history, undoChange, undoBusy, plan, sync, lastSaved, error,
       reminderSync, calendarBusy, calendarNote, people, sharedWithMe, shareBusy, shareNote,
       signIn, resume, startDemo, startLocal, replacePlan, listVersions, readVersion, recoverDrive, signOut, openYear, refresh, saveNow, setCurrencyCode,
       patchSeries, endSeries, setTaskDue,
@@ -1151,7 +1166,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     ],
   );
 
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={value}>{children}{currencyDialog}</Ctx.Provider>;
 }
 
 export function usePlan(): Store {

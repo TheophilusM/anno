@@ -6,9 +6,10 @@
  */
 
 import * as drive from "./drive";
-import { expandMonthly, missingIn, reconcileSeries } from "./repeat";
+import { destinationCosts, type AskAmounts } from "./currency";
+import { expandMonthly, latest, missingIn, reconcileSeries, seriesOf } from "./repeat";
 import { seedYear } from "./seed";
-import { emptyYear, hydrate, type YearPlan } from "./types";
+import { emptyYear, hydrate, type Item, type YearPlan } from "./types";
 
 export type Home =
   | { mode: "device" | "local"; owner?: never }
@@ -84,7 +85,7 @@ export function clearDraft(file: YearFile) {
   if (draft?.plan.updatedAt === plan.updatedAt) localStorage.removeItem(draftKey(home, plan.year));
 }
 
-export async function openFile(home: Home, y: number, ignoreDraft = false, previous?: YearFile) {
+export async function openFile(home: Home, y: number, ignoreDraft = false, previous?: YearFile, ask?: AskAmounts) {
   const years = storedYears(home);
   const draft = !ignoreDraft && readDraft(home, y);
   const snapshots = new Map<number, Snapshot>();
@@ -136,25 +137,61 @@ export async function openFile(home: Home, y: number, ignoreDraft = false, previ
   const others = pending.flatMap((year) => loaded.get(year) ?? []);
   if (draft) {
     const file: YearFile = { ...draft, home, snapshots, dirty: true };
-    return { file, years, others, incomplete };
+    return { file, years, others, incomplete, deferred: false };
   }
   const seed = !plan && home.mode === "local" && y === defaultYear;
   const base = plan ? hydrate(plan) : seed ? seedYear(y) : emptyYear(y);
   if (base.year !== y) throw new Error(`Check the year in anno-${y}.json before opening it.`);
 
-  const earlier = others.filter((p) => p.year < y).flatMap((p) => p.items);
+  const priorYears = others.filter((p) => p.year < y).sort((a, b) => b.year - a.year);
+  if (!plan && !seed) base.currency = (previous?.plan ?? priorYears[0])?.currency ?? "USD";
+  const earlier = priorYears.flatMap((p) => p.items);
 
   const linked = new Set((base.budgets ?? []).flatMap((b) => b.lines.map((l) => l.itemId ?? "")));
   for (const id of base.items.flatMap((i) => i.related ?? [])) linked.add(id);
   const kept = reconcileSeries(base.items, earlier, linked);
   const fresh = missingIn(y, kept, earlier, base.skipped);
-  const items = expandMonthly([...kept, ...fresh], base.skipped);
-  const dirty = seed || kept !== base.items || items.length !== kept.length;
+  const originals = new Map(base.items.map((i) => [i.id, i]));
+  const proposed = [...kept, ...fresh];
+  const updates = new Map<string, Item[]>();
+  for (const item of proposed) {
+    if (originals.get(item.id) === item || item.repeat === "none") continue;
+    const id = seriesOf(item);
+    const group = updates.get(id) ?? [];
+    group.push(item);
+    updates.set(id, group);
+  }
+
+  // Series edits can also replace a budget in a year that was opened before.
+  const sources = latest(earlier);
+  const accepted = new Map<Item, Item | null>();
+  let deferred = false;
+  for (const [id, group] of updates) {
+    const source = sources.get(id);
+    if (!source) continue;
+    const from = priorYears.find((p) => p.items.includes(source))?.currency ?? "USD";
+    const to = base.currency ?? "USD";
+    if (from === to) continue;
+    const first = group[0]!;
+    const revision = originals.has(first.id);
+    // reviseCopy changes only the budget. Spending and estimates already belong to this year.
+    const template = revision ? { ...first, estimates: [], expenses: [], spent: 0, setAside: 0 } : first;
+    const costs = await destinationCosts(template, from, to, y, ask, group.length);
+    if (!costs) deferred = true;
+    for (const item of group) {
+      accepted.set(item, costs
+        ? { ...item, budget: costs.budget, estimates: revision ? item.estimates : costs.estimates }
+        : originals.get(item.id) ?? null);
+    }
+  }
+  const approved = proposed.flatMap((i) => accepted.has(i) ? accepted.get(i) ?? [] : i);
+  const items = expandMonthly(approved, base.skipped);
+  const dirty = seed || items.length !== base.items.length || items.some((i, index) => i !== base.items[index]);
   const file: YearFile = {
     home, version, dirty, snapshots,
     plan: dirty ? { ...base, items, updatedAt: new Date().toISOString() } : base,
   };
-  return { file, years, others, incomplete };
+  return { file, years, others, incomplete, deferred };
 }
 
 export async function restoreMove(file: YearFile, original: YearPlan, version: string | null, before: YearPlan, check: () => void) {

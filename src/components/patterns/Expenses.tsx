@@ -12,7 +12,7 @@ import { Plus, X } from "lucide-react";
 import { newId, type Item } from "@/lib/types";
 import { usePlan } from "@/lib/plan-store";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
-import { day, money } from "@/lib/format";
+import { currencySymbol, day, money } from "@/lib/format";
 import { format } from "date-fns";
 import { cents, funding, unpaid, paymentLabel, recordExpense, reverseExpense } from "@/lib/payment";
 import { forecast, paySchedule } from "@/lib/forecast";
@@ -70,7 +70,7 @@ export function Expenses({ item }: { item: Item }) {
                     void patchItem(item.id, { setAside: cents(Number(reserve)) / 100 });
                     setReserve(null);
                   }}>
-                    <label htmlFor="reserve">Total set aside for this plan</label>
+                    <label htmlFor="reserve">Total set aside for this plan ({currencySymbol().trim()})</label>
                     <Input id="reserve" autoFocus required type="number" min="0" step="0.01" inputMode="decimal"
                       max={Math.max(saved, remaining) / 100} value={reserve} onChange={(e) => setReserve(e.target.value)} />
                     <div className="flex gap-2">
@@ -153,8 +153,8 @@ export function Expenses({ item }: { item: Item }) {
           }}
         >
           <Input aria-label="Expense" className="min-w-28 flex-1" placeholder="Expense" value={label} onChange={(e) => setLabel(e.target.value)} required />
-          <Input aria-label="Amount" className="w-24" type="number" step="0.01" min="0.01" inputMode="decimal"
-            value={amount} placeholder="Amount" onChange={(e) => setAmount(e.target.value)} required />
+          <Input aria-label={`Amount (${currencySymbol().trim()})`} className="w-24" type="number" step="0.01" min="0.01" inputMode="decimal"
+            value={amount} placeholder={`Amount ${currencySymbol().trim()}`} onChange={(e) => setAmount(e.target.value)} required />
           {saved > 0 && (
             <label className="order-last flex w-full items-center gap-2">
               <input type="checkbox" checked={useSavings} onChange={(e) => setUseSavings(e.target.checked)} />

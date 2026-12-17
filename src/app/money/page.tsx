@@ -42,7 +42,7 @@ import {
   resolveLine,
   totals,
 } from "@/lib/budget";
-import { MONTHS_LONG, money, whenLabel } from "@/lib/format";
+import { currencySymbol, MONTHS_LONG, money, whenLabel } from "@/lib/format";
 import { Button, Card, CardHead, Input } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/Select";
 import { PageBanner } from "@/components/patterns/PageBanner";
@@ -406,8 +406,8 @@ function Money() {
               <div className="hidden border-b border-primary/10 px-5 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground sm:grid sm:grid-cols-[32px_1fr_100px_100px_84px_32px] sm:gap-3">
                 <span>Paid</span>
                 <span>Line</span>
-                <span className="text-right">Planned</span>
-                <span className="text-right">Actual</span>
+                <span className="text-right">Planned ({currencySymbol().trim()})</span>
+                <span className="text-right">Actual ({currencySymbol().trim()})</span>
                 <span className="text-right">Left</span>
                 <span />
               </div>
@@ -456,7 +456,7 @@ function Money() {
 
                     <div className="col-span-3 row-start-2 grid grid-cols-3 items-center gap-2 text-right sm:contents">
                       <div>
-                        <span className="block pb-1 text-xs text-muted-foreground sm:hidden">Planned</span>
+                        <span className="block pb-1 text-xs text-muted-foreground sm:hidden">Planned ({currencySymbol().trim()})</span>
                         {linked ? (
                           <div className="text-right text-[13px]">
                             <Figure value={l.planned} />
@@ -477,7 +477,7 @@ function Money() {
                         )}
                       </div>
                       <div>
-                        <span className="block pb-1 text-xs text-muted-foreground sm:hidden">Actual</span>
+                        <span className="block pb-1 text-xs text-muted-foreground sm:hidden">Actual ({currencySymbol().trim()})</span>
                         {linked ? (
                           <div className="text-right text-[13px]">
                             <Figure value={l.actual} />
@@ -586,8 +586,8 @@ function Money() {
             <>
               <div className="hidden border-b border-primary/10 px-5 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground sm:grid sm:grid-cols-[1fr_120px_120px_32px] sm:gap-3">
                 <span>Source</span>
-                <span className="text-right">Expected</span>
-                <span className="text-right">Received</span>
+                <span className="text-right">Expected ({currencySymbol().trim()})</span>
+                <span className="text-right">Received ({currencySymbol().trim()})</span>
                 <span />
               </div>
               {budget.income
@@ -606,7 +606,7 @@ function Money() {
                   />
                   <div className="grid grid-cols-[1fr_1fr_32px] items-end gap-2 sm:contents">
                     <label>
-                      <span className="block pb-1 text-xs text-muted-foreground sm:hidden">Expected</span>
+                      <span className="block pb-1 text-xs text-muted-foreground sm:hidden">Expected ({currencySymbol().trim()})</span>
                       <Input
                         type="number"
                         inputMode="decimal"
@@ -621,7 +621,7 @@ function Money() {
                       />
                     </label>
                     <label>
-                      <span className="block pb-1 text-xs text-muted-foreground sm:hidden">Received</span>
+                      <span className="block pb-1 text-xs text-muted-foreground sm:hidden">Received ({currencySymbol().trim()})</span>
                       <Input
                         type="number"
                         inputMode="decimal"

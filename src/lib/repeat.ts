@@ -130,7 +130,7 @@ export function skipKey(item: Item, date = item.date): string {
   return seriesOf(item) + "|" + date.slice(0, item.repeat === "monthly" ? 7 : 4);
 }
 
-function latest(items: Item[]) {
+export function latest(items: Item[]) {
   const sources = new Map<string, Item>();
   for (const item of items) {
     if ((!item.repeat || item.repeat === "none") && !item.seriesId && !item.repeatUntil) continue;

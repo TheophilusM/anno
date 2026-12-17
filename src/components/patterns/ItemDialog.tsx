@@ -27,7 +27,7 @@ import {
   type Kind,
   type Weight,
 } from "@/lib/types";
-import { money } from "@/lib/format";
+import { currencySymbol, money } from "@/lib/format";
 import { usePlan } from "@/lib/plan-store";
 import { Button, Input, Label, Textarea } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/Select";
@@ -345,7 +345,7 @@ export function ItemDialog({
               <p className="text-xs text-muted-foreground">Clear a task to skip it. {noDate ? "Tasks will have no deadline." : "Deadlines follow the start date until you save."}</p>
               <p className="text-xs font-semibold">Estimated costs</p>
               {template.costs.map((name, i) => (
-                <label key={name} className="flex items-center justify-between gap-2 text-[13px]">{name}
+                <label key={name} className="flex items-center justify-between gap-2 text-[13px]">{name} ({currencySymbol().trim()})
                   <Input type="number" step="0.01" min={0} placeholder="0" className="w-28 shrink-0" value={estimates[i]}
                     onChange={(e) => {
                       const values = estimates.map((v, j) => j === i ? e.target.value : v);
@@ -454,7 +454,7 @@ export function ItemDialog({
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="f-budget">Budget ($)</Label>
+                <Label htmlFor="f-budget">Budget ({currencySymbol().trim()})</Label>
                 <Input
                   id="f-budget"
                   type="number"
@@ -467,7 +467,7 @@ export function ItemDialog({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="f-spent">Total spent ($)</Label>
+                <Label htmlFor="f-spent">Total spent ({currencySymbol().trim()})</Label>
                 <Input
                   id="f-spent"
                   type="number"

@@ -269,3 +269,90 @@ test("undo a cross-year move only when both saved files still match", async () =
   assert.equal((await openFile(device, 2027)).file.plan.items[0].date, "2027-12-15");
   assert.equal((await openFile(device, 2028)).file.plan.items.length, 0);
 });
+
+test("a cross-currency series waits for one amount per repeat, including later revisions", async () => {
+  const { openFile, writeLocal } = load("lib/year-storage");
+  const { seedYear } = load("lib/seed");
+  const source = (await openFile(device, 2027)).file;
+  const trip = { ...seedYear(2027).items.find(i => i.kind === "trip"), date: "2027-12-15",
+    end: null, paymentDue: null, repeat: "monthly", budget: 4200, spent: 60,
+    estimates: [{ id: "flight", amount: 1000, label: "Flight" }] };
+  source.plan.items = [trip];
+  source.plan.currency = "USD";
+  writeLocal(source);
+  localStorage.setItem("anno.device.2028", JSON.stringify({ year: 2028, items: [], currency: "ZAR" }));
+  const waiting = await openFile(device, 2028);
+  assert.ok(waiting.deferred);
+  assert.equal(waiting.file.dirty, false);
+  assert.equal(waiting.file.plan.items.length, 0);
+  let calls = 0;
+  const approved = await openFile(device, 2028, false, source, async request => {
+    calls++;
+    assert.deepEqual([request.from, request.to, request.count], ["USD", "ZAR", 12]);
+    assert.deepEqual(request.fields.map(f => f.amount), [4200, 1000]);
+    return { budget: 72000, estimate0: 17200 };
+  });
+  assert.equal(calls, 1);
+  assert.equal(approved.file.plan.items.length, 12);
+  assert.ok(approved.file.plan.items.every(i => i.budget === 72000 && i.estimates[0].amount === 17200 && i.spent === 0));
+  writeLocal(approved.file);
+  assert.equal((await openFile(device, 2028)).deferred, false);
+  trip.budget = 4500;
+  trip.seriesChangedAt = "2027-12-20";
+  writeLocal(source);
+  const later = await openFile(device, 2028, false, source, async () => null);
+  assert.ok(later.deferred);
+  assert.equal(later.file.dirty, false);
+  assert.equal(later.file.plan.items[0].budget, 72000);
+  const revised = await openFile(device, 2028, false, source, async () => ({ budget: 81000 }));
+  assert.ok(revised.file.plan.items.every(i => i.budget === 81000 && i.estimates[0].amount === 17200));
+});
+
+test("new years inherit the active currency and free repeats never need a rate", async () => {
+  const { openFile, writeLocal } = load("lib/year-storage");
+  const first = (await openFile(device, 2027)).file;
+  first.plan.currency = "ZAR";
+  first.plan.items = [{ id: "anniversary", date: "2027-08-01", repeat: "yearly", budget: 0, spent: 0 }];
+  writeLocal(first);
+  assert.equal((await openFile(device, 2028, false, first)).file.plan.currency, "ZAR");
+  localStorage.setItem("anno.device.2028", JSON.stringify({ year: 2028, items: [], currency: "GBP" }));
+  const next = await openFile(device, 2028, false, first, async () => assert.fail());
+  assert.equal(next.file.plan.items.length, 1);
+  assert.equal(next.file.plan.currency, "GBP");
+});
+
+test("moving between currencies preserves expense history and requires explicit destination amounts", async () => {
+  const { destinationCosts } = load("lib/currency");
+  const item = { budget: 100, spent: 35, setAside: 40, estimates: [{ label: "Hotel", amount: 100 }],
+    expenses: [{ id: "e", label: "Deposit", amount: 30, fromSavings: 20 }] };
+  const move = ask => destinationCosts(item, "USD", "ZAR", 2028, ask);
+  assert.equal(await move(async () => null), null);
+  assert.equal(await destinationCosts(item, "USD", "USD", 2028), item);
+  const amounts = { budget: 1750, expense0: 525.10, used0: 350, spent: 87.55, saved: 700, estimate0: 1740 };
+  await assert.rejects(move(async () => ({ budget: 1750 })), /each amount/);
+  await assert.rejects(move(async () => ({ ...amounts, used0: 600 })), /cannot exceed/);
+  const moved = await move(async () => amounts);
+  assert.deepEqual([moved.budget, moved.spent, moved.setAside, moved.estimates[0].amount], [1750, 612.65, 700, 1740]);
+  assert.deepEqual(moved.expenses[0], { id: "e", label: "Deposit", amount: 525.10, fromSavings: 350 });
+  assert.equal(item.spent, 35);
+});
+
+test("deferring one yearly repeat preserves accepted amounts on the next load", async () => {
+  const { openFile, writeLocal } = load("lib/year-storage");
+  const source = (await openFile(device, 2027)).file;
+  source.plan.items = ["Trip", "Renewal"].map(title => ({
+    id: title, title, date: "2027-05-01", repeat: "yearly", budget: 150, spent: 0,
+  }));
+  writeLocal(source);
+  localStorage.setItem("anno.device.2028", JSON.stringify({ year: 2028, items: [], currency: "ZAR" }));
+  const first = await openFile(device, 2028, false, source, async ({ title }) => title === "Trip" ? { budget: 2800 } : null);
+  assert.ok(first.deferred);
+  assert.deepEqual(first.file.plan.items.map(i => i.budget), [2800]);
+  writeLocal(first.file);
+  const next = await openFile(device, 2028, false, source, async ({ title }) => {
+    assert.equal(title, "Renewal");
+    return { budget: 2400 };
+  });
+  assert.equal(next.deferred, false);
+  assert.deepEqual(next.file.plan.items.map(i => i.budget), [2800, 2400]);
+});
