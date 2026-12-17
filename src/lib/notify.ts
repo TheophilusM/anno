@@ -25,6 +25,7 @@
 
 import { format, isSameDay, parseISO, subDays, subMinutes } from "date-fns";
 import { leadMinutes } from "./reminders";
+import type { Alert } from "./agenda";
 import type { Item } from "./types";
 
 const SEEN_KEY = "anno.told";
@@ -74,14 +75,20 @@ export function dueNow(items: Item[], now = new Date()): Item[] {
  * working day would raise the same reminder again, which is how a person turns
  * notifications off and never turns them back on.
  */
-export async function tell(items: Item[]): Promise<number> {
+export async function tell(items: Item[], extras: Alert[] = [], scope = ""): Promise<number> {
   if (notifyState() !== "on") return 0;
   const now = new Date();
   const today = format(now, "yyyy-MM-dd");
-  const raw = localStorage.getItem(SEEN_KEY);
+  const storageKey = scope ? SEEN_KEY + "." + scope : SEEN_KEY;
+  const raw = localStorage.getItem(storageKey);
   const told = raw ? (JSON.parse(raw) as Record<string, string>) : {};
   const key = (i: Item) => `${i.id}|${i.date}|${i.time ?? ""}|${i.remind}`;
-  const due = dueNow(items, now).filter((i) => told[key(i)] !== today);
+  const due = dueNow(items, now).map((i) => {
+    const date = i.date === today ? "Today" : format(parseISO(i.date), "d MMM");
+    const detail = date + (i.time ? ` at ${i.time}` : "") + (i.where ? `, ${i.where}` : "");
+    return { id: key(i), title: i.title, detail };
+  }).concat(extras.filter((a) => a.date === today && now.getHours() >= 9))
+    .filter((i) => told[i.id] !== today);
   if (!due.length) return 0;
   for (const [k, v] of Object.entries(told)) if (v !== today) delete told[k];
 
@@ -89,14 +96,11 @@ export async function tell(items: Item[]): Promise<number> {
   const registration = await navigator.serviceWorker?.getRegistration().catch(() => undefined);
   const first = due[0];
   const title = due.length > 1 ? `${due.length} reminders` : first.title;
-  const date = first.date === today ? "Today" : format(parseISO(first.date), "d MMM");
-  const body = due.length > 1
-    ? due.slice(0, 4).map((i) => i.title).join(", ")
-    : date + (first.time ? ` at ${first.time}` : "") + (first.where ? `, ${first.where}` : "");
+  const body = due.map((i) => (due.length > 1 ? i.title + " - " : "") + i.detail).join("\n");
   const options = { body, icon: "/icons/icon-192.png", tag: first.id };
   if (registration?.active) await registration.showNotification(title, options);
   else new Notification(title, options);
-  for (const i of due) told[key(i)] = today;
-  localStorage.setItem(SEEN_KEY, JSON.stringify(told));
+  for (const i of due) told[i.id] = today;
+  localStorage.setItem(storageKey, JSON.stringify(told));
   return due.length;
 }

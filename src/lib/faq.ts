@@ -102,6 +102,7 @@ export const FAQ: Section[] = [
         q: "Where do I start?",
         a: [
           "The year is your home screen. Pick a month to see what you have planned. A trip from 27 February to 6 March appears in both months. Its cost counts once, in February.",
+          "A trip crossing New Year shows in both years. Preparation appears in the month it is due, even for a plan next year. Open the linked original to make changes.",
           "Everything puts the same plans in a list. Search for a name, place or note, or filter the list to find a trip, a bill or a plan with work left to do.",
         ],
       },
@@ -116,12 +117,14 @@ export const FAQ: Section[] = [
         q: "Can I try a different date before I commit?",
         a: [
           "Open a dated plan and choose What if. Try a different day or amount to see the effect on the months, budgets and other plans that overlap those dates. A trip keeps its length.",
+          "Anno checks appointment times, preparation dates and monthly budgets with income. If dates overlap, What if looks for an opening in the next 31 days.",
           "You can also move open task deadlines by the same number of days. Leave that option off for fixed deadlines. Completed tasks keep their original dates. Nothing changes until you choose Apply.",
         ],
       },
       {
         q: "What is an item?",
         a: [
+          "In Add plan, choose a template to start with suggested tasks and estimated costs. Edit the days before the start or clear a task to skip it. Estimates are kept separate from payments.",
           "One plan, such as a birthday, a trip or a bill. Give it a name and a date, or tick Someday to decide later. Undated plans appear under Someday and in Everything. They need a date before they can repeat, sync to Calendar or be shared. Add a time for an appointment or an end date for a trip. You can fill in people, costs and notes later.",
           "A checklist is for getting ready. Choose Set deadline on a task, then pick a date or count back one, two or four weeks from the plan. The month it falls in shows that task even when the plan happens later. Without a deadline, Anno uses the plan's start date. You can finish booking the flights today and mark the trip itself done when you get back.",
         ],
@@ -145,6 +148,7 @@ export const FAQ: Section[] = [
         q: "How do budgets work?",
         a: [
           "Money shows what you planned to spend and how much you have spent. Choose a month or the whole year. You can see those totals before creating a budget.",
+          "In Money, open Forecast and choose your next payday and pay frequency. Unpaid balances on open dated plans are divided over available paydays, including the start date. Costs due sooner appear under Needed now. The forecast assumes no separate savings and leaves out other currencies and standalone budget expenses.",
           "Create a budget to add income and everyday expenses. Include the plans for that period or use From the year to bring them in later. A linked expense follows the plan, so entering the hotel deposit on a trip also updates the budget.",
           "Left in hand is income received less actual spending. If you delete a linked plan, the budget keeps its last figures as a separate line.",
         ],
@@ -242,6 +246,7 @@ export const FAQ: Section[] = [
         q: "Will it notify me?",
         a: [
           "With device reminders enabled, Anno checks the open year while the app is running. If the tab was asleep, a reminder can still appear later that day.",
+          "Settings also offers preparation and payment alerts a day ahead, plus Monday summaries. Download the reminders for a year and import them into a private calendar. This is a snapshot. Replace it after edits or payments.",
           "For alerts when Anno is closed, publish the plan to Calendar and enable notifications there.",
         ],
       },

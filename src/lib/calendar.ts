@@ -11,6 +11,7 @@
 
 import { addDays, format, parseISO } from "date-fns";
 import { calendarToken, forgetCalendarToken } from "./google-auth";
+import type { Alert } from "./agenda";
 import { leadMinutes } from "./reminders";
 import type { Item } from "./types";
 export { calendarReminderLabel } from "./reminders";
@@ -101,10 +102,23 @@ export function eventDates(item: Item) {
   };
 }
 
+const stamp = (utc: string) => utc.replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+const text = (s: string) => s.replace(/[\\,;]/g, "\\$&").replace(/\r\n?|\n/g, "\\n");
+
+export function downloadAlerts(alerts: Alert[], year: number) {
+  const now = stamp(new Date().toISOString());
+  const events = alerts.flatMap(({ id, date, title, detail }) => [
+    "BEGIN:VEVENT", "UID:" + text(id) + "-" + stamp(date) + "@anno",
+    "DTSTAMP:" + now, "DTSTART:" + stamp(date) + "T090000", "DTEND:" + stamp(date) + "T091500",
+    "TRANSP:TRANSPARENT", "CLASS:PRIVATE", "SUMMARY:" + text(title), "DESCRIPTION:" + text(detail),
+    "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + text(title + "\n" + detail),
+    "TRIGGER:PT0M", "END:VALARM", "END:VEVENT",
+  ]);
+  saveCalendar(["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Anno//EN", ...events, "END:VCALENDAR"], "anno-reminders-" + year);
+}
+
 export function downloadIcs(item: Item) {
   const dates = eventDates(item);
-  const stamp = (utc: string) => utc.replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
-  const text = (s: string) => s.replace(/[\\,;]/g, "\\$&").replace(/\r\n?|\n/g, "\\n");
   const edge = (value: typeof dates.start) =>
     value.dateTime !== undefined ? ":" + stamp(value.dateTime) : ";VALUE=DATE:" + stamp(value.date);
   const lead = leadMinutes(item.remind);
@@ -127,10 +141,30 @@ export function downloadIcs(item: Item) {
     "END:VEVENT",
     "END:VCALENDAR",
   ].filter(Boolean);
-  const file = new Blob([lines.join("\r\n") + "\r\n"], { type: "text/calendar;charset=utf-8" });
+  saveCalendar(lines, item.title.replace(/[^\w]+/g, "-").toLowerCase());
+}
+
+function saveCalendar(lines: string[], name: string) {
+  // Fold by UTF-8 octets without splitting a character in a long weekly summary.
+  const encoder = new TextEncoder();
+  const folded = lines.map((line) => {
+    let bytes = 0;
+    let out = "";
+    for (const c of line) {
+      const size = encoder.encode(c).length;
+      if (bytes + size > 75) {
+        out += "\r\n ";
+        bytes = 1;
+      }
+      out += c;
+      bytes += size;
+    }
+    return out;
+  });
+  const file = new Blob([folded.join("\r\n") + "\r\n"], { type: "text/calendar;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(file);
-  a.download = `${item.title.replace(/[^\w]+/g, "-").toLowerCase()}.ics`;
+  a.download = name + ".ics";
   a.click();
   URL.revokeObjectURL(a.href);
 }
