@@ -42,6 +42,7 @@ import { PageActions } from "@/components/patterns/PageActions";
 import { GeminiCard } from "@/components/patterns/GeminiCard";
 import { NotifyCard } from "@/components/patterns/NotifyCard";
 import { InstallCard } from "@/components/patterns/InstallPrompt";
+import { ConnectDriveCard } from "@/components/patterns/ConnectDrivePrompt";
 import { CalendarPullDialog } from "@/components/patterns/CalendarPullDialog";
 
 export default function StoragePage() {
@@ -160,6 +161,7 @@ export default function StoragePage() {
         <div className="space-y-5">
           <GeminiCard />
           <NotifyCard />
+          <ConnectDriveCard />
           <InstallCard />
           {live && (
             <Card>

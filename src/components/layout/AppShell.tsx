@@ -47,6 +47,7 @@ import { AnnoMark } from "@/components/AnnoMark";
 import { Assistant } from "@/components/Assistant";
 import { Reminders } from "@/components/patterns/NotifyCard";
 import { InstallPrompt } from "@/components/patterns/InstallPrompt";
+import { ConnectDrivePrompt } from "@/components/patterns/ConnectDrivePrompt";
 import { UpdateGate } from "@/components/patterns/UpdateGate";
 
 const NAV = [
@@ -237,6 +238,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
+        <ConnectDrivePrompt />
         <InstallPrompt />
         <header className="flex h-14 shrink-0 items-center gap-1.5 border-b border-border bg-card px-3 sm:gap-3 sm:px-6">
           <Link href="/" aria-label="Anno home" className="flex items-center gap-1.5 lg:hidden">
