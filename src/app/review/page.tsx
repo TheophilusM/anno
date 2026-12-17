@@ -25,6 +25,7 @@ import { day, money, MONTHS_LONG, MONTHS_SHORT } from "@/lib/format";
 import { KIND_COLOR } from "@/lib/colors";
 import { cn } from "@/lib/utils";
 import { Card, CardHead } from "@/components/ui/primitives";
+import { ActivityByMonth, KindSplit, MoneyByMonth } from "@/components/patterns/Charts";
 import { KPICard, KPIRow } from "@/components/patterns/KPICard";
 import { PageBanner } from "@/components/patterns/PageBanner";
 import { PAGE_SIZE, Pager } from "@/components/ui/Pager";
@@ -193,6 +194,8 @@ export default function ReviewPage() {
           title="Month by month"
           subtitle={busiest.total > 1 ? `${MONTHS_LONG[busiest.month]} was the fullest, with ${busiest.total}` : undefined}
         />
+        <ActivityByMonth months={r.months} />
+        <MoneyByMonth months={r.months} />
         <div className="overflow-x-auto">
           <table className="w-full text-[13px]">
             <thead className="border-b border-primary/5 text-[11px] uppercase tracking-wider text-muted-foreground">
@@ -230,6 +233,7 @@ export default function ReviewPage() {
 
       <Card>
         <CardHead title="Where the year went" subtitle="By what sort of thing it was" />
+        <KindSplit kinds={r.kinds} />
         <ul className="divide-y divide-primary/5">
           {r.kinds.map(({ kind, total, done, planned, spent }) => (
             <li key={kind} className="flex items-center gap-3 px-5 py-3">

@@ -31,6 +31,7 @@ import {
 import { funding, paymentLabel, unpaid } from "@/lib/payment";
 import { usePlan } from "@/lib/plan-store";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
+import { BudgetLines } from "@/components/patterns/Charts";
 import {
   budgetLabel,
   lineFromItem,
@@ -401,6 +402,7 @@ function Money() {
             />
           ) : (
             <>
+              <BudgetLines lines={budget.lines} />
               <div className="hidden border-b border-primary/10 px-5 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground sm:grid sm:grid-cols-[32px_1fr_100px_100px_84px_32px] sm:gap-3">
                 <span>Paid</span>
                 <span>Line</span>
