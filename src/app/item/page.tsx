@@ -16,18 +16,19 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { differenceInCalendarDays, format } from "date-fns";
 import {
   ArrowLeft,
+  Braces,
   CalendarPlus,
-  Link2,
   CheckCircle2,
-  EyeOff,
-  Share2,
   Circle,
+  EyeOff,
+  Link2,
   ListChecks,
   MapPin,
-  Repeat as RepeatIcon,
-  Braces,
   Pencil,
   Plus,
+  Repeat as RepeatIcon,
+  Scale,
+  Share2,
   Timer,
   Trash2,
   Wallet,
@@ -45,6 +46,7 @@ import { StatusPill } from "@/components/ui/StatusPill";
 import { KindChip, WeightMark } from "@/components/patterns/ItemRow";
 import { REPEATS } from "@/lib/repeat";
 import { ItemDialog } from "@/components/patterns/ItemDialog";
+import { WhatIfDialog } from "@/components/patterns/WhatIfDialog";
 import { JsonDialog } from "@/components/patterns/JsonDialog";
 import { folderUrl } from "@/lib/drive";
 import { calendarUrl, calendarReminderLabel, downloadIcs } from "@/lib/calendar";
@@ -76,6 +78,7 @@ function ItemPage() {
   const from = params.get("from");
   const back = from === "all" ? "/all" : from === "money" ? "/money" : "/";
   const [json, setJson] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [relating, setRelating] = useState(false);
   const [relateQuery, setRelateQuery] = useState("");
 
@@ -194,6 +197,9 @@ function ItemPage() {
         <Button onClick={() => void patchItem(item.id, { completedAt: item.completedAt ? null : new Date().toISOString() })}>
           <CheckCircle2 size={15} /> {item.completedAt ? "Reopen" : "Mark done"}
         </Button>
+        {!!item.date && (
+          <Button onClick={() => setAsking(true)}><Scale size={15} /> What if</Button>
+        )}
         <Button variant="primary" onClick={() => setEditing(true)}>
           <Pencil size={15} /> Edit
         </Button>
@@ -528,6 +534,26 @@ function ItemPage() {
           </Card>
         </div>
       </div>
+
+      <WhatIfDialog
+
+        open={asking}
+
+        plan={plan}
+
+        item={item}
+
+        onClose={() => setAsking(false)}
+
+        onApply={(date, budget) => {
+
+          setAsking(false);
+
+          void patchItem(item.id, { date, budget });
+
+        }}
+
+      />
 
       <ItemDialog open={editing} editing={item} onClose={() => setEditing(false)} />
       <JsonDialog open={json} subjects={[item]} onClose={() => setJson(false)} />

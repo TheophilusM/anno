@@ -1,0 +1,91 @@
+/*
+ * Module: what-if tests
+ * Purpose: check a proposed change reports the year it would leave behind.
+ * Author: Theophilus Muganhu
+ * Implemented: 2026-12-17
+ */
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const load = require("./load.cjs");
+const { whatIf, proposed } = load("lib/whatif");
+
+function item(over) {
+  return {
+    id: over.id, kind: "trip", title: over.id, date: "2027-03-10", end: null, where: null,
+    category: "event", weight: "normal", budget: 0, spent: 0, people: [], note: "",
+    checklist: [], links: [], remind: "none", createdAt: "2027-01-01", updatedAt: "2027-01-01",
+    ...over,
+  };
+}
+
+function plan(items, budgets) {
+  return { schemaVersion: 1, year: 2027, items, budgets: budgets ?? [], updatedAt: "2027-01-01" };
+}
+
+test("a trip keeps its length when it moves", () => {
+  const trip = item({ id: "trip", date: "2027-03-10", end: "2027-03-17" });
+  const next = proposed(trip, "2027-06-01", 0);
+  assert.equal(next.date, "2027-06-01");
+  assert.equal(next.end, "2027-06-08");
+  // A single day stays a single day.
+  assert.equal(proposed(item({ id: "one" }), "2027-06-01", 0).end, null);
+});
+
+test("moving a plan empties one month and fills another", () => {
+  const trip = item({ id: "trip", budget: 1200 });
+  const other = item({ id: "other", date: "2027-03-20", budget: 300 });
+  const r = whatIf(plan([trip, other]), trip, "2027-06-01", 1200);
+
+  assert.equal(r.moved, true);
+  assert.equal(r.costChanged, false);
+  assert.equal(r.from.before.count, 2);
+  assert.equal(r.from.after.count, 1);
+  assert.equal(r.from.before.planned, 1500);
+  assert.equal(r.from.after.planned, 300);
+  assert.equal(r.to.before.count, 0);
+  assert.equal(r.to.after.count, 1);
+  assert.equal(r.to.after.planned, 1200);
+  // Moving money around the year does not change what the year costs.
+  assert.equal(r.yearPlanned.before, 1500);
+  assert.equal(r.yearPlanned.after, 1500);
+});
+
+test("staying in the month reports one month, not two", () => {
+  const trip = item({ id: "trip", budget: 100 });
+  const r = whatIf(plan([trip]), trip, "2027-03-20", 250);
+  assert.equal(r.from, null);
+  assert.equal(r.costChanged, true);
+  assert.equal(r.yearPlanned.after, 250);
+  assert.equal(r.to.after.planned, 250);
+});
+
+test("it names what is already on the day and what else is major that month", () => {
+  const trip = item({ id: "trip" });
+  const wedding = item({ id: "wedding", date: "2027-06-01" });
+  const exam = item({ id: "exam", date: "2027-06-20", weight: "major" });
+  const r = whatIf(plan([trip, wedding, exam]), trip, "2027-06-01", 0);
+
+  assert.deepEqual(r.clashes.map((i) => i.id), ["wedding"]);
+  assert.deepEqual(r.majors.map((i) => i.id), ["exam"]);
+  // The plan being moved is never reported as clashing with itself.
+  assert.equal(r.clashes.some((i) => i.id === "trip"), false);
+});
+
+test("a monthly budget line does not follow the plan out of its month", () => {
+  const trip = item({ id: "trip", budget: 400 });
+  const march = {
+    id: "b1", name: "", month: 3, note: "", createdAt: "", updatedAt: "",
+    income: [{ id: "in", label: "Pay", expected: 500, received: 0 }],
+    lines: [{ id: "l1", label: "Trip", planned: 0, actual: 0, done: false, itemId: "trip" }],
+  };
+
+  const stays = whatIf(plan([trip], [march]), trip, "2027-03-20", 400);
+  assert.equal(stays.budgets[0].strandedIn, null);
+
+  const leaves = whatIf(plan([trip], [march]), trip, "2027-06-01", 700);
+  assert.equal(leaves.budgets[0].strandedIn, 3);
+  // The line reports the item's figures, so raising the budget raises the line.
+  assert.equal(leaves.budgets[0].plannedBefore, 400);
+  assert.equal(leaves.budgets[0].plannedAfter, 700);
+  assert.equal(leaves.budgets[0].headroomAfter, -200);
+});
