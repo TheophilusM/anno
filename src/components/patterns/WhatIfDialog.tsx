@@ -12,10 +12,10 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { format } from "date-fns";
+import { endOfMonth, format } from "date-fns";
 import { Check, TriangleAlert, X } from "lucide-react";
 import type { Item, YearPlan } from "@/lib/types";
-import { whatIf, type MonthView } from "@/lib/whatif";
+import { movedTasks, whatIf, type MonthView } from "@/lib/whatif";
 import { day, money, MONTHS_LONG } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Button, Input, Label } from "@/components/ui/primitives";
@@ -54,9 +54,11 @@ export function WhatIfDialog({
   plan: YearPlan;
   item: Item;
   onClose: () => void;
-  onApply: (date: string, budget: number) => void;
+  onApply: (patch: Pick<Item, "date" | "end" | "budget" | "checklist">) => Promise<void>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [shift, setShift] = useState(false);
+  const [error, setError] = useState("");
   const [date, setDate] = useState(item.date);
   const [budget, setBudget] = useState(String(item.budget || ""));
 
@@ -64,6 +66,8 @@ export function WhatIfDialog({
     const el = dialog.current;
     if (!el) return;
     if (open && !el.open) {
+      setShift(false);
+      setError("");
       setDate(item.date);
       setBudget(String(item.budget || ""));
       el.showModal();
@@ -71,8 +75,9 @@ export function WhatIfDialog({
     if (!open && el.open) el.close();
   }, [open, item]);
 
-  const first = `${plan.year}-01-01`;
-  const last = `${plan.year}-12-31`;
+  const monthly = item.repeat === "monthly";
+  const first = monthly ? item.date.slice(0, 8) + "01" : `${plan.year}-01-01`;
+  const last = monthly ? format(endOfMonth(day(item.date)), "yyyy-MM-dd") : `${plan.year}-12-31`;
   const inYear = date >= first && date <= last;
   const amount = Number(budget) || 0;
 
@@ -82,11 +87,13 @@ export function WhatIfDialog({
   );
 
   const changed = !!result && (result.moved || result.costChanged);
+  const adjust = result?.moved && item.checklist.some((c) => !c.done && c.due);
+  const checklist = adjust && shift ? movedTasks(item, date) : item.checklist;
 
   return (
     <dialog
       ref={dialog}
-      data-modal-open
+      data-modal-open={open || undefined}
       aria-labelledby="whatif-title"
       className="fixed inset-0 mx-auto mt-auto mb-0 w-full max-w-[560px] rounded-t-2xl border border-border bg-card p-0 text-foreground shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm sm:my-auto sm:rounded-2xl"
       onCancel={(e) => { e.preventDefault(); onClose(); }}
@@ -96,7 +103,11 @@ export function WhatIfDialog({
         className="yp-rise flex max-h-[85dvh] flex-col"
         onSubmit={(e) => {
           e.preventDefault();
-          if (changed) onApply(date, amount);
+          if (changed) {
+            void onApply({ date, budget: amount, end: result.end, checklist }).then(onClose).catch((err) =>
+              setError(err instanceof Error ? err.message : "Could not move the plan."),
+            );
+          }
         }}
       >
         <div className="flex items-center justify-between border-b border-border px-5 py-3">
@@ -124,10 +135,10 @@ export function WhatIfDialog({
             </div>
           </div>
 
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           {!inYear ? (
             <p className="text-[13px] text-muted-foreground">
-              Pick a day inside {plan.year}. Moving a plan to another year is a real move,
-              not a what-if, so it stays on Edit.
+              {monthly ? "Keep a monthly occurrence in its own month." : `Choose a date in ${plan.year}. Use Edit to move to another year.`}
             </p>
           ) : !changed ? (
             <p className="text-[13px] text-muted-foreground">
@@ -160,9 +171,24 @@ export function WhatIfDialog({
                 </p>
               )}
 
+              {adjust && (
+                <div className="space-y-2 text-[13px]">
+                  <label className="flex items-center gap-2 font-medium">
+                    <input type="checkbox" checked={shift} onChange={(e) => setShift(e.target.checked)} />
+                    Move open task deadlines with this plan
+                  </label>
+                  {checklist.filter((c) => c.due && !c.done).map((c) => (
+                    <div key={c.id} className="flex justify-between gap-2 text-muted-foreground">
+                      <span className="truncate">{c.text}</span>
+                      <span className="shrink-0">{format(day(c.due!), "d MMM yyyy")}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               {!!result.clashes.length && (
                 <Note tone="warn">
-                  {format(day(date), "d MMMM")} already has {list(result.clashes.map((i) => i.title))}.
+                  These dates overlap with {list(result.clashes.map((i) => i.title))}.
                 </Note>
               )}
 

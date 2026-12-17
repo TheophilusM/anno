@@ -105,6 +105,13 @@ export const FAQ: Section[] = [
         ],
       },
       {
+        q: "Can I try a different date before I commit?",
+        a: [
+          "Open a dated plan and choose What if. Try a different day or amount to see the effect on the months, budgets and other plans that overlap those dates. A trip keeps its length.",
+          "You can also move open task deadlines by the same number of days. Leave that option off for fixed deadlines. Completed tasks keep their original dates. Nothing changes until you choose Apply.",
+        ],
+      },
+      {
         q: "What is an item?",
         a: [
           "One plan, such as a birthday, a trip or a bill. Give it a name and a date, or tick Someday to decide later. Undated plans appear under Someday and in Everything. They need a date before they can repeat, sync to Calendar or be shared. Add a time for an appointment or an end date for a trip. You can fill in people, costs and notes later.",

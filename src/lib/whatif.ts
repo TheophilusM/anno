@@ -45,7 +45,7 @@ export type WhatIf = {
   from: { before: MonthView; after: MonthView } | null;
   to: { before: MonthView; after: MonthView };
   yearPlanned: { before: number; after: number };
-  /** Already on the day it would land on. */
+  /** Other plans touching any day in the proposed window. */
   clashes: Item[];
   /** Majors already in the month it would land in. */
   majors: Item[];
@@ -61,6 +61,13 @@ export function proposed(item: Item, date: string, budget: number): Item {
     end: item.end ? formatISO(addDays(day(date), span), { representation: "date" }) : null,
     budget,
   };
+}
+
+export function movedTasks(item: Item, date: string) {
+  const days = differenceInCalendarDays(day(date), day(item.date));
+  return item.checklist.map((task) => task.done || !task.due ? task : {
+    ...task, due: formatISO(addDays(day(task.due), days), { representation: "date" }),
+  });
 }
 
 function view(months: ReturnType<typeof monthsOf>, index: number): MonthView {
@@ -108,10 +115,8 @@ export function whatIf(plan: YearPlan, item: Item, date: string, budget: number)
       before: plan.items.reduce((sum, i) => sum + i.budget, 0),
       after: after.reduce((sum, i) => sum + i.budget, 0),
     },
-    clashes: after.filter((i) => i.id !== item.id && i.date === date),
-    majors: after.filter(
-      (i) => i.id !== item.id && i.weight === "major" && i.date.slice(0, 7) === date.slice(0, 7),
-    ),
+    clashes: after.filter((i) => i.id !== item.id && i.date && i.date <= (next.end ?? date) && (i.end ?? i.date) >= date),
+    majors: monthsAfter[goesTo]!.active.filter((i) => i.id !== item.id && i.weight === "major"),
     budgets,
   };
 }

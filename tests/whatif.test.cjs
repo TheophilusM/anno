@@ -7,7 +7,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const load = require("./load.cjs");
-const { whatIf, proposed } = load("lib/whatif");
+const { whatIf, proposed, movedTasks } = load("lib/whatif");
 
 function item(over) {
   return {
@@ -69,6 +69,24 @@ test("it names what is already on the day and what else is major that month", ()
   assert.deepEqual(r.majors.map((i) => i.id), ["exam"]);
   // The plan being moved is never reported as clashing with itself.
   assert.equal(r.clashes.some((i) => i.id === "trip"), false);
+});
+
+test("a trip can overlap a plan that started earlier or starts during the trip", () => {
+  const trip = item({ id: "trip", end: "2027-03-17" });
+  const long = item({ id: "course", date: "2027-05-30", end: "2027-06-02", weight: "major" });
+  const other = item({ id: "exam", date: "2027-06-08" });
+  const later = item({ id: "next", date: "2027-06-09" });
+  const result = whatIf(plan([trip, long, other, later]), trip, "2027-06-01", 20);
+  assert.deepEqual(result.clashes.map((i) => i.id), ["course", "exam"]);
+  assert.deepEqual(result.majors.map((i) => i.id), ["course"]);
+  assert.equal(result.end, "2027-06-08");
+});
+
+test("moving preparation preserves lead time and leaves completed tasks alone", () => {
+  const trip = item({ id: "trip", checklist: [{ due: "2027-03-03" }, { due: "2027-02-05", done: true }, {}] });
+  const tasks = movedTasks(trip, "2027-06-01");
+  assert.deepEqual(tasks.map((c) => c.due), ["2027-05-25", "2027-02-05", undefined]);
+  assert.equal(trip.checklist[0].due, "2027-03-03");
 });
 
 test("a monthly budget line does not follow the plan out of its month", () => {

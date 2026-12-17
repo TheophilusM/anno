@@ -536,23 +536,11 @@ function ItemPage() {
       </div>
 
       <WhatIfDialog
-
         open={asking}
-
         plan={plan}
-
         item={item}
-
         onClose={() => setAsking(false)}
-
-        onApply={(date, budget) => {
-
-          setAsking(false);
-
-          void patchItem(item.id, { date, budget });
-
-        }}
-
+        onApply={(patch) => patchItem(item.id, patch)}
       />
 
       <ItemDialog open={editing} editing={item} onClose={() => setEditing(false)} />
