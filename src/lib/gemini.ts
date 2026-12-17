@@ -317,7 +317,14 @@ export async function ask(
     const responses: Part[] = [];
     for (const call of calls) {
       const result = await run(call);
-      if (!result.ok) return { say: result.detail, calls: made };
+      /*
+       * A refusal with no reason attached used to return say: undefined, and
+       * an undefined answer draws an empty bubble: the panel looked like it
+       * had simply stopped. Whatever else happens, the turn says something.
+       */
+      if (!result.ok) {
+        return { say: result.detail || "That did not work, and no reason came back.", calls: made };
+      }
       made.push(call);
       responses.push({ functionResponse: { name: call.name, response: result } });
     }

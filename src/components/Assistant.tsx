@@ -199,7 +199,7 @@ export function Assistant() {
           remind: typeof a.remind === "string" && a.remind ? a.remind : "none",
         };
         const parsed = parseImport(JSON.stringify(draft));
-        if (!parsed.ok) return { ok: false, detail: parsed.problems[0]!.message };
+        if (!parsed.ok) return { ok: false, detail: parsed.problems[0]?.message || "That plan did not make sense." };
         const target = Number(a.date.slice(0, 4));
         if (target !== year && !(await confirm({
           title: "Add this to another year?",
@@ -247,7 +247,7 @@ export function Assistant() {
 
         if (!Object.keys(patch).length) return { ok: false, detail: "Nothing to change." };
         const parsed = parseImport(JSON.stringify({ ...patch, id }), undefined, [existing]);
-        if (!parsed.ok) return { ok: false, detail: parsed.problems[0]!.message };
+        if (!parsed.ok) return { ok: false, detail: parsed.problems[0]?.message || "That plan did not make sense." };
         if (!(await confirm({
           title: `Update ${existing.title}?`,
           // A list, rather than the newline-joined blob window.confirm forced.
@@ -367,7 +367,11 @@ export function Assistant() {
           forgetForSession(sub, "gemini");
           setPassError(message);
           setNeedsPass(true);
-        } else setError(message);
+        } else {
+          // An Error carrying an empty message draws no banner at all.
+          console.error("Ask Anno failed", e);
+          setError(message || "That did not work.");
+        }
       } finally {
         setThinking(false);
       }
@@ -704,7 +708,7 @@ export function Assistant() {
                 onClick={() => picker.current?.click()}
                 aria-label="Attach a picture"
                 disabled={thinking || shots.length >= 3}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-card text-primary transition-colors hover:bg-muted disabled:opacity-40"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
               >
                 <Paperclip size={16} />
               </button>
@@ -718,7 +722,7 @@ export function Assistant() {
                     else localStorage.removeItem(MODEL_KEY);
                   }}
                   aria-label="Model"
-                  className="h-10 max-w-[9.5rem] shrink-0 rounded-lg border border-primary/20 bg-card px-2 text-[11.5px] text-muted-foreground outline-none"
+                  className="h-9 max-w-[9.5rem] shrink-0 cursor-pointer rounded-lg border-0 bg-transparent px-1.5 text-[12px] text-muted-foreground outline-none hover:text-foreground"
                 >
                   <option value="">Default</option>
                   {choices.map((m) => (
@@ -742,9 +746,7 @@ export function Assistant() {
                   })}
                 </div>
               ) : (
-                <span className="hidden min-w-0 flex-1 truncate text-[11.5px] text-muted-foreground/60 sm:block">
-                  Enter sends. Shift and Enter for a new line.
-                </span>
+                <span className="flex-1" />
               )}
 
               {dictationAvailable() && (
@@ -762,7 +764,6 @@ export function Assistant() {
                   {listening ? <Square size={15} /> : <Mic size={17} />}
                 </button>
               )}
-              <span className="flex-1 sm:hidden" />
               <button
                 type="submit"
                 disabled={!draft.trim() || thinking}
