@@ -190,6 +190,15 @@ export async function readRevision(owner: string, base: string, selected: DriveR
   return { version, text: await res.text() };
 }
 
+export async function checkVersion(owner: string, base: string) {
+  const id = base.slice(0, base.indexOf(":"));
+  const current = await call(owner, `${API}/files/${id}?fields=id,version,trashed`, {}, true, true);
+  if (current.status === 404) throw new YearConflict();
+  const file = await current.json();
+  if (file.trashed || revision(file) !== base) throw new YearConflict();
+  return { id, etag: current.headers.get("ETag") };
+}
+
 export async function writeYear(owner: string, plan: YearPlan, base: string | null): Promise<string> {
   const payload = JSON.stringify(plan, null, 2);
 
@@ -204,13 +213,7 @@ export async function writeYear(owner: string, plan: YearPlan, base: string | nu
      * authority, and its validator goes up with the write where Drive
      * exposes one to the browser.
      */
-    const id = base.slice(0, base.indexOf(":"));
-    const current = await call(owner, `${API}/files/${id}?fields=id,version,trashed`, {}, true, true);
-    if (current.status === 404) throw new YearConflict();
-    const file = await current.json();
-    if (file.trashed || revision(file) !== base) throw new YearConflict();
-
-    const etag = current.headers.get("ETag");
+    const { id, etag } = await checkVersion(owner, base);
     const saved = await call(owner, `${UPLOAD}/files/${id}?uploadType=media&fields=id,version`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json", ...(etag ? { "If-Match": etag } : {}) },

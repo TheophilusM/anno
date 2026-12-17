@@ -122,7 +122,7 @@ const ADD = "add";
 export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const { account, year, years, openYear, signOut, refresh, sync, error, saveNow, recoverDrive, mode } = usePlan();
-  const { undoLabel, undoRemoval, dismissUndo, calendarBusy, shareBusy } = usePlan();
+  const { undoLabel, undoChange, undoBusy, dismissUndo, calendarBusy, shareBusy } = usePlan();
   const [wide, setWide] = useState(true);
   const [addYear, setAddYear] = useState(false);
 
@@ -138,7 +138,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const active = (href: string) => (href === "/" ? path === "/" || path === "/year" : path.startsWith(href));
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-background">
+    <div inert={undoBusy} className="flex h-dvh overflow-hidden bg-background">
       <aside
         className={cn(
           "hidden shrink-0 flex-col bg-sidebar transition-[width] duration-200 lg:flex",
@@ -288,8 +288,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
         {undoLabel && (
           <div role="status" className="flex items-center gap-3 border-b border-border bg-primary-soft px-4 py-2 text-[13px]">
-            <span className="min-w-0 flex-1">{undoLabel}</span>
-            <button disabled={calendarBusy || shareBusy} onClick={undoRemoval}
+            <span className="min-w-0 flex-1">{undoBusy ? "Restoring both years..." : undoLabel}</span>
+            <button disabled={calendarBusy || shareBusy || undoBusy || sync === "conflict"} onClick={() => void undoChange()}
               className="rounded-lg bg-primary px-4 py-2 font-semibold text-white disabled:opacity-50">Undo</button>
             <button onClick={dismissUndo} className="py-2 text-muted-foreground hover:text-foreground">Dismiss</button>
           </div>

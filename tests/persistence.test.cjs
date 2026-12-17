@@ -251,3 +251,20 @@ test("earlier repeat sources must load, future failures warn and a draft opens o
   assert.equal(result.incomplete, true);
   assert.equal(result.file.dirty, true);
 });
+
+test("undo a cross-year move only when both saved files still match", async () => {
+  const { openFile, writeLocal, restoreMove } = load("lib/year-storage");
+  const source = (await openFile(device, 2027)).file;
+  const destination = (await openFile(device, 2028)).file;
+  const original = { ...source.plan, items: [{ id: "trip", date: "2027-12-15" }] };
+  const before = destination.plan;
+  destination.plan = { ...before, items: [{ id: "trip", date: "2028-01-10" }] };
+  writeLocal(source);
+  writeLocal(destination);
+  await assert.rejects(restoreMove(destination, original, "wrong", before, () => {}), /changed/);
+  await assert.rejects(restoreMove({ ...destination, version: "wrong" }, original, source.version, before, () => {}), /changed/);
+  assert.equal((await openFile(device, 2027)).file.plan.items.length, 0);
+  await restoreMove(destination, original, source.version, before, () => {});
+  assert.equal((await openFile(device, 2027)).file.plan.items[0].date, "2027-12-15");
+  assert.equal((await openFile(device, 2028)).file.plan.items.length, 0);
+});

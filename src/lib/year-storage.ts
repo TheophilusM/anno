@@ -155,6 +155,30 @@ export async function openFile(home: Home, y: number, ignoreDraft = false, previ
   return { file, years, others, incomplete };
 }
 
+export async function restoreMove(file: YearFile, original: YearPlan, version: string | null, before: YearPlan, check: () => void) {
+  const { home } = file;
+  const target = await openFile(home, original.year);
+  if (target.file.version !== version || target.file.dirty || file.dirty || readDraft(home, before.year)) {
+    throw new drive.YearConflict();
+  }
+  if (home.mode === "drive" && file.version) await drive.checkVersion(home.owner, file.version);
+  else if (readLocal(home, before.year).version !== file.version) throw new drive.YearConflict();
+  check();
+  // Put the plan back before removing the moved copy. Never lose both on a failed write.
+  target.file.plan = { ...original, updatedAt: new Date().toISOString() };
+  target.file.dirty = true;
+  await saveFile(target.file);
+  try {
+    check();
+    await saveFile({ home, version: file.version, plan: before, dirty: true });
+  } catch {
+    throw new Error(`Restored ${original.year}. Refresh and check ${before.year} for a second copy.`);
+  }
+  target.others = target.others.map((p) => p.year === before.year ? before : p);
+  target.file.snapshots?.delete(before.year);
+  return target;
+}
+
 export function writeLocal(file: YearFile) {
   const key = `${prefix(file.home)}.${file.plan.year}`;
   if (localStorage.getItem(key) !== file.version) throw new drive.YearConflict();

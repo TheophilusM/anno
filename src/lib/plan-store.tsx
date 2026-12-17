@@ -24,13 +24,13 @@ import * as drive from "./drive";
 import { setCurrency } from "./format";
 import * as calendar from "./calendar";
 import * as share from "./share";
-import { restoreRemoval, type Removal } from "./undo";
+import { rememberChange, remainingChanges, restoreChange, type Change } from "./undo";
 import * as budgetLib from "./budget";
 import {
   updateOccurrence, updateSeries, endSeries as stopRepeating, skipOccurrence, skipKey, expandMonthly,
 } from "./repeat";
 import {
-  clearDraft, defaultYear, keepDraft, lastYear, openFile, rememberYear,
+  clearDraft, defaultYear, keepDraft, lastYear, openFile, rememberYear, restoreMove,
   saveFile, thisYear, writeLocal, type Home, type YearFile,
 } from "./year-storage";
 import { seedYear } from "./seed";
@@ -63,7 +63,8 @@ type Store = {
   visitYear: (year: number) => Promise<boolean>;
   plan: YearPlan;
   undoLabel: string | null;
-  undoRemoval: () => void;
+  undoChange: () => Promise<void>;
+  undoBusy: boolean;
   dismissUndo: () => void;
   sync: Sync;
   lastSaved: Date | null;
@@ -153,7 +154,8 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
    * year kept in rand. Idempotent, which is what makes it safe during render.
    */
   setCurrency(plan.currency);
-  const [removal, setRemoval] = useState<Removal | null>(null);
+  const [history, setHistory] = useState<Change[]>([]);
+  const [undoBusy, setUndoBusy] = useState(false);
   const [sync, setSync] = useState<Sync>("idle");
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -230,10 +232,11 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     return writing.current;
   }, [failed, saved]);
 
-  const commit = useCallback((next: YearPlan, removed?: string) => {
+  const commit = useCallback((next: YearPlan, label?: string, group?: string) => {
     const file = active.current;
     if (!file || file.plan.year !== next.year) return;
-    setRemoval(removed ? { before: file.plan, after: next, label: removed } : null);
+    const before = file.plan;
+    setHistory((past) => label ? rememberChange(past, { before, after: next, label, group }) : []);
     file.plan = next;
     file.dirty = true;
     setPlan(next);
@@ -260,13 +263,6 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     timer.current = setTimeout(() => void saveNow(), 900);
   }, [failed, saveNow, saved]);
 
-  const undoRemoval = useCallback(() => {
-    const file = currentFile();
-    if (!file || !removal || busy.current) return;
-    const previous = restoreRemoval(removal, file.plan);
-    if (previous) commit(previous);
-  }, [commit, currentFile, removal]);
-
   const replacePlan = useCallback((next: YearPlan) => {
     const file = currentFile();
     if (!file || file.plan !== plan || file.dirty || busy.current || writing.current) {
@@ -282,17 +278,18 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     });
   }, [year, plan, commit, currentFile]);
 
-  const mutateBudgets = useCallback((fn: (budgets: Budget[]) => Budget[], removed?: string) => {
+  const mutateBudgets = useCallback((fn: (budgets: Budget[]) => Budget[], label?: string, group?: string) => {
     const current = currentFile()?.plan;
     if (!current) return;
-    commit({ ...current, budgets: fn(current.budgets ?? []), updatedAt: new Date().toISOString() }, removed);
+    commit({ ...current, budgets: fn(current.budgets ?? []), updatedAt: new Date().toISOString() }, label, group);
   }, [commit, currentFile]);
 
   const mutate = useCallback((
     fn: (items: Item[]) => Item[],
     budgets?: (current: Budget[]) => Budget[],
     skip?: string,
-    removed?: string,
+    label?: string,
+    group?: string,
   ) => {
     const current = currentFile()?.plan;
     if (!current) return;
@@ -303,7 +300,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       items: expandMonthly(fn(current.items), skipped),
       budgets: budgets ? budgets(current.budgets ?? []) : current.budgets,
       updatedAt: new Date().toISOString(),
-    }, removed);
+    }, label, group);
   }, [commit, currentFile]);
 
   useEffect(() => {
@@ -318,7 +315,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     const y = file.plan.year;
     rememberYear(file.home, y);
     active.current = file;
-    setRemoval(null);
+    setHistory([]);
     setPlan(file.plan);
     setOtherYears(others);
     setIncomplete(incomplete);
@@ -329,6 +326,34 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     setLastSaved(null);
     if (file.dirty) commit(file.plan);
   }, [commit, offer]);
+
+  const undoChange = useCallback(async () => {
+    const file = currentFile();
+    const change = history.at(-1);
+    if (!file || !change || busy.current || undoBusy) return;
+    const previous = restoreChange(change, file.plan);
+    if (!previous) return;
+    const request = ++opening.current;
+    if (!change.move) {
+      commit(previous);
+      setHistory(remainingChanges(history, previous));
+      return;
+    }
+    const check = () => {
+      if (request !== opening.current || file.plan !== change.after || busy.current) throw new drive.YearConflict();
+    };
+    setUndoBusy(true);
+    try {
+      const target = await restoreMove(file, change.move.original, change.move.version, previous, check);
+      check();
+      show(target);
+    } catch (e) {
+      setError(e instanceof drive.YearConflict ? "One of the years changed. Refresh and check both years before moving this plan." :
+        e instanceof Error ? e.message : "Could not undo this move.");
+    } finally {
+      setUndoBusy(false);
+    }
+  }, [commit, currentFile, history, show, undoBusy]);
 
   const switchYear = useCallback(async (y: number, append?: Item) => {
     const source = currentFile();
@@ -397,6 +422,8 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     if (request === opening.current) {
       target.others = target.others.map((p) => p.year === plan.year ? source.plan : p);
       show(target);
+      setHistory([{ before: base, after: target.file.plan, label: `Moved from ${plan.year} to ${y}`,
+        move: { original: plan, version: source.version } }]);
     }
   }, [commit, plan, saveNow, show, currentFile]);
 
@@ -530,7 +557,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     if (file.home.mode === "drive") auth.signOut();
     localStorage.removeItem(LOCAL_MODE);
     setAccount(null);
-    setRemoval(null);
+    setHistory([]);
     setPlan(emptyYear(defaultYear));
     setOtherYears([]);
     setPeople([]);
@@ -593,7 +620,9 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       }
       const removed = patch.expenses && patch.expenses.length < (item.expenses?.length ?? 0);
       mutate((items) => items.map((i) => i.id === id ? updateOccurrence(i, patch) : i),
-        undefined, undefined, removed ? "Expense removed" : undefined);
+        undefined, undefined, removed ? "Expense removed" :
+          patch.date !== undefined && patch.date !== item.date ? "Plan date changed" :
+          patch.paymentDue !== undefined ? "Payment date changed" : "Plan updated");
     },
     [mutate, plan, year, transferItem],
   );
@@ -614,13 +643,13 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       if (patch.date && Number(patch.date.slice(0, 4)) !== year) {
         throw new Error("Recurring plans can only move within their year.");
       }
-      mutate((items) => updateSeries(items, id, patch, linked));
+      mutate((items) => updateSeries(items, id, patch, linked), undefined, undefined, "Repeat updated");
     },
     [mutate, linked, year],
   );
 
   const endSeries = useCallback(
-    (id: string) => mutate((items) => stopRepeating(items, id, linked)),
+    (id: string) => mutate((items) => stopRepeating(items, id, linked), undefined, undefined, "Repeat ended"),
     [mutate, linked],
   );
 
@@ -650,7 +679,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
         ...i,
         updatedAt: new Date().toISOString(),
         checklist: i.checklist.map((c) => c.id === entryId ? { ...c, due } : c),
-      })),
+      }), undefined, undefined, "Task deadline changed"),
     [mutate],
   );
 
@@ -668,7 +697,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
                 ),
               },
         ),
-      ),
+      undefined, undefined, "Task status changed"),
     [mutate],
   );
 
@@ -680,7 +709,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
             ? i
             : { ...i, updatedAt: new Date().toISOString(), checklist: [...i.checklist, { id: newId("c"), text, done: false }] },
         ),
-      ),
+      undefined, undefined, "Task added"),
     [mutate],
   );
 
@@ -690,7 +719,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
         ...i,
         updatedAt: new Date().toISOString(),
         checklist: i.checklist.map((c) => c.id === entryId ? { ...c, text } : c),
-      })),
+      }), undefined, undefined, "Task renamed"),
     [mutate],
   );
 
@@ -806,7 +835,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
 
   const patchBudget = useCallback(
     (id: string, patch: Partial<Budget>) =>
-      mutateBudgets((bs) => bs.map((b) => (b.id === id ? touch({ ...b, ...patch }) : b))),
+      mutateBudgets((bs) => bs.map((b) => (b.id === id ? touch({ ...b, ...patch }) : b)), "Budget updated", `budget:${id}:${Object.keys(patch)}`),
     [mutateBudgets],
   );
 
@@ -834,7 +863,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
               })
             : b,
         ),
-      ),
+      "Budget line updated", `line:${lineId}:${Object.keys(patch)}`),
     [mutateBudgets],
   );
 
@@ -867,7 +896,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
               })
             : b,
         ),
-      ),
+      "Income updated", `income:${lineId}:${Object.keys(patch)}`),
     [mutateBudgets],
   );
 
@@ -1023,7 +1052,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   const setCurrencyCode = useCallback(
     (code: string) => {
       setCurrency(code);
-      commit({ ...plan, currency: code, updatedAt: new Date().toISOString() });
+      commit({ ...plan, currency: code, updatedAt: new Date().toISOString() }, "Currency changed");
     },
     [commit, plan],
   );
@@ -1038,9 +1067,10 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       otherYears,
       incomplete,
       visitYear: switchYear,
-      undoLabel: removal?.label ?? null,
-      undoRemoval,
-      dismissUndo: () => setRemoval(null),
+      undoLabel: history.at(-1)?.label ?? null,
+      undoChange,
+      undoBusy,
+      dismissUndo: () => setHistory([]),
       plan,
       sync,
       lastSaved,
@@ -1101,7 +1131,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       copyShared,
     }),
     [
-      status, mode, account, year, years, otherYears, incomplete, switchYear, removal, undoRemoval, plan, sync, lastSaved, error,
+      status, mode, account, year, years, otherYears, incomplete, switchYear, history, undoChange, undoBusy, plan, sync, lastSaved, error,
       calendarBusy, calendarNote, people, sharedWithMe, shareBusy, shareNote,
       signIn, resume, startDemo, startLocal, replacePlan, listVersions, readVersion, recoverDrive, signOut, openYear, refresh, saveNow, setCurrencyCode,
       patchSeries, endSeries, setTaskDue,
