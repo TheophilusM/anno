@@ -22,7 +22,16 @@ import { CATEGORY_KEYS, KIND_KEYS, WEIGHT_KEYS, type Item } from "./types";
 import { REMINDERS } from "./reminders";
 
 const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
-export const DEFAULT_MODEL = "gemini-2.5-flash";
+/*
+ * A starting guess, not a promise. gemini-2.5-flash was retired under a key
+ * that still worked, and the replacement Google named in that error is already
+ * a routing target for something else. Hardcoding the next name just buys a
+ * few months before the same failure. So when the API rejects this one, ask
+ * the API what it actually has instead of shipping another guess.
+ */
+export const DEFAULT_MODEL = "gemini-3.5-flash-lite";
+
+let resolved: string | null = null;
 
 export type ToolName = "create_item" | "update_item" | "delete_item";
 
@@ -233,7 +242,6 @@ export async function ask(
   },
   run: (call: ToolCall) => Promise<{ ok: boolean; detail: string }>,
 ): Promise<Outcome> {
-  const model = opts.model ?? DEFAULT_MODEL;
   const today = new Date().toISOString().slice(0, 10);
 
   const contents = toContents([...opts.history, { role: "user", text: opts.said }]);
@@ -245,7 +253,7 @@ export async function ask(
     generationConfig: { temperature: 0.2, maxOutputTokens: 900 },
   };
 
-  let body = await post(opts.apiKey, model, { ...base, contents });
+  let body = await send(opts.apiKey, { ...base, contents }, opts.model);
   const made: ToolCall[] = [];
 
   // Two rounds is enough for "add these three things" and stops a loop dead.
@@ -270,7 +278,7 @@ export async function ask(
 
     contents.push({ role: "model", parts: calls.map((c) => ({ functionCall: { name: c.name, args: c.args } })) });
     contents.push({ role: "user", parts: responses });
-    body = await post(opts.apiKey, model, { ...base, contents });
+    body = await send(opts.apiKey, { ...base, contents }, opts.model);
   }
 
   const say = ((body?.candidates?.[0]?.content?.parts ?? []) as Part[])
@@ -282,10 +290,52 @@ export async function ask(
   return { say: say || (made.length ? "Done." : "I did not catch that."), calls: made };
 }
 
+function retired(e: unknown): boolean {
+  return (
+    e instanceof GeminiError &&
+    (e.status === 404 || /no longer available|not found|not supported/i.test(e.message))
+  );
+}
+
+/* Newer wins, and a full flash beats a lite one at the same version. */
+function rank(name: string): number {
+  const version = Number(/gemini-(\d+(?:\.\d+)?)/.exec(name)?.[1] ?? 0);
+  return version * 10 + (/lite/i.test(name) ? 0 : 1);
+}
+
+async function available(apiKey: string): Promise<string[]> {
+  const res = await fetch(`${ENDPOINT}?pageSize=200`, { headers: { "x-goog-api-key": apiKey } });
+  if (!res.ok) return [];
+  const body = (await res.json()) as {
+    models?: { name?: string; supportedGenerationMethods?: string[] }[];
+  };
+  return (body.models ?? [])
+    .filter((m) => (m.supportedGenerationMethods ?? []).includes("generateContent"))
+    .map((m) => String(m.name ?? "").replace(/^models\//, ""))
+    // Flash only: the assistant is a short tool-calling turn, not an essay, and
+    // the preview and speciality models are not worth falling back onto.
+    .filter((n) => /flash/i.test(n) && !/preview|exp|thinking|image|audio|tts|embedding/i.test(n))
+    .sort((a, b) => rank(b) - rank(a));
+}
+
+/** post, but surviving the day the model name goes away. */
+async function send(apiKey: string, payload: unknown, explicit?: string) {
+  const model = explicit ?? resolved ?? DEFAULT_MODEL;
+  try {
+    return await post(apiKey, model, payload);
+  } catch (e) {
+    if (explicit || !retired(e)) throw e;
+    const found = (await available(apiKey))[0];
+    if (!found || found === model) throw e;
+    resolved = found;
+    return post(apiKey, found, payload);
+  }
+}
+
 /** A cheap call that proves a key works before it is saved. */
-export async function verifyKey(apiKey: string, model = DEFAULT_MODEL): Promise<void> {
-  await post(apiKey, model, {
+export async function verifyKey(apiKey: string, model?: string): Promise<void> {
+  await send(apiKey, {
     contents: [{ role: "user", parts: [{ text: "Reply with the word ok." }] }],
     generationConfig: { maxOutputTokens: 5 },
-  });
+  }, model);
 }
