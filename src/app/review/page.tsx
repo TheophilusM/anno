@@ -191,7 +191,7 @@ export default function ReviewPage() {
       <Card>
         <CardHead
           title="Month by month"
-          subtitle={busiest.total ? `${MONTHS_LONG[busiest.month]} was the fullest, with ${busiest.total}` : undefined}
+          subtitle={busiest.total > 1 ? `${MONTHS_LONG[busiest.month]} was the fullest, with ${busiest.total}` : undefined}
         />
         <div className="overflow-x-auto">
           <table className="w-full text-[13px]">
@@ -240,7 +240,7 @@ export default function ReviewPage() {
               </span>
               {!!(planned || spent) && (
                 <span className="w-28 shrink-0 text-right text-xs tabular-nums text-muted-foreground sm:w-40">
-                  {money(spent)} of {money(planned)}
+                  {money(spent, true)} of {money(planned, true)}
                 </span>
               )}
             </li>

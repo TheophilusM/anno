@@ -238,6 +238,7 @@ export function ItemDialog({
                 <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-muted-foreground hover:text-primary">
                   <input
                     type="checkbox"
+                    aria-label="Someday, no date yet"
                     className="size-3.5 cursor-pointer accent-primary"
                     checked={noDate}
                     onChange={(e) => set("date", e.target.checked ? "" : firstDay)}
