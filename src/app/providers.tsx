@@ -28,7 +28,8 @@ function Booting() {
 
 /* Pages anybody may read without signing in. Asking somebody to hand over
  * Google access to find out what happens to their data is backwards. */
-const OPEN = ["/faq"];
+/* Both are linked from the sign-in gate itself, so gating them is a dead end. */
+const OPEN = ["/faq", "/privacy"];
 
 function Gate({ children }: { children: React.ReactNode }) {
   const { status } = usePlan();
