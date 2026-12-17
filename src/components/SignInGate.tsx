@@ -12,6 +12,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, HardDrive, LockKeyhole } from "lucide-react";
 import { AnnoMark } from "@/components/AnnoMark";
+import { keepingSession, setKeepSession } from "@/lib/google-auth";
 import { usePlan } from "@/lib/plan-store";
 import { cn } from "@/lib/utils";
 
@@ -28,6 +29,8 @@ function GoogleMark() {
 
 export function SignInGate() {
   const { signIn, resume, knownAccount, startDemo, startLocal, googleConfigured, error } = usePlan();
+  /* Read once, not on every render: it only changes from the box below. */
+  const [keep, setKeep] = useState(() => keepingSession());
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
 
@@ -88,6 +91,23 @@ export function SignInGate() {
               )}>
                 {knownAccount ? "Use a different account" : <><GoogleMark /> {busy ? "Connecting..." : "Continue with Google"}</>}
               </button>
+            )}
+            {googleConfigured && (
+              <label className="flex cursor-pointer items-start gap-2.5 px-1 text-[12.5px] leading-relaxed text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={keep}
+                  onChange={(e) => {
+                    setKeep(e.target.checked);
+                    setKeepSession(e.target.checked);
+                  }}
+                  className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-primary"
+                />
+                <span>
+                  Stay signed in while this tab is open. Saves a click when you reload. Google still
+                  signs you out after an hour, and closing the tab ends it.
+                </span>
+              </label>
             )}
             <button disabled={busy} onClick={startLocal} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-2 text-sm font-semibold text-primary-foreground hover:brightness-105">
               <HardDrive size={17} /> Plan on this device

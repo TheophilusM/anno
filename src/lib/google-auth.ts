@@ -11,6 +11,8 @@
  * if Google wants the user to look at something.
  */
 
+import { cryptoAvailable, open as unseal, seal, type Sealed } from "./crypto";
+
 /*
  * Two sets, asked for at different times, and the reason is Google's review
  * process rather than tidiness.
@@ -39,6 +41,8 @@ const TOKEN_KEY = "anno.token";
 const CAL_TOKEN_KEY = "anno.token.cal";
 const CAL_GRANTED_KEY = "anno.cal.ok";
 const ACCOUNT_KEY = "anno.account";
+const KEEP_KEY = "anno.keepSession";
+const KEPT_KEY = "anno.keptSession";
 
 export type TokenState = { token: string; expiresAt: number; sub?: string };
 
@@ -113,6 +117,85 @@ function loadGis(): Promise<void> {
  */
 const tokens = new Map<string, TokenState>();
 
+/*
+ * Keeping a session, when the person asks for it by name.
+ *
+ * The comment above says a token must not sit in sessionStorage, and that
+ * still holds for a token put there behind somebody's back. What changed is
+ * that this one is asked for: the box is off until it is ticked, and ticking
+ * it is the person deciding that one less click is worth more to them than
+ * the margin below.
+ *
+ * Two things keep that margin small. The token is sealed with the device key
+ * from lib/crypto, which script cannot export, so a copy of the profile is
+ * not a copy of the token. And it is sessionStorage, not localStorage, so it
+ * belongs to the one tab and goes when that tab does.
+ *
+ * What it is not: a way to stay signed in after closing the browser. The
+ * token still dies in an hour and the storage still dies with the tab. This
+ * removes a click on reload, nothing more, and the wording says so.
+ */
+export function keepingSession(): boolean {
+  try {
+    return localStorage.getItem(KEEP_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function setKeepSession(on: boolean): void {
+  try {
+    if (on) {
+      localStorage.setItem(KEEP_KEY, "1");
+      const live = tokens.get(TOKEN_KEY);
+      if (live) void keepToken(live);
+    } else {
+      localStorage.removeItem(KEEP_KEY);
+      sessionStorage.removeItem(KEPT_KEY);
+    }
+  } catch {
+    /* A browser refusing storage simply does not keep the session. */
+  }
+}
+
+function dropKept(): void {
+  try {
+    sessionStorage.removeItem(KEPT_KEY);
+  } catch {
+    /* Nothing to drop if storage is refused. */
+  }
+}
+
+async function keepToken(state: TokenState): Promise<void> {
+  if (!state.sub || !keepingSession() || !cryptoAvailable()) return;
+  try {
+    sessionStorage.setItem(KEPT_KEY, JSON.stringify(await seal(JSON.stringify(state))));
+  } catch {
+    /* Keeping it is a convenience, so a failure here must not break signing in. */
+  }
+}
+
+/** The session back, with no popup, when the person asked for it to be kept. */
+export async function resumeKept(): Promise<Profile | null> {
+  const account = storedAccount();
+  if (!account || !keepingSession() || !cryptoAvailable()) return null;
+  try {
+    const raw = sessionStorage.getItem(KEPT_KEY);
+    if (!raw) return null;
+    const state = JSON.parse(await unseal(JSON.parse(raw) as Sealed)) as TokenState;
+    // A token for somebody else, or a dead one, is worse than none at all.
+    if (state.sub !== account.sub || state.expiresAt <= Date.now()) {
+      dropKept();
+      return null;
+    }
+    tokens.set(TOKEN_KEY, state);
+    return account;
+  } catch {
+    dropKept();
+    return null;
+  }
+}
+
 // Sharing reads the people and their events together. Both need the result of one popup.
 const pending = new Map<string, Promise<TokenState>>();
 
@@ -155,6 +238,7 @@ function requestToken(prompt: string, scope = BASE, key = TOKEN_KEY, account = s
         sub: account?.sub,
       };
       tokens.set(key, state);
+      if (key === TOKEN_KEY) void keepToken(state);
       return state;
     })
     .finally(() => {
@@ -174,6 +258,7 @@ function cachedToken(key = TOKEN_KEY): TokenState | null {
 /** Drop the base token so the next call fetches a fresh one. */
 export function forgetToken() {
   tokens.delete(TOKEN_KEY);
+  dropKept();
 }
 
 /*
@@ -272,8 +357,10 @@ export async function signIn(): Promise<Profile> {
   const state = await requestToken("consent", BASE, TOKEN_KEY, null);
   const profile = await fetchProfile(state.token);
   if (storedAccount()?.sub !== profile.sub) clearCalendar();
-  tokens.set(TOKEN_KEY, { ...state, sub: profile.sub });
+  const owned: TokenState = { ...state, sub: profile.sub };
+  tokens.set(TOKEN_KEY, owned);
   localStorage.setItem(ACCOUNT_KEY, JSON.stringify(profile));
+  await keepToken(owned);
   return profile;
 }
 
@@ -304,6 +391,7 @@ export function signOut() {
     window.google.accounts.oauth2.revoke(cached.token);
   }
   tokens.clear();
+  dropKept();
   localStorage.removeItem(ACCOUNT_KEY);
 }
 

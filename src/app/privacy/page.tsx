@@ -29,7 +29,7 @@ export const metadata: Metadata = {
     "What Anno asks your Google account for, where your plans are stored, and what never leaves your own account.",
 };
 
-const UPDATED = "17 December 2026";
+const UPDATED = "18 December 2026";
 
 type Block = { heading: string; paragraphs: string[] };
 
@@ -57,7 +57,7 @@ const POLICY: Block[] = [
       "Your plans are stored in your own Google Drive account, under your own Google credentials, protected by Google's security and by whatever protections you have enabled on your Google account. The developer holds no copy.",
       "If you choose to plan without signing in, your plans are stored in your browser's local storage on that device only. They stay there unless you sign in and choose to copy a year to your own Google Drive. Copying leaves the original in this browser. Clearing your browser data will delete them, so the app provides an export you can save as a backup.",
       "Your payday, pay frequency and forecast end year are stored in this browser for each planner. Clearing site data removes those preferences.",
-      "Access tokens issued by Google are held in memory for the duration of your session and are not written to disk. If you connect an optional Gemini API key for the assistant feature, that key is encrypted in your browser using AES-GCM with a key derived from a passphrase you choose, and is stored only in your browser. It is never transmitted to the developer.",
+      "Access tokens issued by Google are held in memory for the duration of your session and are not written to disk, unless you tick \"Stay signed in\" on the sign-in screen. If you tick it, the token is encrypted with a key held in this browser that no script can read, and kept in session storage for the open tab so that reloading does not sign you out. It is discarded when the tab closes, when the token expires, or when you untick the box. Browsers may write session storage to disk in order to restore tabs, which is why this is off until you choose it. If you connect an optional Gemini API key for the assistant feature, that key is encrypted in your browser using AES-GCM with a key derived from a passphrase you choose, and is stored only in your browser. It is never transmitted to the developer.",
     ],
   },
   {

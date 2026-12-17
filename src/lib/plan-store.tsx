@@ -519,6 +519,17 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       if (cancelled) return;
       // Ready before the click that needs it.
       auth.preload();
+      /*
+       * The one case where a reload does not need the click: the person asked
+       * for the session to be kept, so there is a live token in this tab
+       * already and no popup has to open to get one.
+       */
+      const kept = await auth.resumeKept();
+      if (cancelled) return;
+      if (kept) {
+        await enter({ mode: "drive", owner: kept.sub }, kept);
+        return;
+      }
       setStatus("signed-out");
     }
     void boot().catch((e) => {
