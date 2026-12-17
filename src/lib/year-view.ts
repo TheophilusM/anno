@@ -1,14 +1,26 @@
 /*
  * Module: year-view
- * Purpose: the months occupied by each plan, upcoming dates and open preparations.
+ * Purpose: the months occupied by each plan, upcoming dates, open preparations
+ *          and the things with no date at all.
  * Author: Theophilus Muganhu
  * Implemented: 2026-12-16
  */
 
 import type { Item } from "./types";
 
+/*
+ * A plan with no date. Not everything you mean to do this year arrives with a
+ * day attached - repaint the kitchen, see Mum more, finally sort the loft -
+ * and forcing a date on those either invents a deadline you did not agree to
+ * or keeps them out of the year entirely. They are part of the plan, so they
+ * are in the file; they are just not on the calendar.
+ */
+export function isSomeday(item: Item): boolean {
+  return !item.date;
+}
+
 export function monthsOf(year: number, plans: Item[]) {
-  const items = [...plans].sort((a, b) => a.date.localeCompare(b.date));
+  const items = plans.filter((i) => !isSomeday(i)).sort((a, b) => a.date.localeCompare(b.date));
   return Array.from({ length: 12 }, (_, index) => {
     const key = `${year}-${String(index + 1).padStart(2, "0")}`;
     const active = items.filter((i) => i.date.slice(0, 7) <= key && (i.end ?? i.date).slice(0, 7) >= key);
@@ -25,12 +37,25 @@ export function monthsOf(year: number, plans: Item[]) {
 
 export function upcoming(plans: Item[], today: string) {
   return plans
-    .filter((i) => !i.completedAt && (i.end ?? i.date) >= today)
+    .filter((i) => !i.completedAt && !isSomeday(i) && (i.end ?? i.date) >= today)
     .sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? "").localeCompare(b.time ?? ""));
+}
+
+/** Undated intentions: whatever is still open first, then newest. */
+export function someday(plans: Item[]) {
+  return plans
+    .filter(isSomeday)
+    .sort((a, b) =>
+      Number(!!a.completedAt) - Number(!!b.completedAt) || b.createdAt.localeCompare(a.createdAt));
 }
 
 export function nextTasks(plans: Item[]) {
   return plans.filter((i) => !i.completedAt).flatMap((item) =>
-    item.checklist.filter((c) => !c.done).map((task) => ({ item, task, due: task.due || item.date })),
-  ).sort((a, b) => a.due.localeCompare(b.due));
+    item.checklist.filter((c) => !c.done).map((task) => {
+      const due = task.due || item.date;
+      // A task on an undated plan has nothing to be late against, so it sorts
+      // to the end rather than reading as the most overdue thing you own.
+      return { item, task, due, someday: !due };
+    }),
+  ).sort((a, b) => Number(a.someday) - Number(b.someday) || a.due.localeCompare(b.due));
 }

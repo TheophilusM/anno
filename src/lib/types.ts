@@ -76,7 +76,12 @@ export type Item = {
   id: string;
   kind: Kind;
   title: string;
-  /** ISO date, yyyy-mm-dd. The day it happens, or the day it starts. */
+  /*
+   * ISO date, yyyy-mm-dd: the day it happens, or the day it starts. Empty for
+   * a someday intention - something you mean to do this year without having
+   * decided when. Undated plans are deliberately excluded from the months,
+   * what is coming up, and anything that writes to a calendar.
+   */
   date: string;
   /** ISO date for anything that runs over a window. Null for a single day. */
   end: string | null;

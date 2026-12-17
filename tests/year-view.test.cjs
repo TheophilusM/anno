@@ -7,7 +7,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const load = require("./load.cjs");
-const { monthsOf, upcoming, nextTasks } = load("lib/year-view");
+const { monthsOf, upcoming, nextTasks, someday } = load("lib/year-view");
 const { seedYear } = load("lib/seed");
 
 test("March and June are occupied without charging twice", () => {
@@ -39,4 +39,24 @@ test("preparation has its own deadline", () => {
   assert.equal(nextTasks(items)[0].task, task);
   task.done = true;
   assert.equal(nextTasks(items)[0].item.title, "School fees, term one");
+});
+
+test("a plan with no date stays out of the months and off the deadlines", () => {
+  const { items } = seedYear(2027);
+  const idea = { ...items[0], id: "someday_1", title: "Repaint the kitchen", date: "", end: null,
+    budget: 0, completedAt: null, checklist: [{ id: "c1", text: "Pick a colour", done: false }] };
+  const all = [...items, idea];
+
+  const months = monthsOf(2027, all);
+  assert.equal(months.some(m => m.active.includes(idea)), false);
+  assert.equal(months.reduce((s, m) => s + m.budget, 0), 11800);
+  assert.equal(upcoming(all, "2027-01-01").includes(idea), false);
+  assert.deepEqual(someday(all), [idea]);
+
+  // Its task is listed, but last, and never as the most overdue thing you own.
+  const tasks = nextTasks(all);
+  const mine = tasks.find(t => t.item.id === "someday_1");
+  assert.equal(mine.someday, true);
+  assert.equal(tasks[tasks.length - 1], mine);
+  assert.equal(tasks.filter(t => !t.someday && t.due < "2027-01-01").length, 0);
 });

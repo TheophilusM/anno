@@ -127,6 +127,15 @@ export function ItemDialog({
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) =>
     setDraft((d) => ({ ...d, [k]: v }));
 
+  const noDate = !draft.date;
+  /*
+   * Unticking Someday has to put a day back, and it should be the day a fresh
+   * plan would have started on rather than whatever the browser defaults to.
+   */
+  const firstDay = initialDate || (new Date().getFullYear() === year
+    ? formatISO(new Date(), { representation: "date" })
+    : `${year}-01-01`);
+
   const recurring = editing?.repeat && editing.repeat !== "none";
   const cadenceChanged = recurring && draft.repeat !== editing.repeat;
   const expenses = (editing?.expenses ?? []).reduce((sum, x) => sum + Math.round(x.amount * 100), 0) / 100;
@@ -135,7 +144,10 @@ export function ItemDialog({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (saving || !draft.title.trim()) return;
-    if (editing?.repeat === "monthly" && draft.date.slice(0, 7) !== editing.date.slice(0, 7)) {
+    if (noDate && draft.repeat !== "none") {
+      return setError("A plan with no date cannot repeat. Give it a date, or set repeating to none.");
+    }
+    if (editing?.repeat === "monthly" && draft.date && draft.date.slice(0, 7) !== editing.date.slice(0, 7)) {
       return setError("Choose a date in the same month for this monthly plan.");
     }
     if (Number(draft.spent) < expenses) {
@@ -150,7 +162,7 @@ export function ItemDialog({
       weight: draft.weight,
       title: draft.title.trim(),
       date: draft.date,
-      end: draft.end || null,
+      end: noDate ? null : draft.end || null,
       where: draft.where.trim() || null,
       budget: Number(draft.budget) || 0,
       spent: Number(draft.spent) || 0,
@@ -221,8 +233,28 @@ export function ItemDialog({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="f-date">Date</Label>
-              <Input id="f-date" required type="date" className="min-w-0 px-2" value={draft.date} onChange={(e) => set("date", e.target.value)} />
+              <div className="flex items-baseline justify-between gap-2">
+                <Label htmlFor="f-date">Date</Label>
+                <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-muted-foreground hover:text-primary">
+                  <input
+                    type="checkbox"
+                    className="size-3.5 cursor-pointer accent-primary"
+                    checked={noDate}
+                    onChange={(e) => set("date", e.target.checked ? "" : firstDay)}
+                  />
+                  Someday
+                </label>
+              </div>
+              <Input
+                id="f-date"
+                required={!noDate}
+                disabled={noDate}
+                type="date"
+                className="min-w-0 px-2 disabled:opacity-50"
+                value={draft.date}
+                placeholder="No date yet"
+                onChange={(e) => set("date", e.target.value)}
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="f-kind">Kind</Label>

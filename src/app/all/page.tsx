@@ -85,7 +85,8 @@ export default function EverythingPage() {
     () =>
       [...plan.items]
         .filter(TAB_FILTER[tab] ?? TAB_FILTER.all!)
-        .sort((a, b) => a.date.localeCompare(b.date)),
+        // Undated last: someday is not the first thing in January.
+        .sort((a, b) => Number(!a.date) - Number(!b.date) || a.date.localeCompare(b.date)),
     [plan.items, tab],
   );
 

@@ -75,6 +75,7 @@ export function clock(time: string): string {
 }
 
 export function whenLabel(item: Item): string {
+  if (!item.date) return "Someday";
   const start = day(item.date);
   if (item.end) return `${format(start, "d MMM")} to ${format(day(item.end), "d MMM")}`;
   if (item.time) return `${format(start, "d MMM")}, ${clock(item.time)}`;
@@ -98,6 +99,8 @@ export function progress(item: Item) {
 
 export function itemStatus(item: Item, today = new Date()): string {
   if (item.completedAt) return "Done";
+  // No date, so nothing to be early or late against.
+  if (!item.date) return "Someday";
   const open = item.checklist.filter((c) => !c.done);
   if (open.some((c) => c.due && differenceInCalendarDays(day(c.due), today) < 0)) return "Overdue";
   const end = day(item.end ?? item.date);

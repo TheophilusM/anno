@@ -653,6 +653,10 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     async (itemId: string) => {
       const item = plan.items.find((i) => i.id === itemId);
       if (!item) return;
+      if (!item.date) {
+        setCalendarNote("Give this plan a date before putting it on a calendar.");
+        return;
+      }
       setCalendarBusy(true);
       setCalendarNote(null);
       try {

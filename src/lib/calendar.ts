@@ -189,6 +189,8 @@ export async function removeItem(item: Item): Promise<void> {
 export type PushResult = { id: string; eventId: string }[];
 
 export function canSync(item: Item): boolean {
+  // Nothing to put in a calendar without a day to put it on.
+  if (!item.date) return false;
   return !item.sourceEventId || Boolean(item.calendarEventId);
 }
 

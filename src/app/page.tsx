@@ -15,13 +15,13 @@ import { usePlan } from "@/lib/plan-store";
 import { KINDS, KIND_KEYS, type Item } from "@/lib/types";
 import { day, itemStatus, money, MONTHS_LONG, MONTHS_SHORT, whenLabel } from "@/lib/format";
 import { KIND_COLOR } from "@/lib/colors";
-import { monthsOf, nextTasks, upcoming } from "@/lib/year-view";
+import { monthsOf, nextTasks, someday, upcoming } from "@/lib/year-view";
 import { cn } from "@/lib/utils";
 import { Button, Input } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/Select";
 import { ItemDialog } from "@/components/patterns/ItemDialog";
 
-type View = "month" | "upcoming" | "tasks";
+type View = "month" | "upcoming" | "tasks" | "someday";
 
 export default function YearPage() {
   const { year, mode, account } = usePlan();
@@ -39,6 +39,7 @@ function Year({ scope }: { scope: string }) {
   });
   const [view, setView] = useState<View>("month");
   const [adding, setAdding] = useState(false);
+  const [addUndated, setAddUndated] = useState(false);
   const [search, setSearch] = useState(false);
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState("all");
@@ -73,12 +74,25 @@ function Year({ scope }: { scope: string }) {
   const selected = months[month]!;
   const tasks = nextTasks(items);
   const coming = upcoming(items, today);
-  const list = view === "month" ? selected.active : coming;
-  const overdue = tasks.filter((t) => t.due < today).length;
+  const later = someday(items);
+  /*
+   * The Someday tab only exists once something is in it. An empty tab on
+   * every year would be a standing invitation to a backlog, and the way in is
+   * the dialog itself, where the choice belongs.
+   */
+  const tabs: { key: View; label: string }[] = [
+    { key: "month", label: MONTHS_LONG[month]! },
+    { key: "upcoming", label: "Coming up" },
+    { key: "tasks", label: `Tasks (${tasks.length})` },
+    ...(later.length ? [{ key: "someday" as View, label: `Someday (${later.length})` }] : []),
+  ];
+  const shown: View = view === "someday" && !later.length ? "month" : view;
+  const list = shown === "month" ? selected.active : shown === "someday" ? later : coming;
+  const overdue = tasks.filter((t) => !t.someday && t.due < today).length;
   const empty = !plan.items.length;
   const start = today.startsWith(selected.key) ? today : selected.key + "-01";
 
-  function taskRow({ item, task, due }: (typeof tasks)[number], showPlan = false) {
+  function taskRow({ item, task, due, someday: undated }: (typeof tasks)[number], showPlan = false) {
     return (
       <div key={item.id + task.id} className="flex items-center gap-2.5">
         <label className="group flex min-h-10 min-w-0 flex-1 cursor-pointer items-center gap-2.5 py-1.5 text-[13px]">
@@ -88,7 +102,9 @@ function Year({ scope }: { scope: string }) {
             {task.text}
             {showPlan && <span className="block truncate text-xs text-muted-foreground">{item.title}</span>}
           </span>
-          {(showPlan || task.due || due < today) && (
+          {undated ? (
+            showPlan && <span className="ml-auto shrink-0 text-xs font-medium text-muted-foreground">Someday</span>
+          ) : (showPlan || task.due || due < today) && (
             <span className={cn("ml-auto shrink-0 text-xs font-medium", due < today ? "text-destructive" : "text-muted-foreground")}>
               {due < today && "Late / "}{format(day(due), "d MMM")}
             </span>
@@ -121,7 +137,7 @@ function Year({ scope }: { scope: string }) {
               {search ? <X size={17} /> : <Search size={17} />}
             </Button>
           )}
-          <Button variant="primary" onClick={() => setAdding(true)}><Plus size={17} /> Add plan</Button>
+          <Button variant="primary" onClick={() => { setAddUndated(false); setAdding(true); }}><Plus size={17} /> Add plan</Button>
         </div>
       </div>
 
@@ -179,15 +195,15 @@ function Year({ scope }: { scope: string }) {
         </div>
         <section aria-label="Plan details" className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card lg:sticky lg:top-4">
           <div className="flex gap-1 border-b border-border px-2 text-[12px] font-semibold sm:text-[13px]">
-            {(["month", "upcoming", "tasks"] as const).map((tab, index) => (
-              <button key={tab} onClick={() => setView(tab)} aria-pressed={view === tab}
-                className={cn("flex-1 whitespace-nowrap border-b-2 px-1 py-3.5", view === tab ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>
-                {[MONTHS_LONG[month], "Coming up", `Tasks (${tasks.length})`][index]}
+            {tabs.map(({ key, label }) => (
+              <button key={key} onClick={() => setView(key)} aria-pressed={shown === key}
+                className={cn("flex-1 whitespace-nowrap border-b-2 px-1 py-3.5", shown === key ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>
+                {label}
               </button>
             ))}
           </div>
           <div className="divide-y divide-border px-4 lg:max-h-[calc(100dvh-234px)] lg:overflow-y-auto">
-            {view === "tasks" ? (
+            {shown === "tasks" ? (
               <>
                 {overdue > 0 && <p className="py-3 text-xs font-semibold text-destructive">{overdue} overdue</p>}
                 {tasks.length ? tasks.map((t) => <div className="py-2" key={t.item.id + t.task.id}>{taskRow(t, true)}</div>)
@@ -202,7 +218,7 @@ function Year({ scope }: { scope: string }) {
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                       <span className="size-2 rounded-full" style={{ backgroundColor: KIND_COLOR[item.kind] }} />
                       {whenLabel(item)}
-                      {view === "month" && item.date.slice(0, 7) < selected.key && <span>Ongoing</span>}
+                      {shown === "month" && item.date.slice(0, 7) < selected.key && <span>Ongoing</span>}
                       {status !== "Planned" && <span className={cn("ml-auto", status === "Overdue" && "text-destructive")}>{status}</span>}
                     </div>
                     <div className="mt-1.5 flex items-center gap-2 text-[15px] font-semibold leading-snug tracking-tight group-hover:text-primary">
@@ -216,23 +232,26 @@ function Year({ scope }: { scope: string }) {
               );
             }) : (
               <div className="py-6 text-sm">
-                <p>{filtered ? "No matching plans." : view === "upcoming" ? "No upcoming plans this year." : `${MONTHS_LONG[month]} is open.`}</p>
+                <p>{filtered ? "No matching plans." : shown === "upcoming" ? "No upcoming plans this year." : shown === "someday" ? "Nothing without a date." : `${MONTHS_LONG[month]} is open.`}</p>
                 {empty && <p className="mt-1 text-muted-foreground">Start with a birthday, a bill or a trip. You can fill in the details later.</p>}
                 {filtered && <button className="mt-3 font-semibold text-primary" onClick={clear}>Clear filters</button>}
                 {empty && mode === "local" && <button className="mt-3 font-semibold text-primary" onClick={loadExamples}>Load sample plans</button>}
               </div>
             )}
           </div>
-          {view === "month" && (
-            <button className="flex min-h-12 w-full items-center justify-center gap-2 border-t border-border text-sm font-semibold text-primary hover:bg-muted" onClick={() => setAdding(true)}>
-              <Plus size={15} /> Add to {MONTHS_LONG[month]}
+          {(shown === "month" || shown === "someday") && (
+            <button className="flex min-h-12 w-full items-center justify-center gap-2 border-t border-border text-sm font-semibold text-primary hover:bg-muted"
+              onClick={() => { setAddUndated(shown === "someday"); setAdding(true); }}>
+              <Plus size={15} /> {shown === "someday" ? "Add something for someday" : `Add to ${MONTHS_LONG[month]}`}
             </button>
           )}
         </section>
       </div>
-      <ItemDialog open={adding} editing={null} initialDate={start} onClose={() => setAdding(false)}
+      <ItemDialog open={adding} editing={null} initialDate={addUndated ? "" : start}
+        onClose={() => { setAdding(false); setAddUndated(false); }}
         onSaved={(date) => {
           clear();
+          if (!date) return setView("someday");
           const index = Number(date.slice(5, 7)) - 1;
           if (Number(date.slice(0, 4)) === year) select(index);
           else sessionStorage.setItem(scope.slice(0, -4) + date.slice(0, 4), String(index));
