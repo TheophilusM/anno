@@ -34,7 +34,16 @@ import { usePlan } from "@/lib/plan-store";
 import { parseImport } from "@/lib/item-json";
 import { ask, type ToolCall, type Turn } from "@/lib/gemini";
 import { getSecret, recallFromSession, rememberForSession, secretState } from "@/lib/vault";
-import { dictationAvailable, hush, listen, say, speechOutAvailable, type Dictation } from "@/lib/speech";
+import {
+  dictationAvailable,
+  hush,
+  listen,
+  meter,
+  say,
+  speechOutAvailable,
+  type Dictation,
+  type Meter,
+} from "@/lib/speech";
 import {
   CATEGORIES,
   KIND_CATEGORY,
@@ -74,6 +83,16 @@ export function Assistant() {
   const [needsPass, setNeedsPass] = useState(false);
   const [aloud, setAloud] = useState(false);
   const dictation = useRef<Dictation | null>(null);
+  const gauge = useRef<Meter | null>(null);
+  /*
+   * Whether the microphone is on has to be state. It was read straight off
+   * the ref during render, which React has no reason to re-run, so the button
+   * and the listening line only caught up when something else happened to
+   * re-render - in practice the first interim word. Starting to record looked
+   * like nothing at all.
+   */
+  const [listening, setListening] = useState(false);
+  const [level, setLevel] = useState(0);
   const tail = useRef<HTMLDivElement>(null);
 
   const sub = account?.sub ?? null;
@@ -97,6 +116,12 @@ export function Assistant() {
     if (!open) {
       dictation.current?.stop();
       dictation.current = null;
+      // Closing the panel has to release the microphone, not just stop
+      // listening to it, or the browser keeps showing the tab as recording.
+      gauge.current?.stop();
+      gauge.current = null;
+      setListening(false);
+      setLevel(0);
       hush();
     }
   }, [open]);
@@ -247,10 +272,18 @@ export function Assistant() {
 
   /* ---- the microphone ---- */
 
+  function stopMic() {
+    dictation.current?.stop();
+    dictation.current = null;
+    gauge.current?.stop();
+    gauge.current = null;
+    setListening(false);
+    setLevel(0);
+  }
+
   function toggleMic() {
     if (dictation.current) {
-      dictation.current.stop();
-      dictation.current = null;
+      stopMic();
       return;
     }
     setError(null);
@@ -261,15 +294,22 @@ export function Assistant() {
       },
       onError: (m) => setError(m),
       onEnd: () => {
-        dictation.current = null;
         setHeard("");
+        stopMic();
       },
     });
-    if (!d) setError("This browser cannot do dictation. Chrome, Edge and Safari can.");
+    if (!d) {
+      setError("This browser cannot do dictation. Chrome, Edge and Safari can.");
+      return;
+    }
     dictation.current = d;
+    setListening(true);
+    // The bars are a nicety; losing them must not take dictation down with it.
+    void meter(setLevel).then((m) => {
+      if (dictation.current) gauge.current = m;
+      else m?.stop();
+    });
   }
-
-  const listening = dictation.current !== null;
 
   if (!open) {
     if (!vault.present) return null;
@@ -421,8 +461,11 @@ export function Assistant() {
           )}
 
           {thinking && (
-            <div className="flex items-center gap-2 text-[12.5px] text-muted-foreground/75">
-              <Loader2 size={14} className="animate-spin" /> Thinking
+            <div className="flex justify-start">
+              <div className="flex max-w-[85%] items-center gap-2 rounded-2xl border border-primary/15 bg-muted px-3.5 py-2 text-[13px] text-muted-foreground">
+                <Loader2 size={14} className="animate-spin text-primary" />
+                Working on it
+              </div>
             </div>
           )}
           {error && (
@@ -442,9 +485,20 @@ export function Assistant() {
             }}
           >
             {listening && (
-              <p className="mb-2 px-1 text-[12px] italic text-muted-foreground/75">
-                {heard || "Listening"}
-              </p>
+              <div className="mb-2 flex items-center gap-2 px-1">
+                <div className="flex h-4 shrink-0 items-end gap-[2px]" aria-hidden>
+                  {[0.55, 0.85, 1, 0.8, 0.5].map((weight, i) => (
+                    <span
+                      key={i}
+                      className="w-[3px] rounded-full bg-destructive transition-[height] duration-75"
+                      style={{ height: `${Math.max(3, level * weight * 16)}px` }}
+                    />
+                  ))}
+                </div>
+                <p className="truncate text-[12px] italic text-muted-foreground/75">
+                  {heard || "Listening"}
+                </p>
+              </div>
             )}
             <div className="flex items-end gap-2">
               {dictationAvailable() && (

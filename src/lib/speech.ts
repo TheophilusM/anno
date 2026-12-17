@@ -113,3 +113,64 @@ export function say(text: string, lang?: string): void {
 export function hush(): void {
   if (speechOutAvailable()) window.speechSynthesis.cancel();
 }
+
+export type Meter = { stop: () => void };
+
+/*
+ * How loud the room is, roughly, while dictation runs.
+ *
+ * Recognition gives you words or it gives you nothing, and the gap between
+ * starting to speak and the first interim result is long enough to feel like
+ * the microphone is dead. This is a second, independent read on the same
+ * microphone purely so the UI can move while someone talks. It is deliberately
+ * not wired into recognition: if the meter fails, dictation carries on.
+ */
+export async function meter(onLevel: (level: number) => void): Promise<Meter | null> {
+  if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) return null;
+
+  let stream: MediaStream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch {
+    return null;
+  }
+
+  const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctx) {
+    stream.getTracks().forEach((t) => t.stop());
+    return null;
+  }
+
+  const ctx = new Ctx();
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 512;
+  ctx.createMediaStreamSource(stream).connect(analyser);
+
+  const samples = new Uint8Array(analyser.frequencyBinCount);
+  let frame = 0;
+  let live = true;
+
+  const tick = () => {
+    if (!live) return;
+    analyser.getByteTimeDomainData(samples);
+    let sum = 0;
+    for (const s of samples) {
+      const centred = (s - 128) / 128;
+      sum += centred * centred;
+    }
+    // RMS is small for ordinary speech, so lift it into something a bar can show.
+    onLevel(Math.min(1, Math.sqrt(sum / samples.length) * 4));
+    frame = requestAnimationFrame(tick);
+  };
+  frame = requestAnimationFrame(tick);
+
+  return {
+    stop: () => {
+      live = false;
+      cancelAnimationFrame(frame);
+      stream.getTracks().forEach((t) => t.stop());
+      void ctx.close();
+      onLevel(0);
+    },
+  };
+}
