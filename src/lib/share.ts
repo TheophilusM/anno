@@ -203,18 +203,60 @@ function eventBody(item: Item, year: number) {
   };
 }
 
-export async function shareItem(item: Item, year: number): Promise<string> {
+/*
+ * The shared event carries annoId, so a plan that lost its sharedEventId can
+ * be matched back to the event it already has. Without this a share that
+ * wrote the event but never got its id onto disk - an interrupted save, a
+ * conflict resolved in favour of Drive - put a second copy on the shared
+ * calendar for everyone invited to see. Same fault as the Anno calendar had.
+ */
+async function findShared(id: string, cal: string): Promise<string | null> {
+  const query = `sharedExtendedProperty=${encodeURIComponent(`annoId=${id}`)}`;
+  const res = await call(
+    `${API}/calendars/${encodeURIComponent(cal)}/events?${query}&showDeleted=false&maxResults=1&fields=items(id)`,
+  );
+  const found = (await res.json()).items as { id: string }[] | undefined;
+  return found?.[0]?.id ?? null;
+}
+
+/* Every stamp on the shared calendar at once, for a share of several plans. */
+export async function sharedIndex(): Promise<Map<string, string>> {
+  const cal = await ensureShareCalendar();
+  const found = new Map<string, string>();
+  let page: string | undefined;
+  do {
+    const paged = page ? `&pageToken=${encodeURIComponent(page)}` : "";
+    const res = await call(
+      `${API}/calendars/${encodeURIComponent(cal)}/events?showDeleted=false&maxResults=250&fields=nextPageToken,items(id,extendedProperties/shared)${paged}`,
+    );
+    const body = await res.json() as {
+      nextPageToken?: string;
+      items?: { id: string; extendedProperties?: { shared?: Record<string, string> } }[];
+    };
+    for (const ev of body.items ?? []) {
+      const stamped = ev.extendedProperties?.shared?.annoId;
+      if (stamped) found.set(stamped, ev.id);
+    }
+    page = body.nextPageToken;
+  } while (page);
+  return found;
+}
+
+/* `resolved` is the caller's answer: an id to reuse, or null for "looked, nothing". */
+export async function shareItem(item: Item, year: number, resolved?: string | null): Promise<string> {
   const cal = await ensureShareCalendar();
   const base = `${API}/calendars/${encodeURIComponent(cal)}/events`;
+  const known = item.sharedEventId
+    ?? (resolved === undefined ? await findShared(item.id, cal) : resolved);
 
-  if (item.sharedEventId) {
+  if (known) {
     try {
       // Replace the snapshot so shortening a note cannot leave old chunks behind.
-      await call(`${base}/${encodeURIComponent(item.sharedEventId)}`, {
+      await call(`${base}/${encodeURIComponent(known)}`, {
         method: "PUT",
         body: JSON.stringify(eventBody(item, year)),
       });
-      return item.sharedEventId;
+      return known;
     } catch (error) {
       if (!missingEvent(error)) throw error;
     }

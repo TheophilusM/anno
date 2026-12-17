@@ -914,9 +914,13 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       setShareNote(null);
       try {
         const picked = plan.items.filter((i) => ids.includes(i.id));
+        // Only worth a listing when something actually lost its event id.
+        const orphans = shared && picked.some((i) => !i.sharedEventId);
+        const index = orphans ? await share.sharedIndex() : null;
         for (const raw of picked) {
           if (shared) {
-            const eventId = await share.shareItem({ ...raw, shareHides: hides }, year);
+            const resolved = index ? index.get(raw.id) ?? null : null;
+            const eventId = await share.shareItem({ ...raw, shareHides: hides }, year, resolved);
             mutate((items) => items.map((i) =>
               i.id === raw.id ? { ...i, sharedEventId: eventId, shareHides: hides } : i,
             ));

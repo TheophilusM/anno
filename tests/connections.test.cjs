@@ -218,7 +218,7 @@ test("device reminders record successful notifications once and allow retry afte
 });
 
 test("what the owner keeps back never reaches Google", async () => {
-  google({ id: "evt" });
+  google({ items: [] }, { id: "evt" });
   await share.shareItem(
     { ...item, note: "Private: told her it is a surprise", budget: 4200, spent: 1800,
       shareHides: ["money", "note"] },
@@ -247,13 +247,32 @@ test("sharing again starts with every previously held field checked", () => {
 });
 
 test("holding back the money still shares the note", async () => {
-  google({ id: "evt" });
+  google({ items: [] }, { id: "evt" });
   await share.shareItem({ ...item, note: "Bring the X-rays", budget: 4200, shareHides: ["money"] }, 2027);
   const sent = requests.at(-1).body;
   assert.equal(sent.description, "Bring the X-rays");
   const payload = Object.values(sent.extendedProperties.shared).join("");
   assert.doesNotMatch(payload, /4200/);
   assert.match(payload, /X-rays/);
+});
+
+test("a shared plan whose event id was lost adopts the event instead of duplicating it", async () => {
+  const orphan = { ...item, id: "wedding", sharedEventId: undefined };
+  google({ items: [{ id: "already-shared" }] }, { id: "already-shared" });
+  assert.equal(await share.shareItem(orphan, 2027), "already-shared");
+  const [lookup, write] = requests;
+  assert.match(lookup.url, /sharedExtendedProperty=annoId%3Dwedding/);
+  assert.equal(write.method, "PUT");
+  assert.match(write.url, /already-shared/);
+});
+
+test("a plan the shared calendar has never seen is created and stamped", async () => {
+  const fresh = { ...item, id: "cape-town", sharedEventId: undefined };
+  google({ items: [] }, { id: "new-shared" });
+  assert.equal(await share.shareItem(fresh, 2027), "new-shared");
+  const write = requests[1];
+  assert.equal(write.method, "POST");
+  assert.equal(write.body.extendedProperties.shared.annoId, "cape-town");
 });
 
 /* A shared plan is written by somebody else, so it is input, not data we trust. */
