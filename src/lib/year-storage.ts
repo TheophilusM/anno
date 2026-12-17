@@ -15,7 +15,7 @@ export type Home =
   | { mode: "drive"; owner: string };
 
 type Snapshot = { plan: YearPlan; version: string | null };
-export type YearFile = Snapshot & { home: Home; dirty: boolean };
+export type YearFile = Snapshot & { home: Home; dirty: boolean; snapshots?: Map<number, Snapshot> };
 
 export const thisYear = new Date().getFullYear();
 export const defaultYear = thisYear + 1;
@@ -84,39 +84,56 @@ export function clearDraft(file: YearFile) {
   if (draft?.plan.updatedAt === plan.updatedAt) localStorage.removeItem(draftKey(home, plan.year));
 }
 
-export async function openFile(home: Home, y: number, ignoreDraft = false) {
+export async function openFile(home: Home, y: number, ignoreDraft = false, previous?: YearFile) {
   const years = storedYears(home);
   const draft = !ignoreDraft && readDraft(home, y);
-  const read = (year: number) =>
-    home.mode === "drive" ? drive.readYear(home.owner, year) : readLocal(home, year);
-  const { plan, version } = draft || await read(y);
-  const others: YearPlan[] = [];
+  const snapshots = new Map<number, Snapshot>();
+  let index: drive.YearIndex = new Map();
   let incomplete = false;
   if (home.mode === "drive") {
     try {
-      years.push(...await drive.listYears(home.owner));
+      index = await drive.listYears(home.owner);
+      years.push(...index.keys());
     } catch (error) {
       if (!draft) throw error;
       incomplete = true;
     }
   }
-  // A future deadline can be due before its plan's year. Keep these reads
-  // outside the file so saving, repeating and exporting cannot copy a plan.
-  for (const other of new Set(years)) {
-    if (other === y) continue;
-    try {
-      const snapshot = readDraft(home, other) ?? await read(other);
-      if (snapshot.plan?.year === other) others.push(hydrate(snapshot.plan));
-      else incomplete = true;
-    } catch (error) {
-      // Earlier years are required to reconcile repeats. Draft recovery must
-      // still work offline and a missing future year must not block an edit.
-      if (!draft && other < y) throw error;
-      incomplete = true;
+
+  // The active file is always fresh. Only reuse read-only context during a
+  // year switch, never on refresh, recovery or an account change.
+  const reuse = home.mode === "drive" && previous?.home.owner === home.owner &&
+    previous.plan.year !== y && !ignoreDraft ? previous : undefined;
+  async function read(year: number) {
+    if (home.mode !== "drive") return readLocal(home, year);
+    const cached = reuse?.plan.year === year && !reuse.dirty ? reuse : reuse?.snapshots?.get(year);
+    const result = await drive.readYear(home.owner, year, index, year === y ? undefined : cached);
+    if (year !== y && result.plan) snapshots.set(year, { plan: result.plan, version: result.version });
+    return result;
+  }
+
+  const pending = [...new Set(years)].filter((year) => year !== y);
+  const loaded = new Map<number, YearPlan>();
+  async function loadOthers() {
+    for (let i = 0; i < pending.length; i += 4) {
+      await Promise.all(pending.slice(i, i + 4).map(async (other) => {
+        try {
+          const snapshot = readDraft(home, other) ?? await read(other);
+          if (snapshot.plan?.year === other) loaded.set(other, hydrate(snapshot.plan));
+          else incomplete = true;
+        } catch (error) {
+          // Earlier years are required for repeats. A missing future year must
+          // not block edits, and a local draft still needs to open offline.
+          if (!draft && other < y) throw error;
+          incomplete = true;
+        }
+      }));
     }
   }
+  const [{ plan, version }] = await Promise.all([draft || read(y), loadOthers()]);
+  const others = pending.flatMap((year) => loaded.get(year) ?? []);
   if (draft) {
-    const file: YearFile = { ...draft, home, dirty: true };
+    const file: YearFile = { ...draft, home, snapshots, dirty: true };
     return { file, years, others, incomplete };
   }
   const seed = !plan && home.mode === "local" && y === defaultYear;
@@ -132,7 +149,7 @@ export async function openFile(home: Home, y: number, ignoreDraft = false) {
   const items = expandMonthly([...kept, ...fresh], base.skipped);
   const dirty = seed || kept !== base.items || items.length !== kept.length;
   const file: YearFile = {
-    home, version, dirty,
+    home, version, dirty, snapshots,
     plan: dirty ? { ...base, items, updatedAt: new Date().toISOString() } : base,
   };
   return { file, years, others, incomplete };

@@ -97,16 +97,28 @@ async function findFile(owner: string, year: number): Promise<DriveFile | null> 
   return body.files?.[0] ?? null;
 }
 
-/** Every year the user has a file for, newest first. */
-export async function listYears(owner: string): Promise<number[]> {
+export type YearIndex = Map<number, DriveFile[]>;
+
+export async function listYears(owner: string): Promise<YearIndex> {
   const parent = await ensureFolder(owner);
   const q = encodeURIComponent(`'${parent}' in parents and trashed=false`);
-  const res = await call(owner, `${API}/files?q=${q}&fields=files(id,name)&orderBy=name desc`);
-  const body = await res.json();
-  return (body.files ?? [])
-    .map((f: { name: string }) => Number(/^anno-(\d{4})\.json$/.exec(f.name)?.[1]))
-    .filter((n: number) => Number.isFinite(n))
-    .sort((a: number, b: number) => b - a);
+  const index: YearIndex = new Map();
+  let token = "";
+  do {
+    const page = token ? "&pageToken=" + encodeURIComponent(token) : "";
+    const res = await call(owner, `${API}/files?q=${q}&fields=nextPageToken,files(id,name,version)&orderBy=name%20desc${page}`);
+    const body = await res.json();
+    for (const file of body.files ?? []) {
+      const match = /^anno-(\d{4})\.json$/.exec(file.name);
+      if (!match) continue;
+      const year = Number(match[1]);
+      const entries = index.get(year) ?? [];
+      if (!entries.some((f) => f.id === file.id)) entries.push(file);
+      index.set(year, entries);
+    }
+    token = body.nextPageToken;
+  } while (token);
+  return index;
 }
 
 function revision(file: DriveFile): string {
@@ -114,13 +126,21 @@ function revision(file: DriveFile): string {
   return `${file.id}:${file.version}`;
 }
 
-export async function readYear(owner: string, year: number) {
-  const file = await findFile(owner, year);
-  if (!file) return { plan: null, version: null };
+export async function readYear(
+  owner: string, year: number, index: YearIndex, cached?: { plan: YearPlan; version: string | null },
+) {
+  const files = index.get(year);
+  if (!files?.length) return { plan: null, version: null };
+  if (files.length > 1) {
+    throw new Error(`There are several copies of ${fileName(year)} in Drive. Keep one under that name and retry.`);
+  }
+  const file = files[0]!;
+  const version = revision(file);
+  if (cached?.version === version && cached.plan.year === year) return { plan: cached.plan, version };
   const res = await call(owner, `${API}/files/${file.id}?alt=media`);
   const plan = await res.json() as YearPlan;
   if (plan.year !== year) throw new Error(`Check the year in ${fileName(year)} before opening it.`);
-  return { plan, version: revision(file) };
+  return { plan, version };
 }
 
 export type DriveRevision = { id: string; modifiedTime: string; keepForever?: boolean };

@@ -340,7 +340,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     if (!source || !(await saveNow()) || request !== opening.current) return false;
     const original = source.plan;
     try {
-      const target = await openFile(source.home, y);
+      const target = await openFile(source.home, y, false, source);
       if (request !== opening.current || source.plan !== original || busy.current) return false;
       if (append) {
         const base = target.file.plan;
@@ -377,7 +377,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     };
     check();
     const y = Number(moved.date.slice(0, 4));
-    const target = await openFile(source.home, y);
+    const target = await openFile(source.home, y, false, source);
     check();
     const base = target.file.plan;
     if (base.items.some((i) => i.id === moved.id)) {

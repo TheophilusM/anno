@@ -168,3 +168,86 @@ test("transfer offers personal device years only and refuses unresolved edits", 
   keepDraft(file);
   assert.throws(() => deviceSource(2027), /unsaved/);
 });
+
+test("five Drive years use one index and parallel downloads, then only changed files and the selected year", async (t) => {
+  const { openFile, keepDraft } = load("lib/year-storage", {
+    "./google-auth": { accessToken: async () => "mock", storedAccount: () => ({ sub: "anna" }) },
+  });
+  const years = [2029, 2028, 2027, 2026, 2025];
+  const files = years.map((year) => ({ name: `anno-${year}.json`, id: String(year), version: "1" }));
+  let active = 0, peak = 0, listings = 0;
+  const reads = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (url.includes("fields=files(id,name)")) return Response.json({ files: [{ id: "folder" }] });
+    if (url.includes("nextPageToken,files")) {
+      listings++;
+      return Response.json({ files });
+    }
+    const year = Number(new URL(url).pathname.split("/").pop());
+    assert.ok(years.includes(year));
+    reads.push(year);
+    peak = Math.max(peak, ++active);
+    await new Promise((resolve) => setImmediate(resolve));
+    active--;
+    return Response.json({ year, items: [{ id: "visit" + year, date: year + "-08-01" }] });
+  });
+  const first = await openFile(anna, 2027);
+  assert.equal(listings, 1);
+  assert.equal(peak, 5);
+  assert.deepEqual(first.others.map((p) => p.year), [2029, 2028, 2026, 2025]);
+  reads.length = 0;
+  const second = await openFile(anna, 2028, false, first.file);
+  assert.deepEqual(reads, [2028]);
+  assert.equal(listings, 2);
+  reads.length = 0;
+  files[0].version = "2";
+  keepDraft({ home: anna, version: "2025:1", plan: { year: 2025, items: [{ id: "draft" }] } });
+  const third = await openFile(anna, 2026, false, second.file);
+  assert.deepEqual(reads.sort(), [2026, 2029]);
+  assert.equal(third.others.find((p) => p.year === 2025).items[0].id, "draft");
+  reads.length = 0;
+  await openFile(anna, 2026, false, third.file);
+  assert.deepEqual(reads.sort(), [2026, 2027, 2028, 2029]);
+});
+
+test("a paged Drive index keeps duplicate detection and rejects wrong-year files", async (t) => {
+  const drive = load("lib/drive", {
+    "./google-auth": { accessToken: async () => "mock", storedAccount: () => ({ sub: "anna" }) },
+  });
+  const file = { name: "anno-2027.json", id: "one", version: "1" };
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (url.includes("fields=files(id,name)")) return Response.json({ files: [{ id: "folder" }] });
+    if (url.includes("alt=media")) return Response.json({ year: 2025 });
+    if (url.includes("pageToken=more")) return Response.json({ files: [
+      { ...file, id: "two" }, { ...file, id: "three", name: "anno-2028.json" },
+    ] });
+    return Response.json({ files: [file, { name: "notes" }], nextPageToken: "more" });
+  });
+  const index = await drive.listYears("anna");
+  assert.equal(index.size, 2);
+  await assert.rejects(drive.readYear("anna", 2027, index), /several copies/);
+  await assert.rejects(drive.readYear("anna", 2028, index), /Check the year/);
+});
+
+test("earlier repeat sources must load, future failures warn and a draft opens offline", async () => {
+  let offline = false;
+  const { openFile, keepDraft } = load("lib/year-storage", {
+    "./drive": {
+      listYears: async () => {
+        if (offline) throw new Error("offline");
+        return new Map([[2026, []], [2027, []]]);
+      },
+      readYear: async (owner, year) => {
+        if (year === 2027) throw new Error("failed year");
+        return { plan: { year, items: [] }, version: "1" };
+      },
+    },
+  });
+  assert.equal((await openFile(anna, 2026)).incomplete, true);
+  await assert.rejects(openFile(anna, 2028), /failed year/);
+  keepDraft({ home: anna, version: "1", plan: { year: 2028, items: [] } });
+  offline = true;
+  const result = await openFile(anna, 2028);
+  assert.equal(result.incomplete, true);
+  assert.equal(result.file.dirty, true);
+});
