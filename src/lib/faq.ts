@@ -43,6 +43,13 @@ export const FAQ: Section[] = [
         ],
       },
       {
+        q: "How do I recover an older year file?",
+        a: [
+          "Open the year and choose Version history in Settings. Only earlier versions still available in your Drive appear. Google can remove older versions automatically.",
+          "Keep and preview tells Drive to keep that version until you delete it. It uses Drive storage even if you cancel. Check the preview before replacing the year. Anno downloads a backup first and saves the restored year as a new version. Calendar events stay as they are.",
+        ],
+      },
+      {
         q: "Do you have a server that sees my plan?",
         a: [
           "No. Vercel serves the app. Anno has no server or database for your plans. When you use Drive, Calendar or Gemini, your browser contacts Google directly.",

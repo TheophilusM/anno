@@ -88,6 +88,8 @@ type Store = {
   startDemo: () => void;
   startLocal: () => void;
   replacePlan: (next: YearPlan) => void;
+  listVersions: () => Promise<drive.DriveRevision[]>;
+  readVersion: (selected: drive.DriveRevision) => Promise<string>;
   recoverDrive: () => Promise<boolean>;
   signOut: () => Promise<void>;
   openYear: (year: number) => Promise<void>;
@@ -397,6 +399,29 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       show(target);
     }
   }, [commit, plan, saveNow, show, currentFile]);
+
+  const savedDriveFile = useCallback(() => {
+    const file = currentFile();
+    if (file?.home.mode !== "drive" || file.plan !== plan || file.dirty || writing.current || busy.current) {
+      throw new Error("The year changed. Check the save status and open version history again.");
+    }
+    if (!file.version) throw new Error("Save this year to Drive before checking its history.");
+    return { file, owner: file.home.owner, base: file.version };
+  }, [currentFile, plan]);
+
+  const listVersions = useCallback(async () => {
+    const { owner, base } = savedDriveFile();
+    return drive.listRevisions(owner, base);
+  }, [savedDriveFile]);
+
+  const readVersion = useCallback(async (selected: drive.DriveRevision) => {
+    const { file, owner, base } = savedDriveFile();
+    const result = await drive.readRevision(owner, base, selected);
+    if (savedDriveFile().file !== file || file.version !== base) throw new drive.YearConflict();
+    // Retention can advance Drive metadata without changing the current year's contents.
+    file.version = result.version;
+    return result.text;
+  }, [savedDriveFile]);
 
   const recoverDrive = useCallback(async () => {
     const file = currentFile();
@@ -1033,6 +1058,8 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       startDemo,
       startLocal,
       replacePlan,
+      listVersions,
+      readVersion,
       recoverDrive,
       signOut,
       openYear,
@@ -1076,7 +1103,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     [
       status, mode, account, year, years, otherYears, incomplete, switchYear, removal, undoRemoval, plan, sync, lastSaved, error,
       calendarBusy, calendarNote, people, sharedWithMe, shareBusy, shareNote,
-      signIn, resume, startDemo, startLocal, replacePlan, recoverDrive, signOut, openYear, refresh, saveNow, setCurrencyCode,
+      signIn, resume, startDemo, startLocal, replacePlan, listVersions, readVersion, recoverDrive, signOut, openYear, refresh, saveNow, setCurrencyCode,
       patchSeries, endSeries, setTaskDue,
       addItem, addItemForDate, patchItem, removeItem, toggleCheck, addCheck, renameCheck, removeCheck, loadExamples, importItems, adoptFromCalendar,
       pushToCalendar, syncYearToCalendar,

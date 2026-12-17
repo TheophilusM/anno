@@ -123,6 +123,53 @@ export async function readYear(owner: string, year: number) {
   return { plan, version: revision(file) };
 }
 
+export type DriveRevision = { id: string; modifiedTime: string; keepForever?: boolean };
+
+async function currentHead(owner: string, base: string) {
+  const id = base.split(":")[0];
+  const res = await call(owner, `${API}/files/${id}?fields=id,version,trashed,headRevisionId`, {}, true, true);
+  if (res.status === 404) throw new YearConflict();
+  const file = await res.json();
+  if (file.trashed || file.id !== id || !file.headRevisionId) throw new YearConflict();
+  return { path: `${API}/files/${id}/revisions`, head: file.headRevisionId, version: revision(file) };
+}
+
+export async function listRevisions(owner: string, base: string) {
+  const { head, version, path } = await currentHead(owner, base);
+  if (version !== base) throw new YearConflict();
+  const rows: DriveRevision[] = [];
+  let token = "";
+  do {
+    const page = token ? "&pageToken=" + encodeURIComponent(token) : "";
+    const res = await call(owner, path + "?fields=nextPageToken,revisions(id,modifiedTime,keepForever)" + page);
+    const data = await res.json();
+    rows.push(...(data.revisions ?? []));
+    token = data.nextPageToken;
+  } while (token);
+  return rows.filter((r) => r.id !== head).sort((a, b) => Date.parse(b.modifiedTime) - Date.parse(a.modifiedTime));
+}
+
+export async function readRevision(owner: string, base: string, selected: DriveRevision) {
+  const before = await currentHead(owner, base);
+  if (before.version !== base || before.head === selected.id) throw new YearConflict();
+  const url = before.path + "/" + encodeURIComponent(selected.id);
+  let version = base;
+  if (!selected.keepForever) {
+    // Drive only permits downloading retained revisions. The user opts in before this call.
+    const kept = await call(owner, url + "?fields=keepForever", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ keepForever: true }),
+    });
+    if (!(await kept.json()).keepForever) throw new Error("Drive could not keep this version.");
+    const after = await currentHead(owner, base);
+    if (before.head !== after.head) throw new YearConflict();
+    version = after.version;
+  }
+  const res = await call(owner, url + "?alt=media");
+  return { version, text: await res.text() };
+}
+
 export async function writeYear(owner: string, plan: YearPlan, base: string | null): Promise<string> {
   const payload = JSON.stringify(plan, null, 2);
 

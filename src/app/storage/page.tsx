@@ -43,15 +43,16 @@ import { GeminiCard } from "@/components/patterns/GeminiCard";
 import { NotifyCard } from "@/components/patterns/NotifyCard";
 import { InstallCard } from "@/components/patterns/InstallPrompt";
 import { ConnectDriveCard, DeviceCopyCard } from "@/components/patterns/ConnectDrivePrompt";
+import { DriveHistory } from "@/components/patterns/DriveHistory";
 import { CalendarPullDialog } from "@/components/patterns/CalendarPullDialog";
 
 export default function StoragePage() {
   const {
     plan, year, years, mode, account, lastSaved, sync,
-    replacePlan, shareBusy, signOut, syncYearToCalendar, calendarBusy, calendarNote, setCurrencyCode,
+    replacePlan, saveNow, shareBusy, signOut, syncYearToCalendar, calendarBusy, calendarNote, setCurrencyCode,
   } = usePlan();
   const input = useRef<HTMLInputElement>(null);
-  const [restore, setRestore] = useState<{ before: YearPlan; after: YearPlan } | null>(null);
+  const [restore, setRestore] = useState<{ before: YearPlan; after: YearPlan; date?: string } | null>(null);
   const [notice, setNotice] = useState("");
   const preview = restore?.before === plan ? restore.after : null;
   const busy = shareBusy || calendarBusy || sync === "saving" || sync === "error" || sync === "conflict";
@@ -82,13 +83,13 @@ export default function StoragePage() {
     }
   }
 
-  function applyBackup() {
+  async function applyBackup() {
     if (!preview || busy) return;
     try {
       exportJson();
       replacePlan(preview);
       setRestore(null);
-      setNotice(`Loaded ${year}. Check the save status before closing Anno.`);
+      setNotice(await saveNow() ? `Restored ${year} in ${location}.` : "Restore pending. Check the save status before leaving.");
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "Could not restore this year.");
     }
@@ -135,14 +136,29 @@ export default function StoragePage() {
         <Link href="/faq" className="inline-flex h-10 items-center justify-center rounded-lg px-3 text-sm font-semibold text-primary hover:underline">Questions</Link>
       </PageActions>
 
+      {live && account && !preview && (
+        <DriveHistory key={account.sub + year + plan.updatedAt} busy={busy} review={(text, date) => {
+          setNotice("");
+          setRestore({ before: plan, after: parseBackup(text, plan), date });
+        }} />
+      )}
+
       {live && account && <DeviceCopyCard key={account.sub + year} busy={busy || !!preview} />}
 
       {preview && (
         <Card>
-          <CardHead title={`Replace ${year} in ${location}?`} subtitle="Check the file before replacing this year." />
+          <CardHead title={`Replace ${year} in ${location}?`} subtitle={restore?.date ? "Drive version from " + restore.date : "Check the file before replacing this year."} />
           <div data-modal-open className="space-y-3 px-5 py-4 text-sm">
             <p>Current year has {plan.items.length} plans and {plan.budgets?.length ?? 0} budgets ({plan.currency ?? "USD"}).</p>
-            <p>Backup has {preview.items.length} plans and {preview.budgets?.length ?? 0} budgets ({preview.currency}).</p>
+            <p>{restore?.date ? "Earlier version" : "Backup"} has {preview.items.length} plans and {preview.budgets?.length ?? 0} budgets ({preview.currency}).</p>
+            {restore?.date && (
+              <details>
+                <summary className="cursor-pointer font-medium">Plans in this version</summary>
+                <ul className="mt-2 max-h-48 overflow-auto">
+                  {preview.items.map((item) => <li key={item.id}>{item.date || "Someday"} - {item.title}</li>)}
+                </ul>
+              </details>
+            )}
             <p className="text-muted-foreground">Anno will download the current year first. Existing Calendar links for matching plans stay in place. Restoring does not publish anything or reconnect calendars from the file.</p>
             <div className="flex flex-wrap gap-2">
               <Button onClick={() => setRestore(null)}>Cancel</Button>

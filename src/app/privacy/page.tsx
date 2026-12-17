@@ -70,7 +70,7 @@ const POLICY: Block[] = [
   {
     heading: "Data retention and deletion",
     paragraphs: [
-      "Because the developer stores none of your data, there is no retention period on the developer's side. Your plans remain in your Google Drive for as long as you keep them there, under your control.",
+      "Because the developer stores none of your data, there is no retention period on the developer's side. Your plans remain in your Google Drive for as long as you keep them there, under your control. If you choose Keep and preview in version history, Google Drive retains that version until you delete it, even if you cancel the restore. It counts towards your Drive storage.",
       "You can delete your data at any time by deleting the Anno folder or its files from your Google Drive, and by deleting the Anno and Anno shared calendars from Google Calendar. Deleting the Anno shared calendar immediately removes access for everyone you shared it with. Device-only plans are removed by clearing your browser's site data for this website.",
       "You can revoke Anno's access to your Google account at any time at myaccount.google.com, under third-party apps with account access. Revoking access takes effect immediately and does not require any action by the developer.",
     ],
