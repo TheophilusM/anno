@@ -13,6 +13,7 @@ import Link from "next/link";
 import { ArrowRight, HardDrive, LockKeyhole } from "lucide-react";
 import { AnnoMark } from "@/components/AnnoMark";
 import { usePlan } from "@/lib/plan-store";
+import { cn } from "@/lib/utils";
 
 function GoogleMark() {
   return (
@@ -26,15 +27,15 @@ function GoogleMark() {
 }
 
 export function SignInGate() {
-  const { signIn, startDemo, startLocal, googleConfigured, error } = usePlan();
+  const { signIn, resume, knownAccount, startDemo, startLocal, googleConfigured, error } = usePlan();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
 
-  async function go() {
+  async function go(again?: boolean) {
     setBusy(true);
     setFailed(null);
     try {
-      await signIn();
+      await (again ? resume() : signIn());
     } catch (e) {
       setFailed(e instanceof Error ? e.message : "Sign in did not complete.");
     } finally {
@@ -69,9 +70,23 @@ export function SignInGate() {
         <div className="rounded-2xl bg-card p-6 text-foreground shadow-lg sm:p-8">
           <h2 className="text-xl font-semibold tracking-tight">Open your planner</h2>
           <div className="mt-5 space-y-3">
+            {/*
+              * A reload drops the token but not who you are, so the common case
+              * is picking the same account back up. Naming it saves the account
+              * chooser; the plain button stays for a different account.
+              */}
+            {googleConfigured && knownAccount && (
+              <button disabled={busy} onClick={() => go(true)} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-border bg-background px-3 text-sm font-semibold">
+                <GoogleMark />
+                <span className="truncate">{busy ? "Connecting..." : `Continue as ${knownAccount.name || knownAccount.email}`}</span>
+              </button>
+            )}
             {googleConfigured && (
-              <button disabled={busy} onClick={go} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-border bg-background text-sm font-semibold">
-                <GoogleMark /> {busy ? "Connecting..." : "Continue with Google"}
+              <button disabled={busy} onClick={() => go()} className={cn(
+                "flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-border text-sm font-semibold",
+                knownAccount ? "bg-transparent text-muted-foreground" : "bg-background",
+              )}>
+                {knownAccount ? "Use a different account" : <><GoogleMark /> {busy ? "Connecting..." : "Continue with Google"}</>}
               </button>
             )}
             <button disabled={busy} onClick={startLocal} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-2 text-sm font-semibold text-primary-foreground hover:brightness-105">

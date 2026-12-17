@@ -73,7 +73,14 @@ type Store = {
   shareBusy: boolean;
   shareNote: string | null;
 
+  /*
+   * Who was signed in last time. A reload has no token, and asking Google for
+   * one needs a click behind it, so the gate offers this account by name
+   * rather than starting from the account chooser.
+   */
+  knownAccount: auth.Profile | null;
   signIn: () => Promise<void>;
+  resume: () => Promise<void>;
   startDemo: () => void;
   startLocal: () => void;
   replacePlan: (next: YearPlan) => void;
@@ -413,10 +420,14 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
         await enter({ mode: local === "1" ? "local" : "device" });
         return;
       }
-      const profile = auth.googleConfigured && await auth.restore();
+      /*
+       * Restoring asks Google for a token, and that opens a popup. On a cold
+       * load there is no click behind it, so the browser blocks it and the
+       * reload looked like a sign-out. The account is remembered here and the
+       * token is fetched when the person clicks Continue instead.
+       */
       if (cancelled) return;
-      if (profile) await enter({ mode: "drive", owner: profile.sub }, profile);
-      else setStatus("signed-out");
+      setStatus("signed-out");
     }
     void boot().catch((e) => {
       if (cancelled) return;
@@ -434,6 +445,16 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     const request = ++opening.current;
     const profile = await auth.signIn();
     if (request !== opening.current) return;
+    await enter({ mode: "drive", owner: profile.sub }, profile);
+  }, [enter]);
+
+  const resume = useCallback(async () => {
+    setError(null);
+    const request = ++opening.current;
+    const profile = await auth.restore();
+    if (request !== opening.current) return;
+    // The grant can be gone from the Google side; the full sign-in still works.
+    if (!profile) throw new Error("That session has lapsed. Sign in again.");
     await enter({ mode: "drive", owner: profile.sub }, profile);
   }, [enter]);
 
@@ -959,7 +980,9 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       sharedWithMe,
       shareBusy,
       shareNote,
+      knownAccount: auth.googleConfigured ? auth.storedAccount() : null,
       signIn,
+      resume,
       startDemo,
       startLocal,
       replacePlan,
@@ -1005,7 +1028,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     [
       status, mode, account, year, years, otherYears, incomplete, switchYear, plan, sync, lastSaved, error,
       calendarBusy, calendarNote, people, sharedWithMe, shareBusy, shareNote,
-      signIn, startDemo, startLocal, replacePlan, recoverDrive, signOut, openYear, refresh, saveNow, setCurrencyCode,
+      signIn, resume, startDemo, startLocal, replacePlan, recoverDrive, signOut, openYear, refresh, saveNow, setCurrencyCode,
       patchSeries, endSeries, setTaskDue,
       addItem, addItemForDate, patchItem, removeItem, toggleCheck, addCheck, removeCheck, loadExamples, importItems, adoptFromCalendar,
       pushToCalendar, syncYearToCalendar,
