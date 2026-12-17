@@ -11,7 +11,7 @@
 
 export const KINDS = {
   celebration: { label: "Celebration", emoji: "\u{1F389}", tone: "pink" },
-  trip: { label: "Trip", emoji: "✈️", tone: "blue" },
+  trip: { label: "Trip", emoji: "\u2708\ufe0f", tone: "blue" },
   project: { label: "Project", emoji: "\u{1F528}", tone: "violet" },
   milestone: { label: "Milestone", emoji: "\u{1F3C1}", tone: "green" },
   money: { label: "Money", emoji: "\u{1F4B0}", tone: "amber" },
