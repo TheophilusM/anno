@@ -48,10 +48,10 @@ import { PAGE_SIZE, Pager } from "@/components/ui/Pager";
 
 const TAB_FILTER: Record<string, (i: Item) => boolean> = {
   all: () => true,
-  money: (i) => i.budget > 0,
+  money: (i) => i.budget > 0 || i.spent > 0,
   travel: (i) => i.kind === "trip",
   people: (i) => i.people.length > 0,
-  open: (i) => i.checklist.some((c) => !c.done),
+  open: (i) => !i.completedAt && i.checklist.some((c) => !c.done),
 };
 
 function toCsv(items: Item[]): string {
@@ -97,7 +97,7 @@ export default function EverythingPage() {
         if (category !== "all" && i.category !== category) return false;
         if (weight !== "all" && i.weight !== weight) return false;
         if (!query) return true;
-        const hay = `${i.title} ${i.where ?? ""} ${i.note} ${i.people.join(" ")}`;
+        const hay = `${i.title} ${i.where ?? ""} ${i.note} ${i.people.join(" ")} ${i.checklist.map((c) => c.text).join(" ")}`;
         return hay.toLowerCase().includes(query.toLowerCase());
       }),
     [inTab, kind, category, weight, query],
@@ -108,7 +108,7 @@ export default function EverythingPage() {
   const totals = useMemo(() => {
     const budget = shown.reduce((s, i) => s + i.budget, 0);
     const spent = shown.reduce((s, i) => s + i.spent, 0);
-    const open = shown.reduce((s, i) => s + i.checklist.filter((c) => !c.done).length, 0);
+    const open = shown.filter((i) => !i.completedAt).reduce((s, i) => s + i.checklist.filter((c) => !c.done).length, 0);
     const away = shown.filter((i) => i.kind === "trip").reduce((s, i) => s + nights(i), 0);
     const heads = new Set(shown.flatMap((i) => i.people)).size;
     return { budget, spent, open, away, heads };
