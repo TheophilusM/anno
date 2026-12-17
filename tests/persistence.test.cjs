@@ -134,3 +134,25 @@ test("a stale revision, a concurrent create and a replaced file all stop the wri
   await assert.rejects(drive.writeYear("anna", { year: 2027 }, "f:2"), drive.YearConflict);
   assert.equal(requests.at(-1), "PATCH");
 });
+
+test("a trip and a future deadline appear across years without copying a cost", async () => {
+  const { openFile, writeLocal } = load("lib/year-storage");
+  const { acrossYears, monthsOf } = load("lib/year-view");
+  const old = (await openFile(device, 2026)).file;
+  old.plan.items.push({ id: "trip", date: "2026-12-29", end: "2027-01-04", budget: 500 });
+  writeLocal(old);
+  const next = await openFile(device, 2027);
+  const sources = acrossYears(2027, next.others);
+  const jan = monthsOf(2027, [...sources.keys()])[0];
+  assert.equal(jan.continuing, 1);
+  assert.equal(jan.budget, 0);
+  assert.equal(sources.get(jan.active[0]), 2026);
+  assert.equal(next.file.plan.items.length, 0);
+  next.file.plan.items.push({ id: "fees", date: "2027-01-10", checklist: [{ due: "2026-12-15" }] });
+  writeLocal(next.file);
+  const reopened = await openFile(device, 2026);
+  const dec = monthsOf(2026, [...acrossYears(2026, reopened.others).keys()])[11];
+  assert.equal(dec.preparation[0].item.id, "fees");
+  assert.equal(dec.active.length, 0);
+  assert.equal((await openFile(demo, 2026)).others.length, 0);
+});

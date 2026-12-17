@@ -65,7 +65,7 @@ function ItemPage() {
   const router = useRouter();
   const id = params.get("id");
   const {
-    plan, year, mode, toggleCheck, addCheck, removeCheck, removeItem,
+    plan, year, mode, visitYear, toggleCheck, addCheck, removeCheck, removeItem,
     pushToCalendar, calendarBusy, calendarNote, setShared, shareBusy,
     relate, unrelate, budgets, patchItem, setTaskDue, endSeries, shareNote,
   } = usePlan();
@@ -76,6 +76,7 @@ function ItemPage() {
   const [failure, setFailure] = useState("");
   const [more, setMore] = useState(false);
   const from = params.get("from");
+  const returnYear = Number(params.get("returnYear"));
   const back = from === "all" ? "/all" : from === "money" ? "/money" : "/";
   const [json, setJson] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -168,8 +169,13 @@ function ItemPage() {
       </div>
 
       <div className="flex items-center justify-between">
-        <Link href={back} className="inline-flex h-8 items-center gap-1 text-[13px] font-medium text-muted-foreground hover:text-primary">
-          <ArrowLeft size={17} /> Back to {from === "all" ? "Everything" : from === "money" ? "Money" : year}
+        <Link href={back} onNavigate={(e) => {
+          if (returnYear >= 1000 && returnYear <= 9999 && Number.isInteger(returnYear) && returnYear !== year) {
+            e.preventDefault();
+            void visitYear(returnYear).then((ok) => { if (ok) router.push(back); });
+          }
+        }} className="inline-flex h-8 items-center gap-1 text-[13px] font-medium text-muted-foreground hover:text-primary">
+          <ArrowLeft size={17} /> Back to {from === "all" ? "Everything" : from === "money" ? "Money" : returnYear || year}
         </Link>
         {(item.date || item.completedAt) && <StatusPill status={itemStatus(item)} />}
       </div>

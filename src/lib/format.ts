@@ -77,6 +77,9 @@ export function clock(time: string): string {
 export function whenLabel(item: Item): string {
   if (!item.date) return "Someday";
   const start = day(item.date);
+  if (item.end && item.end.slice(0, 4) !== item.date.slice(0, 4)) {
+    return format(start, "d MMM yyyy") + " to " + format(day(item.end), "d MMM yyyy");
+  }
   if (item.end) return `${format(start, "d MMM")} to ${format(day(item.end), "d MMM")}`;
   if (item.time) return `${format(start, "d MMM")}, ${clock(item.time)}`;
   return format(start, "d MMM");

@@ -8,6 +8,7 @@
  */
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { format } from "date-fns";
 import { ArrowUpRight, ChevronRight, Plus, Search, X } from "lucide-react";
@@ -15,7 +16,7 @@ import { usePlan } from "@/lib/plan-store";
 import { KINDS, KIND_KEYS, type Item } from "@/lib/types";
 import { day, itemStatus, money, MONTHS_LONG, MONTHS_SHORT, whenLabel } from "@/lib/format";
 import { KIND_COLOR } from "@/lib/colors";
-import { monthsOf, nextTasks, someday, upcoming } from "@/lib/year-view";
+import { acrossYears, monthsOf, nextTasks, someday, upcoming } from "@/lib/year-view";
 import { cn } from "@/lib/utils";
 import { Button, Input } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/Select";
@@ -30,7 +31,12 @@ export default function YearPage() {
 }
 
 function Year({ scope }: { scope: string }) {
-  const { plan, year, mode, toggleCheck, loadExamples } = usePlan();
+  const { plan, year, mode, toggleCheck, loadExamples, otherYears, visitYear, incomplete } = usePlan();
+  const router = useRouter();
+  const sources = acrossYears(year, otherYears);
+  async function visit(item: Item) {
+    if (await visitYear(sources.get(item)!)) router.push(itemHref(item) + "&returnYear=" + year);
+  }
   const [today, setToday] = useState(() => format(new Date(), "yyyy-MM-dd"));
   const [month, setMonth] = useState(() => {
     const last = sessionStorage.getItem(scope);
@@ -63,18 +69,20 @@ function Year({ scope }: { scope: string }) {
 
   const term = query.trim().toLowerCase();
   const filtered = !!term || kind !== "all";
-  const items = plan.items.filter((i) =>
+  const matches = (i: Item) =>
     (kind === "all" || i.kind === kind) &&
     (!term || [i.title, i.note, i.where, ...i.people, ...i.checklist.map((c) => c.text)]
-      .join(" ").toLowerCase().includes(term)),
-  );
+      .join(" ").toLowerCase().includes(term));
+  const items = plan.items.filter(matches);
+  const linked = [...sources.keys()].filter(matches);
+  const visible = [...items, ...linked];
   const planned = items.reduce((n, i) => n + i.budget, 0);
   const spent = items.reduce((n, i) => n + i.spent, 0);
-  const months = monthsOf(year, items);
+  const months = monthsOf(year, visible);
   const selected = months[month]!;
-  const tasks = nextTasks(items);
+  const tasks = nextTasks(visible).filter(({ item, due }) => !sources.has(item) || due.startsWith(year + "-"));
   const preparing = selected.preparation;
-  const coming = upcoming(items, today);
+  const coming = upcoming(visible, today).filter((i) => i.date <= year + "-12-31");
   const later = someday(items);
   /*
    * The Someday tab only exists once something is in it. An empty tab on
@@ -90,10 +98,20 @@ function Year({ scope }: { scope: string }) {
   const shown: View = view === "someday" && !later.length ? "month" : view;
   const list = shown === "month" ? selected.active : shown === "someday" ? later : coming;
   const overdue = tasks.filter((t) => !t.someday && t.due < today).length;
-  const empty = !plan.items.length;
+  const empty = !plan.items.length && !sources.size;
   const start = today.startsWith(selected.key) ? today : selected.key + "-01";
 
   function taskRow({ item, task, due, someday: undated }: (typeof tasks)[number], showPlan = false) {
+    if (sources.has(item)) return (
+      <button key={sources.get(item) + item.id + task.id} onClick={() => visit(item)}
+        className="flex min-h-11 w-full items-center gap-2 py-2 text-left text-[13px] hover:text-primary">
+        <span className="min-w-0 flex-1 break-words">{task.text}
+          <span className="block truncate text-xs text-muted-foreground">{item.title} / {sources.get(item)}</span>
+        </span>
+        <span className={cn("text-xs", due < today && "text-destructive")}>{format(day(due), "d MMM")}</span>
+        <ArrowUpRight size={15} />
+      </button>
+    );
     return (
       <div key={item.id + task.id} className="flex items-center gap-2.5">
         <label className="group flex min-h-10 min-w-0 flex-1 cursor-pointer items-center gap-2.5 py-1.5 text-[13px]">
@@ -127,7 +145,7 @@ function Year({ scope }: { scope: string }) {
           <span className="sr-only">The year </span>{year}
         </h1>
         <div className="order-3 flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted-foreground sm:order-none sm:w-auto sm:gap-5 sm:text-sm">
-          <span><b className="font-semibold text-foreground">{items.length}</b> {filtered ? "matching " : ""}{items.length === 1 ? "plan" : "plans"}</span>
+          <span><b className="font-semibold text-foreground">{items.length}</b> {filtered ? "matching " : ""}{items.length === 1 ? "plan" : "plans"}{linked.length > 0 && " + " + linked.length + " linked"}</span>
           <Link href="/money" className="hover:underline"><b className="font-semibold text-foreground">{money(planned, true)}</b> planned</Link>
           <Link href="/money" className="hover:underline"><b className="font-semibold text-foreground">{money(spent, true)}</b> spent</Link>
         </div>
@@ -142,6 +160,7 @@ function Year({ scope }: { scope: string }) {
         </div>
       </div>
 
+      {incomplete && <p role="status" className="text-sm text-muted-foreground">Some other years could not be read. Refresh to check linked plans.</p>}
       {search && (
         <div className="flex gap-2">
           <Input autoFocus type="search" aria-label="Search the year" placeholder="Search the year" value={query}
@@ -181,7 +200,7 @@ function Year({ scope }: { scope: string }) {
                 {count > 0 && (
                   <span className="my-1 flex w-full gap-1 sm:flex-col">
                     {active.slice(0, 2).map((i) => (
-                      <span key={i.id} className="flex min-w-0 items-center gap-1.5 text-xs">
+                      <span key={(sources.get(i) ?? year) + i.id} className="flex min-w-0 items-center gap-1.5 text-xs">
                         <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: KIND_COLOR[i.kind] }} />
                         <span className={cn("hidden truncate sm:block", i.completedAt ? "text-muted-foreground line-through" : "text-foreground/90")}>{i.title}</span>
                       </span>
@@ -216,11 +235,22 @@ function Year({ scope }: { scope: string }) {
             {shown === "tasks" ? (
               <>
                 {overdue > 0 && <p className="py-3 text-xs font-semibold text-destructive">{overdue} overdue</p>}
-                {tasks.length ? tasks.map((t) => <div className="py-2" key={t.item.id + t.task.id}>{taskRow(t, true)}</div>)
+                {tasks.length ? tasks.map((t) => <div className="py-2" key={(sources.get(t.item) ?? year) + t.item.id + t.task.id}>{taskRow(t, true)}</div>)
                   : <p className="py-6 text-sm text-muted-foreground">No open tasks{filtered ? " match these filters" : ""}.</p>}
               </>
             ) : list.length ? list.map((item) => {
-              const next = tasks.find((t) => t.item.id === item.id && (shown !== "month" || !t.task.due));
+              if (sources.has(item)) return (
+                <button key={sources.get(item) + item.id} onClick={() => visit(item)}
+                  className="flex w-full items-center gap-2 py-4 text-left hover:text-primary">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-xs text-muted-foreground">{whenLabel(item)}</span>
+                    <span className="my-1 block break-words text-[15px] font-semibold">{item.title}</span>
+                    <span className="text-xs text-primary">Open original in {sources.get(item)}</span>
+                  </span>
+                  <ArrowUpRight size={16} />
+                </button>
+              );
+              const next = tasks.find((t) => t.item === item && (shown !== "month" || !t.task.due));
               const status = itemStatus(item);
               return (
                 <article key={item.id} className="py-3">

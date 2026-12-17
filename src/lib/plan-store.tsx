@@ -57,6 +57,9 @@ type Store = {
   account: Account | null;
   year: number;
   years: number[];
+  otherYears: YearPlan[];
+  incomplete: boolean;
+  visitYear: (year: number) => Promise<boolean>;
   plan: YearPlan;
   sync: Sync;
   lastSaved: Date | null;
@@ -127,6 +130,8 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   const [account, setAccount] = useState<Account | null>(null);
   const [year, setYear] = useState(defaultYear);
   const [years, setYears] = useState<number[]>([defaultYear]);
+  const [otherYears, setOtherYears] = useState<YearPlan[]>([]);
+  const [incomplete, setIncomplete] = useState(false);
   const [plan, setPlan] = useState<YearPlan>(() => emptyYear(defaultYear));
 
   /*
@@ -281,11 +286,13 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("online", retry);
   }, [saveNow]);
 
-  const show = useCallback(({ file, years }: Awaited<ReturnType<typeof openFile>>) => {
+  const show = useCallback(({ file, years, others, incomplete }: Awaited<ReturnType<typeof openFile>>) => {
     const y = file.plan.year;
     rememberYear(file.home, y);
     active.current = file;
     setPlan(file.plan);
+    setOtherYears(others);
+    setIncomplete(incomplete);
     setYear(y);
     setYears(offer(years, y));
     setError(null);
@@ -358,7 +365,10 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     check();
     commit({ ...plan, items, budgets, updatedAt: new Date().toISOString() });
     if (!(await saveNow())) throw new Error(`Copied to ${y}. Retry saving this year to finish the move.`);
-    if (request === opening.current) show(target);
+    if (request === opening.current) {
+      target.others = target.others.map((p) => p.year === plan.year ? source.plan : p);
+      show(target);
+    }
   }, [commit, plan, saveNow, show, currentFile]);
 
   const recoverDrive = useCallback(async () => {
@@ -450,6 +460,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     localStorage.removeItem(LOCAL_MODE);
     setAccount(null);
     setPlan(emptyYear(defaultYear));
+    setOtherYears([]);
     setPeople([]);
     setSharedWithMe([]);
     setCalendarNote(null);
@@ -934,6 +945,9 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       account,
       year,
       years,
+      otherYears,
+      incomplete,
+      visitYear: switchYear,
       plan,
       sync,
       lastSaved,
@@ -989,7 +1003,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       copyShared,
     }),
     [
-      status, mode, account, year, years, plan, sync, lastSaved, error,
+      status, mode, account, year, years, otherYears, incomplete, switchYear, plan, sync, lastSaved, error,
       calendarBusy, calendarNote, people, sharedWithMe, shareBusy, shareNote,
       signIn, startDemo, startLocal, replacePlan, recoverDrive, signOut, openYear, refresh, saveNow, setCurrencyCode,
       patchSeries, endSeries, setTaskDue,

@@ -8,7 +8,7 @@
 import * as drive from "./drive";
 import { expandMonthly, missingIn, reconcileSeries } from "./repeat";
 import { seedYear } from "./seed";
-import { emptyYear, hydrate, type Item, type YearPlan } from "./types";
+import { emptyYear, hydrate, type YearPlan } from "./types";
 
 export type Home =
   | { mode: "device" | "local"; owner?: never }
@@ -74,27 +74,43 @@ export function clearDraft(file: YearFile) {
 export async function openFile(home: Home, y: number, ignoreDraft = false) {
   const years = storedYears(home);
   const draft = !ignoreDraft && readDraft(home, y);
-  if (draft) {
-    // Keep the revision the draft was based on. Using today's Drive revision
-    // here would let a recovered edit overwrite a change from another device.
-    const file: YearFile = { ...draft, home, dirty: true };
-    return { file, years };
-  }
-
   const read = (year: number) =>
     home.mode === "drive" ? drive.readYear(home.owner, year) : readLocal(home, year);
-  const { plan, version } = await read(y);
-  if (home.mode === "drive") years.push(...await drive.listYears(home.owner));
+  const { plan, version } = draft || await read(y);
+  const others: YearPlan[] = [];
+  let incomplete = false;
+  if (home.mode === "drive") {
+    try {
+      years.push(...await drive.listYears(home.owner));
+    } catch (error) {
+      if (!draft) throw error;
+      incomplete = true;
+    }
+  }
+  // A future deadline can be due before its plan's year. Keep these reads
+  // outside the file so saving, repeating and exporting cannot copy a plan.
+  for (const other of new Set(years)) {
+    if (other === y) continue;
+    try {
+      const snapshot = readDraft(home, other) ?? await read(other);
+      if (snapshot.plan?.year === other) others.push(hydrate(snapshot.plan));
+      else incomplete = true;
+    } catch (error) {
+      // Earlier years are required to reconcile repeats. Draft recovery must
+      // still work offline and a missing future year must not block an edit.
+      if (!draft && other < y) throw error;
+      incomplete = true;
+    }
+  }
+  if (draft) {
+    const file: YearFile = { ...draft, home, dirty: true };
+    return { file, years, others, incomplete };
+  }
   const seed = !plan && home.mode === "local" && y === defaultYear;
   const base = plan ? hydrate(plan) : seed ? seedYear(y) : emptyYear(y);
   if (base.year !== y) throw new Error(`Check the year in anno-${y}.json before opening it.`);
 
-  const earlier: Item[] = [];
-  for (const before of new Set(years)) {
-    if (before >= y) continue;
-    const old = readDraft(home, before) ?? await read(before);
-    if (old.plan) earlier.push(...hydrate(old.plan).items);
-  }
+  const earlier = others.filter((p) => p.year < y).flatMap((p) => p.items);
 
   const linked = new Set((base.budgets ?? []).flatMap((b) => b.lines.map((l) => l.itemId ?? "")));
   for (const id of base.items.flatMap((i) => i.related ?? [])) linked.add(id);
@@ -106,7 +122,7 @@ export async function openFile(home: Home, y: number, ignoreDraft = false) {
     home, version, dirty,
     plan: dirty ? { ...base, items, updatedAt: new Date().toISOString() } : base,
   };
-  return { file, years };
+  return { file, years, others, incomplete };
 }
 
 export function writeLocal(file: YearFile) {

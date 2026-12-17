@@ -6,7 +6,7 @@
  * Implemented: 2026-12-16
  */
 
-import type { Item } from "./types";
+import type { Item, YearPlan } from "./types";
 
 /*
  * A plan with no date. Not everything you mean to do this year arrives with a
@@ -17,6 +17,18 @@ import type { Item } from "./types";
  */
 export function isSomeday(item: Item): boolean {
   return !item.date;
+}
+
+export function acrossYears(year: number, others: YearPlan[]) {
+  const sources = new Map<Item, number>();
+  for (const source of others) {
+    for (const item of source.items) {
+      const active = item.date && item.date <= year + "-12-31" && (item.end ?? item.date) >= year + "-01-01";
+      const due = !item.completedAt && item.checklist.some((t) => !t.done && t.due?.startsWith(year + "-"));
+      if (active || due) sources.set(item, source.year);
+    }
+  }
+  return sources;
 }
 
 export function monthsOf(year: number, plans: Item[]) {
