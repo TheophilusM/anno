@@ -63,7 +63,7 @@ export const KIND_CATEGORY: Record<Kind, Category> = {
 };
 
 export type ChecklistEntry = { id: string; text: string; done: boolean; due?: string | null };
-export type Expense = { id: string; label: string; amount: number };
+export type Expense = { id: string; label: string; amount: number; fromSavings?: number };
 
 export type LinkEntry = {
   id: string;
@@ -99,6 +99,7 @@ export type Item = {
   weight: Weight;
   budget: number;
   spent: number;
+  setAside?: number;
   settled?: boolean;
   paymentDue?: string | null;
   expenses?: Expense[];

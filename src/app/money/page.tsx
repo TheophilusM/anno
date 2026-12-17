@@ -28,7 +28,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import { paymentLabel, unpaid } from "@/lib/payment";
+import { funding, paymentLabel, unpaid } from "@/lib/payment";
 import { usePlan } from "@/lib/plan-store";
 import {
   budgetLabel,
@@ -116,6 +116,8 @@ function Money() {
   );
   const planned = plans.reduce((sum, i) => sum + Math.round(i.budget * 100), 0) / 100;
   const spent = plans.reduce((sum, i) => sum + Math.round(i.spent * 100), 0) / 100;
+  const reserved = plans.reduce((sum, i) => sum + funding(i).saved, 0);
+  const needed = plans.reduce((sum, i) => sum + funding(i).needed, 0);
   const showPlans = tab === "plans" || !budgets.length;
   const period = month ? `${MONTHS_LONG[month - 1]} ${year}` : `All of ${year}`;
 
@@ -205,9 +207,9 @@ function Money() {
           <KPICard index={2} title="Spent" value={money(spent, true)} subtitle="Recorded on plans" icon={Banknote} />
           <KPICard
             index={3}
-            title={spent > planned ? "Over plan" : "Remaining"}
-            value={money(Math.abs(planned - spent), true)}
-            subtitle="Against planned costs"
+            title="Still to fund"
+            value={money(needed / 100, true)}
+            subtitle={money(reserved / 100, true) + " set aside"}
             icon={TrendingDown}
           />
         </KPIRow>
@@ -324,7 +326,7 @@ function Money() {
             <div key={i.id} className="grid grid-cols-[1fr_auto] items-center gap-3 border-b border-border px-4 py-3 last:border-0 sm:grid-cols-[1fr_1.5fr_auto] sm:px-5">
               <Link href={`/item?id=${i.id}&from=money`} className="min-w-0 hover:text-primary">
                 <div className="truncate text-sm font-semibold">{i.title}</div>
-                <div className="text-xs text-muted-foreground">{whenLabel(i)} / {paymentLabel(i)}{unpaid(i) && i.paymentDue ? " / Due " + i.paymentDue : ""}</div>
+                <div className="text-xs text-muted-foreground">{whenLabel(i)} / {paymentLabel(i)}{i.setAside ? " / " + money(i.setAside) + " saved" : ""}{unpaid(i) && i.paymentDue ? " / Due " + i.paymentDue : ""}</div>
               </Link>
               <div className="col-span-2 row-start-2 grid grid-cols-3 gap-2 text-right text-[13px] sm:col-span-1 sm:row-start-auto">
                 <div><span className="block text-xs text-muted-foreground">Planned</span><Figure value={i.budget} /></div>

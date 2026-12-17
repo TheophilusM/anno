@@ -13,7 +13,7 @@ import { newId, type Item } from "@/lib/types";
 import { usePlan } from "@/lib/plan-store";
 import { day, money } from "@/lib/format";
 import { format } from "date-fns";
-import { unpaid, paymentLabel } from "@/lib/payment";
+import { cents, funding, unpaid, paymentLabel, recordExpense, reverseExpense } from "@/lib/payment";
 import { forecast, paySchedule } from "@/lib/forecast";
 import { Card, CardHead, Input, Button } from "@/components/ui/primitives";
 
@@ -21,6 +21,9 @@ export function Expenses({ item }: { item: Item }) {
   const { patchItem, plan, account, mode } = usePlan();
   const [label, setLabel] = useState("");
   const [amount, setAmount] = useState("");
+  const [reserve, setReserve] = useState<string | null>(null);
+  const [useSavings, setUseSavings] = useState(false);
+  const { saved, needed, percent, surplus } = funding(item);
   const entries = item.expenses ?? [];
   const remaining = unpaid(item);
   // A year file can already have a total before its first named expense.
@@ -33,12 +36,49 @@ export function Expenses({ item }: { item: Item }) {
     <Card>
       <CardHead title="Expenses" subtitle={`${money(item.spent)} spent`} />
       <div className="space-y-3 px-5 py-4 text-[13px]">
-        {(item.budget > 0 || item.spent > 0 || item.settled) && (
+        {(item.budget > 0 || item.spent > 0 || item.settled || saved > 0) && (
           <div className="space-y-3 rounded-xl border border-border p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <strong>{paymentLabel(item)}</strong>
               {!!remaining && <span className="tabular-nums">{money(remaining / 100)} outstanding</span>}
             </div>
+            {(remaining > 0 || saved > 0) && (
+              <div className="space-y-2 border-y border-border py-3">
+                {!!remaining && (
+                  <>
+                    <div className="flex flex-wrap justify-between gap-1 font-medium">
+                      <span>{needed ? money(needed / 100) + " still to fund" : "Fully funded"}</span>
+                      <span>{percent}% covered</span>
+                    </div>
+                    <div className="h-2 overflow-hidden rounded-full bg-muted">
+                      <div className="h-full rounded-full bg-primary" style={{ width: percent + "%" }} />
+                    </div>
+                  </>
+                )}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>{money(saved / 100, true)} set aside</span>
+                  {reserve === null && <Button size="sm" onClick={() => setReserve(saved ? String(saved / 100) : "")}>
+                    {saved ? "Edit savings" : "Set aside"}
+                  </Button>}
+                </div>
+                {surplus > 0 && <p className="text-xs text-muted-foreground">{money(surplus / 100)} is no longer needed. Edit savings to release it.</p>}
+                {reserve !== null && (
+                  <form className="space-y-2" onSubmit={(e) => {
+                    e.preventDefault();
+                    void patchItem(item.id, { setAside: cents(Number(reserve)) / 100 });
+                    setReserve(null);
+                  }}>
+                    <label htmlFor="reserve">Total set aside for this plan</label>
+                    <Input id="reserve" autoFocus required type="number" min="0" step="0.01" inputMode="decimal"
+                      max={Math.max(saved, remaining) / 100} value={reserve} onChange={(e) => setReserve(e.target.value)} />
+                    <div className="flex gap-2">
+                      <Button type="submit" variant="primary" size="sm">Save amount</Button>
+                      <Button type="button" size="sm" onClick={() => setReserve(null)}>Cancel</Button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            )}
             {!!remaining && (
               <div className="space-y-1">
                 <label htmlFor="payment-date" className="font-medium">Payment due</label>
@@ -78,17 +118,16 @@ export function Expenses({ item }: { item: Item }) {
         )}
         {entries.map((entry) => (
           <div key={entry.id} className="flex items-center gap-2">
-            <span className="min-w-0 flex-1 break-words">{entry.label}</span>
+            <span className="min-w-0 flex-1 break-words">{entry.label}
+              {!!entry.fromSavings && <span className="block text-xs text-muted-foreground">{money(entry.fromSavings)} from savings</span>}
+            </span>
             <strong>{money(entry.amount)}</strong>
             <button
               aria-label={`Remove ${entry.label}`}
               className="rounded-lg p-2 text-muted-foreground hover:text-destructive"
               onClick={() => {
                 if (window.confirm(`Remove ${entry.label} (${money(entry.amount)}) from spending?`)) {
-                  void patchItem(item.id, {
-                    spent: Math.max(0, Math.round((item.spent - entry.amount) * 100) / 100),
-                    expenses: entries.filter((e) => e.id !== entry.id),
-                  });
+                  void patchItem(item.id, reverseExpense(item, entry));
                 }
               }}
             ><X size={15} /></button>
@@ -99,10 +138,9 @@ export function Expenses({ item }: { item: Item }) {
           onSubmit={(event) => {
             event.preventDefault();
             if (!label.trim() || Number(amount) <= 0) return;
-            void patchItem(item.id, {
-              expenses: [...entries, { id: newId("e"), label: label.trim(), amount: Number(amount) }],
-              spent: Math.round((item.spent + Number(amount)) * 100) / 100,
-            });
+            const entry = { id: newId("e"), label: label.trim(), amount: Number(amount) };
+            void patchItem(item.id, recordExpense(item, entry, useSavings));
+            setUseSavings(false);
             setLabel("");
             setAmount("");
           }}
@@ -110,9 +148,15 @@ export function Expenses({ item }: { item: Item }) {
           <Input aria-label="Expense" className="min-w-28 flex-1" placeholder="Expense" value={label} onChange={(e) => setLabel(e.target.value)} required />
           <Input aria-label="Amount" className="w-24" type="number" step="0.01" min="0.01" inputMode="decimal"
             value={amount} placeholder="Amount" onChange={(e) => setAmount(e.target.value)} required />
+          {saved > 0 && (
+            <label className="order-last flex w-full items-center gap-2">
+              <input type="checkbox" checked={useSavings} onChange={(e) => setUseSavings(e.target.checked)} />
+              Use savings ({money(Math.min(saved, cents(Number(amount) || 0)) / 100, true)} of this payment)
+            </label>
+          )}
           <Button type="submit" aria-label="Add expense" disabled={!label.trim() || !amount}><Plus size={16} /></Button>
         </form>
-        {line && (
+        {line && needed > 0 && (
           <p className="text-muted-foreground">
             {line.count ? `Set aside ${money(line.next / 100)} on ${format(day(first), "d MMM yyyy")} (${frequency} pay).`
               : `${money(line.cents / 100)} needed before the next payday.`} Change pay dates in Money under Forecast.

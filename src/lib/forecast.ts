@@ -1,5 +1,5 @@
 import { addDays, addMonths, format, parseISO } from "date-fns";
-import { paymentDate, unpaid } from "./payment";
+import { paymentDate, unpaid, funding } from "./payment";
 import type { YearPlan } from "./types";
 
 export type Frequency = "monthly" | "fortnightly" | "weekly";
@@ -16,12 +16,12 @@ export function forecast(years: YearPlan[], currency: string, today: string, fir
     .filter((i) => paymentDate(i) && (!through || paymentDate(i) <= through + "-12-31") && unpaid(i))
     .map((item) => ({
       item, year: p.year, currency: p.currency ?? "USD",
-      due: paymentDate(item), cents: unpaid(item),
+      due: paymentDate(item), cents: funding(item).needed, unpaid: unpaid(item),
     })));
   const plans = rows.filter((r) => r.currency === currency).sort((a, b) => a.due.localeCompare(b.due));
   const start = parseISO(first);
   const paydays: { date: string; cents: number }[] = [];
-  const last = plans.at(-1)?.due ?? "";
+  const last = plans.filter((p) => p.cents > 0).at(-1)?.due ?? "";
   if (first >= today && Number.isFinite(start.getTime())) {
     for (let n = 0; ; n++) {
       // Anchor to the original day so a 31st payday recovers after February.

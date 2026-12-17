@@ -148,7 +148,8 @@ export const FAQ: Section[] = [
         q: "How do budgets work?",
         a: [
           "Money shows what you planned to spend and how much you have spent. Choose a month or the whole year. You can see those totals before creating a budget.",
-          "In Money, open Forecast and choose your next payday and pay frequency. Unpaid balances, including completed activities, are divided over available paydays through the payment due date or plan start. Costs due sooner appear under Needed now. The forecast assumes no separate savings and leaves out other currencies and standalone budget expenses.",
+          "In Money, open Forecast and choose your next payday and pay frequency. Unpaid balances, including completed activities, are divided over available paydays through the payment due date or plan start. Costs due sooner appear under Needed now. It deducts money set aside on each plan and leaves out other currencies and standalone budget expenses.",
+          "Under Expenses, enter the total you have set aside for that plan. Use savings when recording a payment to reduce the amount reserved. Removing that expense puts the money back. A fully funded plan still needs paying. Savings and payment dates stay off the shared calendar.",
           "Mark done finishes an activity. Under Expenses you can set a separate payment date, record payments or mark the balance settled if the final cost was lower. Settling a linked budget line settles the plan in every budget. Reopen payment to bring the balance back.",
           "Create a budget to add income and everyday expenses. Include the plans for that period or use From the year to bring them in later. A linked expense follows the plan, so entering the hotel deposit on a trip also updates the budget.",
           "Left in hand is income received less actual spending. If you delete a linked plan, the budget keeps its last figures as a separate line.",

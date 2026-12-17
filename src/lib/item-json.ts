@@ -84,6 +84,7 @@ export function toExport(item: Item): ItemExport {
     weight: item.weight,
     budget: item.budget,
     spent: item.spent,
+    setAside: item.setAside,
     settled: item.settled,
     paymentDue: item.paymentDue,
     people: item.people,
@@ -123,6 +124,7 @@ export function schemaText(year: number): string {
       people: ["string"],
       note: "string. What you have decided and why.",
       checklist: [{ text: "string", done: false, due: "yyyy-mm-dd or null" }],
+      setAside: 0,
       settled: false,
       paymentDue: "yyyy-mm-dd or null to use the plan date",
       expenses: [{ label: "string", amount: 0 }],
@@ -253,7 +255,7 @@ function checkOne(raw: unknown, at: string, year?: number, match?: Item): { item
     });
   }
 
-  for (const f of ["budget", "spent"] as const) {
+  for (const f of ["budget", "spent", "setAside"] as const) {
     const v = o[f];
     if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v) || v < 0)) {
       problems.push({ path: p(f), message: "Must be a number of zero or more." });
@@ -315,7 +317,13 @@ function checkOne(raw: unknown, at: string, year?: number, match?: Item): { item
       } else if (typeof value.amount !== "number" || !Number.isFinite(value.amount) || value.amount < 0) {
         problems.push({ path, message: "Enter an amount of zero or more." });
       } else {
-        (field === "expenses" ? expenses : estimates).push({ id, label: label.trim(), amount: value.amount });
+        const entry = { id, label: label.trim(), amount: value.amount };
+        if (field === "estimates") estimates.push(entry);
+        else if (value.fromSavings === undefined) expenses.push(entry);
+        else if (typeof value.fromSavings !== "number" || !Number.isFinite(value.fromSavings) ||
+                 value.fromSavings < 0 || value.fromSavings > value.amount) {
+          problems.push({ path: path + ".fromSavings", message: "Use an amount between zero and the expense." });
+        } else expenses.push({ ...entry, fromSavings: value.fromSavings });
       }
     });
   }
@@ -362,6 +370,7 @@ function checkOne(raw: unknown, at: string, year?: number, match?: Item): { item
       links,
       expenses,
       estimates,
+      setAside: o.setAside as number | undefined,
       settled: o.settled as boolean | undefined,
       paymentDue: o.paymentDue as string | null | undefined,
       completedAt: o.completedAt as string | null | undefined,

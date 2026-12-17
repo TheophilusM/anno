@@ -105,6 +105,7 @@ export function copyFor(item: Item, date: string): Item {
     date,
     end: offset(source.date, date, source.end),
     spent: 0,
+    setAside: 0,
     settled: false,
     paymentDue: offset(source.date, date, source.paymentDue),
     expenses: [],
@@ -198,7 +199,7 @@ export function updateOccurrence(item: Item, patch: Partial<Item>): Item {
 
 function keepOccurrence(item: Item, linked?: Set<string>) {
   return (item.updatedAt !== item.createdAt && item.updatedAt !== item.seriesChangedAt)
-    || item.repeatDefaults || item.spent || item.settled || item.paymentDue || item.completedAt || item.expenses?.length
+    || item.repeatDefaults || item.spent || item.setAside || item.settled || item.paymentDue || item.completedAt || item.expenses?.length
     || item.calendarEventId || item.sourceEventId || item.sharedEventId || item.links.length
     || item.related?.length || item.checklist.some((c) => c.done) || linked?.has(item.id);
 }

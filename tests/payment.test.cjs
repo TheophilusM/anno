@@ -45,3 +45,36 @@ test("payment terms survive JSON and reject invalid dates and flags", () => {
   assert.equal(parse({ paymentDue: "2027-02-29" }).ok, false);
   assert.equal(parse({ settled: "false" }).ok, false);
 });
+
+test("reserved money reduces the forecast, not the amount owed or the payment alert", () => {
+  const { funding, recordExpense, reverseExpense } = load("lib/payment");
+  const plan = { ...trip, setAside: 125.01 };
+  assert.equal(run(plan).total, 7501);
+  assert.equal(unpaid(plan), 20002);
+  const paid = { ...plan, ...recordExpense(plan, { id: "p", label: "Deposit", amount: 100 }, true) };
+  assert.equal(paid.setAside, 25.01);
+  assert.equal(run(paid).total, 7501);
+  const reversed = { ...paid, ...reverseExpense(paid, paid.expenses.at(-1)) };
+  assert.equal(reversed.spent, trip.spent);
+  assert.equal(reversed.setAside, plan.setAside);
+  const funded = { ...trip, setAside: 200.02 };
+  assert.equal(funding(funded).percent, 100);
+  assert.equal(run(funded).total, 0);
+  assert.equal(run(funded).paydays.length, 0);
+  assert.equal(alerts(funded).length, 1);
+  assert.equal(copyFor(funded, "2027-12-01").setAside, 0);
+});
+
+test("use savings only when selected and never take more than is reserved", () => {
+  const { recordExpense } = load("lib/payment");
+  const plan = { ...trip, setAside: 5 };
+  const entry = { id: "p", label: "Last payment", amount: 10.21 };
+  assert.equal(recordExpense(plan, entry, false).setAside, 5);
+  const payment = recordExpense(plan, entry, true);
+  assert.equal(payment.setAside, 0);
+  assert.equal(payment.expenses.at(-1).fromSavings, 5);
+  const parse = (patch) => parseImport(JSON.stringify({ ...toExport(plan), ...patch }));
+  assert.equal(parse({ setAside: -1 }).ok, false);
+  assert.equal(parse({ expenses: [{ ...entry, fromSavings: 20 }] }).ok, false);
+  assert.equal(parse(payment).ok, true);
+});

@@ -45,7 +45,7 @@ export function Forecast({ tabs }: { tabs: React.ReactNode }) {
       <KPIRow>
         <KPICard index={0} icon={PiggyBank} title="Next payday" value={valid ? amount(next) : "-"} subtitle={valid ? label(first) : "Choose a payday"} />
         <KPICard index={1} icon={Banknote} title="Needed now" value={valid ? amount(now) : "-"} subtitle="Due before payday" />
-        <KPICard index={2} icon={Wallet} title="Unpaid balance" value={amount(total)} subtitle={lines.length +  " balances in " + currency} />
+        <KPICard index={2} icon={Wallet} title="Still to fund" value={amount(total)} subtitle={amount(lines.reduce((n, row) => n + row.unpaid, 0)) + " unpaid in " + currency} />
         <KPICard index={3} icon={CalendarDays} title="Paydays" value={valid ? paydays.length : "-"} subtitle="Through the last deadline" />
       </KPIRow>
       <PageActions>
@@ -70,7 +70,7 @@ export function Forecast({ tabs }: { tabs: React.ReactNode }) {
       </PageActions>
       {tabs}
       <div className="space-y-1 text-[13px] text-muted-foreground">
-        <p>Payments due through {through}, including older unpaid balances. Each balance is split over paydays up to its payment date or the plan start. Undated balances and separate budget lines are excluded.</p>
+        <p>Payments due through {through}, including older unpaid balances. After savings, each balance is split over paydays up to its payment date or the plan start. Undated balances and separate budget lines are excluded.</p>
         {result.excluded > 0 && <p>{result.excluded} in other currencies excluded. Open the original year to forecast those costs.</p>}
         {incomplete && <p role="alert">Some years were unavailable. Refresh before relying on these totals.</p>}
       </div>
@@ -79,16 +79,16 @@ export function Forecast({ tabs }: { tabs: React.ReactNode }) {
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
           <Card>
             <CardHead title="What to set aside" subtitle="Select a plan to check its cost or record a payment." />
-            {lines.slice(offset * PAGE_SIZE, (offset + 1) * PAGE_SIZE).map(({ item, year: source, count, next, cents, due }) => (
+            {lines.slice(offset * PAGE_SIZE, (offset + 1) * PAGE_SIZE).map(({ item, year: source, count, next, cents, due, unpaid }) => (
               <button key={source + item.id} className="flex w-full items-center justify-between gap-3 border-t border-border px-4 py-3 text-left text-sm hover:bg-muted"
                 onClick={async () => {
                   if (year === source || await visitYear(source)) router.push("/item?from=forecast&id=" + encodeURIComponent(item.id) + "&returnYear=" + year);
                 }}>
                 <span className="min-w-0 break-words font-semibold">{item.title}
-                  <span className="block text-xs font-normal text-muted-foreground">{amount(cents)} left / Due {label(due)}{item.completedAt ? " / Activity done" : ""}</span>
+                  <span className="block text-xs font-normal text-muted-foreground">{amount(unpaid)} unpaid / Due {label(due)}{item.completedAt ? " / Activity done" : ""}</span>
                 </span>
-                <span className="shrink-0 text-right font-semibold tabular-nums">{amount(count ? next : cents)}
-                  <span className="block text-xs font-normal text-muted-foreground">{count ? "Next payday" : "Needed now"}</span>
+                <span className="shrink-0 text-right font-semibold tabular-nums">{cents ? amount(count ? next : cents) : "Funded"}
+                  <span className="block text-xs font-normal text-muted-foreground">{!cents ? "Payment pending" : count ? "Next payday" : "Needed now"}</span>
                 </span>
               </button>
             ))}
@@ -96,7 +96,7 @@ export function Forecast({ tabs }: { tabs: React.ReactNode }) {
           </Card>
           <Card>
             <CardHead title="Payday schedule" subtitle="Combined amounts after rounding to cents." />
-            {!paydays.length && <p className="p-4 text-sm">All balances are due before the first payday.</p>}
+            {!paydays.length && <p className="p-4 text-sm">{total ? "All remaining savings are needed before payday." : "All payments are covered by savings."}</p>}
             {paydays.slice(index * PAGE_SIZE, (index + 1) * PAGE_SIZE).map(({ date, cents }) => (
               <div key={date} className="border-t border-border px-4 py-3 text-sm">
                 <div className="mb-2 flex justify-between gap-2"><span>{label(date)}</span><b className="tabular-nums">{amount(cents)}</b></div>
