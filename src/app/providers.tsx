@@ -13,6 +13,7 @@ import { PlanProvider, usePlan } from "@/lib/plan-store";
 import { AnnoMark } from "@/components/AnnoMark";
 import { SignInGate } from "@/components/SignInGate";
 import { AppShell } from "@/components/layout/AppShell";
+import { ConfirmProvider } from "@/components/ui/ConfirmDialog";
 
 function Booting() {
   return (
@@ -56,7 +57,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <PlanProvider>
-      <Gate>{children}</Gate>
+      <ConfirmProvider>
+        <Gate>{children}</Gate>
+      </ConfirmProvider>
     </PlanProvider>
   );
 }

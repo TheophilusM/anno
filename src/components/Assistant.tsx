@@ -34,6 +34,7 @@ import { usePlan } from "@/lib/plan-store";
 import { parseImport } from "@/lib/item-json";
 import { ask, type ToolCall, type Turn } from "@/lib/gemini";
 import { forgetForSession, getSecret, recallFromSession, rememberForSession, secretState } from "@/lib/vault";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import {
   dictationAvailable,
   hush,
@@ -82,6 +83,7 @@ export function Assistant() {
   const [passphrase, setPassphrase] = useState("");
   const [needsPass, setNeedsPass] = useState(false);
   const [passError, setPassError] = useState<string | null>(null);
+  const confirm = useConfirm();
   const [aloud, setAloud] = useState(false);
   const dictation = useRef<Dictation | null>(null);
   const gauge = useRef<Meter | null>(null);
@@ -167,7 +169,11 @@ export function Assistant() {
         const parsed = parseImport(JSON.stringify(draft));
         if (!parsed.ok) return { ok: false, detail: parsed.problems[0]!.message };
         const target = Number(a.date.slice(0, 4));
-        if (target !== year && !window.confirm(`Add "${draft.title}" to ${target} and switch years?`)) {
+        if (target !== year && !(await confirm({
+          title: "Add this to another year?",
+          body: <><b className="text-foreground">{draft.title}</b> belongs to {target}. Adding it switches you to that year.</>,
+          action: `Add to ${target}`,
+        }))) {
           return { ok: false, detail: "Cancelled. This plan was not added." };
         }
         const made = await (target === year ? addItem : addItemForDate)(parsed.items[0]!);
@@ -210,9 +216,21 @@ export function Assistant() {
         if (!Object.keys(patch).length) return { ok: false, detail: "Nothing to change." };
         const parsed = parseImport(JSON.stringify({ ...patch, id }), undefined, [existing]);
         if (!parsed.ok) return { ok: false, detail: parsed.problems[0]!.message };
-        if (!window.confirm(`Update "${existing.title}"?\n\n${Object.entries(patch)
-          .map(([key, value]) => key === "checklist" ? "Add checklist entries" : key + " - " + (value ?? "clear"))
-          .join("\n")}`)) return { ok: false, detail: "Cancelled. This plan was not changed." };
+        if (!(await confirm({
+          title: `Update ${existing.title}?`,
+          // A list, rather than the newline-joined blob window.confirm forced.
+          body: (
+            <ul className="mt-1 space-y-1">
+              {Object.entries(patch).map(([key, value]) => (
+                <li key={key} className="flex gap-2">
+                  <span className="text-muted-foreground/60">-</span>
+                  <span>{key === "checklist" ? "Add checklist entries" : `${key}: ${value ?? "clear"}`}</span>
+                </li>
+              ))}
+            </ul>
+          ),
+          action: "Update",
+        }))) return { ok: false, detail: "Cancelled. This plan was not changed." };
         await patchItem(id, patch);
         return { ok: true, detail: `Updated ${existing.title}.` };
       }
@@ -220,13 +238,16 @@ export function Assistant() {
       const id = String(a.id ?? "");
       const existing = plan.items.find((i) => i.id === id);
       if (!existing) return { ok: false, detail: `No item with id ${id}.` };
-      if (call.name !== "delete_item" || !window.confirm(
-        `Delete "${existing.title}" (${existing.date}) and its checklist? Any published Anno calendar copies will also be removed.`,
-      )) return { ok: false, detail: "Cancelled. This plan was not deleted." };
+      if (call.name !== "delete_item" || !(await confirm({
+        title: "Delete this plan?",
+        body: <><b className="text-foreground">{existing.title}</b> ({existing.date}) and its checklist go. Any published Anno calendar copies are removed too.</>,
+        action: "Delete",
+        danger: true,
+      }))) return { ok: false, detail: "Cancelled. This plan was not deleted." };
       await removeItem(id);
       return { ok: true, detail: `Deleted ${existing.title}.` };
     },
-    [addItem, addItemForDate, patchItem, removeItem, plan.items, year],
+    [addItem, addItemForDate, patchItem, removeItem, plan.items, year, confirm],
   );
 
   /* ---- sending ---- */

@@ -11,6 +11,7 @@ import { useState } from "react";
 import { Plus, X } from "lucide-react";
 import { newId, type Item } from "@/lib/types";
 import { usePlan } from "@/lib/plan-store";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { day, money } from "@/lib/format";
 import { format } from "date-fns";
 import { cents, funding, unpaid, paymentLabel, recordExpense, reverseExpense } from "@/lib/payment";
@@ -19,6 +20,7 @@ import { Card, CardHead, Input, Button } from "@/components/ui/primitives";
 
 export function Expenses({ item }: { item: Item }) {
   const { patchItem, plan, account, mode } = usePlan();
+  const confirm = useConfirm();
   const [label, setLabel] = useState("");
   const [amount, setAmount] = useState("");
   const [reserve, setReserve] = useState<string | null>(null);
@@ -125,8 +127,13 @@ export function Expenses({ item }: { item: Item }) {
             <button
               aria-label={`Remove ${entry.label}`}
               className="rounded-lg p-2 text-muted-foreground hover:text-destructive"
-              onClick={() => {
-                if (window.confirm(`Remove ${entry.label} (${money(entry.amount)}) from spending?`)) {
+              onClick={async () => {
+                if (await confirm({
+                  title: "Remove this from spending?",
+                  body: <><b className="text-foreground">{entry.label}</b>, {money(entry.amount)}. The budget goes back up by the same amount.</>,
+                  action: "Remove",
+                  danger: true,
+                })) {
                   void patchItem(item.id, reverseExpense(item, entry));
                 }
               }}

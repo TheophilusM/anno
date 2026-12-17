@@ -35,6 +35,7 @@ import {
   X,
 } from "lucide-react";
 import { usePlan } from "@/lib/plan-store";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { CATEGORIES, KINDS } from "@/lib/types";
 import { KIND_COLOR } from "@/lib/colors";
 import { day, itemStatus, money, progress, whenLabel } from "@/lib/format";
@@ -73,6 +74,7 @@ function ItemPage() {
   const [editing, setEditing] = useState(false);
   const [task, setTask] = useState("");
   // Which task is being renamed, and the text so far.
+  const confirm = useConfirm();
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [confirming, setConfirming] = useState(false);
@@ -204,9 +206,12 @@ function ItemPage() {
 
       <PageActions className="[&>div]:flex-row [&>div]:flex-wrap [&>div]:gap-2 max-sm:[&>div:last-child]:grid max-sm:[&>div:last-child]:grid-cols-2 max-sm:[&_button]:px-2">
         <Button onClick={() => setMore(!more)} aria-expanded={more}>More</Button>
-        <Button onClick={() => {
-          if (!item.completedAt && unpaid(item) &&
-              !window.confirm(`Mark this activity done? The balance of ${money(unpaid(item) / 100)} will stay open until paid or settled.`)) return;
+        <Button onClick={async () => {
+          if (!item.completedAt && unpaid(item) && !(await confirm({
+            title: "Mark this activity done?",
+            body: <>The balance of <b className="text-foreground">{money(unpaid(item) / 100)}</b> stays open until it is paid or settled.</>,
+            action: "Mark done",
+          }))) return;
           void patchItem(item.id, { completedAt: item.completedAt ? null : new Date().toISOString() });
         }}>
           <CheckCircle2 size={15} /> {item.completedAt ? "Reopen" : "Mark done"}
@@ -241,8 +246,13 @@ function ItemPage() {
               ? "Update in Calendar" : item.sourceEventId ? "Publish a copy in Anno" : "Add to Google Calendar"}
           </Button>}
           {item.repeat && item.repeat !== "none" && !item.repeatUntil && (
-            <Button onClick={() => {
-              if (window.confirm("End this series here? Later unused copies will be removed. Recorded spending and linked plans will be kept.")) endSeries(item.id);
+            <Button onClick={async () => {
+              if (await confirm({
+                title: "End this series here?",
+                body: "Later unused copies will be removed. Recorded spending and linked plans are kept.",
+                action: "End series",
+                danger: true,
+              })) endSeries(item.id);
             }}>End series here</Button>
           )}
           <Button variant="danger" onClick={() => { setFailure(""); setConfirming(true); }}>

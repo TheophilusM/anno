@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { funding, paymentLabel, unpaid } from "@/lib/payment";
 import { usePlan } from "@/lib/plan-store";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import {
   budgetLabel,
   lineFromItem,
@@ -89,6 +90,7 @@ function Money() {
     patchIncome,
     removeIncome,
   } = usePlan();
+  const confirm = useConfirm();
 
   const [chosen, setChosen] = useState<string | null>(null);
   /* Switching budgets resets the pages, or you land on page 4 of a budget
@@ -551,8 +553,13 @@ function Money() {
             <Button
               variant="danger"
               size="sm"
-              onClick={() => {
-                if (!window.confirm(`Delete "${budgetLabel(budget, year)}" and its lines? Your plans will stay in the year.`)) return;
+              onClick={async () => {
+                if (!(await confirm({
+                  title: "Delete this budget?",
+                  body: <><b className="text-foreground">{budgetLabel(budget, year)}</b> and its lines go. Your plans stay in the year.</>,
+                  action: "Delete budget",
+                  danger: true,
+                }))) return;
                 removeBudget(budget.id);
                 setChosen(null);
                 if (budgets.length === 1) setTab("plans");
