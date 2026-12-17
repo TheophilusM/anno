@@ -8,8 +8,7 @@ Birthdays, trips, the fees that land in January, the project you keep meaning to
 start. One place that holds what you have decided will happen, what it will
 cost, and what it still needs from you.
 
-Your year lives in your own Google Drive, as a JSON file you can open. There is
-no account to create, no subscription, and no server of mine that ever sees it.
+Plan in this browser or sign in to keep a readable JSON file in your own Google Drive. The sample year is separate from both.
 
 ![The year grid, with the months down the page and January's plans beside them](docs/the-year.jpg)
 
@@ -52,9 +51,9 @@ is a claim about code you can read.
 
 ## Where a year lives
 
-One folder in Drive called `Anno`, holding `anno-2027.json` and a file for every
-other year. Plain JSON, two spaces, readable. Open it, copy it, back it up, take
-it somewhere else; nothing is locked to this app.
+Device plans live in this browser. Clearing site data removes them. For a portable copy, open Settings and export each year you want to keep. With Google, the Anno folder in Drive holds one file per year, such as `anno-2027.json`.
+
+To restore, open the matching year, choose Restore backup in Settings and check the plan and budget counts. Anno downloads the current year before replacing it. Calendar and sharing links from the backup are ignored. Matching plans keep their existing links in the open year.
 
 The Drive permission is `drive.file`, which only ever shows an app the files it
 created itself. The rest of a user's Drive is invisible to it.
@@ -65,14 +64,15 @@ else.
 
 ## What it does
 
-**The year.** Birthdays, trips, projects, bills and milestones as one object
-type, each with a date or a window, a budget, people, a checklist and notes.
+**The year.** A plan appears in every month it occupies within the year. Its cost counts once, in the month it starts. Choose Someday for an idea without a date. A checklist deadline appears in the month it falls in, even when the trip or event is later.
+
+**What if.** Try a new date or amount, check for overlaps and see how the month and budget change. Apply keeps the length of a trip. You can move open task deadlines with it.
+
+**Review.** See what was completed, missed or moved, with monthly totals and a breakdown by kind. Undated plans count towards spending without being treated as late.
 
 **Google Calendar, both ways.** Push the year out to a calendar Anno owns, so
 plans sit beside normal appointments on every device. Pull events the other way
-and bring what is already in your calendar in as items. A pull cannot duplicate:
-anything already carrying its event id is skipped, and so is anything with the
-same title on the same day, which catches the item you typed by hand.
+and choose which ones to add. Anno skips events already imported from the same calendar. A matching title, date and time is flagged for review.
 
 **Categories and size.** Kind says what a thing is about; category says what
 sort of commitment it is - event, appointment, task, project, goal - which is
@@ -101,7 +101,7 @@ open. There is no push when it is closed - that needs a server holding a
 subscription, and not having one is the point.
 
 **Installs as an app.** From inside the app, not from a browser menu, with the
-offer staying on the Storage page after it has been dismissed.
+offer staying on the Settings page after it has been dismissed.
 
 **Recurring things.** A birthday or a renewal carries into every later year.
 There is no server to run a job on New Year's Eve, so the same work happens
@@ -165,9 +165,7 @@ npm install
 npm run dev
 ```
 
-It opens at http://localhost:3000. Without an OAuth client the Google button is
-switched off and the demo still works, so you can develop the whole UI before
-touching Google Cloud.
+It opens at http://localhost:3000. Device planning and the demo work without Google credentials. Run `npm test` for the regression suite and `npm run build` to check the production build.
 
 ## Switching Google on
 
@@ -176,9 +174,7 @@ touching Google Cloud.
 3. **OAuth consent screen**: External, add your own account as a test user.
    While the app is in testing only listed accounts can sign in, which is
    exactly what you want until it is worth publishing
-4. The Calendar scope is the broad one, because Google offers no narrow
-   alternative. Anno confines itself to the calendar it created and never
-   writes to your primary, but the consent screen will say more than that
+4. Sign-in requests `openid`, `email`, `profile` and `drive.file`. Anno requests Calendar access separately when you first import, publish or share plans.
 5. **Credentials** -> **Create credentials** -> **OAuth client ID** ->
    **Web application**
    - Authorised JavaScript origins: `http://localhost:3000` and your Vercel URL
@@ -201,7 +197,7 @@ deployment URL to the authorised origins in Google Cloud. Preview deployments
 get a new URL each time, so sign in only works on previews whose URL you have
 added - test Google on production or on a stable preview alias.
 
-Gemini needs no setup here. Each person connects their own key on the Storage
+Gemini needs no setup here. Each person connects their own key on the Settings
 page, from https://aistudio.google.com/apikey, and it is sealed on their device.
 
 ## What is not built yet
@@ -212,45 +208,6 @@ page, from https://aistudio.google.com/apikey, and it is sealed on their device.
   but the developer can turn it on, so it waits until the rest is in use.
 - **Push notifications.** The calendar does the nagging for now, which is better
   anyway, because that is where people already look.
-
-## Google setup
-
-You need your own OAuth client. It takes about five minutes.
-
-1. console.cloud.google.com, create a project (call it Anno).
-2. APIs and Services > Library: enable **Google Drive API** and **Google
-   Calendar API**.
-3. APIs and Services > OAuth consent screen: External. App name Anno, your
-   email as support and developer contact. Add the homepage and the link to
-   the FAQ as the privacy policy.
-4. Scopes: add `drive.file`, `openid`, `email`, `profile`. Do **not** add the
-   calendar scope here - see below.
-5. Credentials > Create credentials > OAuth client ID > Web application.
-   Authorised JavaScript origins: `http://localhost:3000` and your deployed
-   URL. Leave redirect URIs empty; the token client uses a popup.
-6. Put the client ID in `.env.local` as `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, and in
-   the same variable on your host.
-
-### Why the calendar scope is not in step 4
-
-`drive.file` is non-sensitive, because it only ever exposes files the app
-created itself. An app asking for only the step 4 scopes can be published
-straight away and anyone can sign in with no warning screen.
-
-The calendar scope is sensitive. An unverified app asking for it shows every
-user an "unverified app" interstitial, and asking for it at sign-in would put
-that screen in front of the whole app, including the parts that have nothing to
-do with calendars.
-
-So Anno asks for it separately, the first time somebody uses a calendar
-feature. Everyone can sign in and plan a year on day one. The calendar half -
-pulling events in, pushing plans out, sharing - lights up for whoever grants
-it, and while the app is unverified that means you and the test users you add
-on the consent screen, up to a hundred of them.
-
-If you want calendar access to work for the public, submit the app for
-verification: it needs a privacy policy at a domain you own and verify, a
-homepage, and a video walking through the consent flow. Expect weeks, not days.
 
 ## Open source
 
