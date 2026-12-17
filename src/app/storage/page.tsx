@@ -11,7 +11,11 @@
  * link that proves it.
  */
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { parseBackup } from "@/lib/backup";
+import type { YearPlan } from "@/lib/types";
+import { calendarConnected } from "@/lib/google-auth";
 import {
   CalendarCheck,
   CalendarSync,
@@ -22,13 +26,13 @@ import {
   FolderOpen,
   HardDriveDownload,
   LogOut,
-  Mail,
+  Upload,
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
 import { usePlan } from "@/lib/plan-store";
 import { folderUrl } from "@/lib/drive";
-import { calendarUrl } from "@/lib/calendar";
+import { canSync, calendarUrl } from "@/lib/calendar";
 import { CURRENCIES, CURRENCY_KEYS, initials, money } from "@/lib/format";
 import { Select } from "@/components/ui/Select";
 import { Button, Card, CardHead } from "@/components/ui/primitives";
@@ -43,9 +47,14 @@ import { CalendarPullDialog } from "@/components/patterns/CalendarPullDialog";
 export default function StoragePage() {
   const {
     plan, year, years, mode, account, lastSaved, sync,
-    signOut, syncYearToCalendar, calendarBusy, calendarNote, setCurrencyCode,
+    replacePlan, shareBusy, signOut, syncYearToCalendar, calendarBusy, calendarNote, setCurrencyCode,
   } = usePlan();
-  const [copied, setCopied] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const [restore, setRestore] = useState<{ before: YearPlan; after: YearPlan } | null>(null);
+  const [notice, setNotice] = useState("");
+  const preview = restore?.before === plan ? restore.after : null;
+  const busy = shareBusy || calendarBusy || sync === "saving" || sync === "error" || sync === "conflict";
+  const eligible = plan.items.filter(canSync).length;
   const [pulling, setPulling] = useState(false);
 
   const onCalendar = useMemo(
@@ -57,8 +66,32 @@ export default function StoragePage() {
     [plan.items],
   );
 
-  const drive = folderUrl();
   const live = mode === "drive";
+  const drive = live ? folderUrl() : null;
+  const demo = mode === "local";
+  const location = live ? "Google Drive" : demo ? "Sample year" : "This browser";
+
+  async function review(file: File) {
+    setRestore(null);
+    setNotice("");
+    try {
+      setRestore({ before: plan, after: parseBackup(await file.text(), plan) });
+    } catch (e) {
+      setNotice(e instanceof SyntaxError ? "Choose a valid JSON backup." : e instanceof Error ? e.message : "Could not read this file.");
+    }
+  }
+
+  function applyBackup() {
+    if (!preview || busy) return;
+    try {
+      exportJson();
+      replacePlan(preview);
+      setRestore(null);
+      setNotice(`Loaded ${year}. Check the save status before closing Anno.`);
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "Could not restore this year.");
+    }
+  }
 
   function exportJson() {
     const blob = new Blob([JSON.stringify(plan, null, 2)], { type: "application/json" });
@@ -68,79 +101,54 @@ export default function StoragePage() {
     a.download = `anno-${year}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
   }
-
-  const services = [
-    {
-      icon: FolderOpen,
-      hex: "var(--info)",
-      name: "Google Drive",
-      state: live ? "Connected" : "Not connected",
-      body: live
-        ? `One folder called Anno holding anno-${year}.json and a file for every other year you plan. Open it, read it, copy it, take it elsewhere. Nothing is locked to this app.`
-        : "You are looking around rather than signed in, so nothing has been written to Drive. Sign in and the folder is created on your first save.",
-      link: live && drive ? { href: drive, label: "Open the folder in Drive" } : null,
-    },
-    {
-      icon: CalendarCheck,
-      hex: "var(--success)",
-      name: "Google Calendar",
-      state: live ? (onCalendar ? `${onCalendar} written` : "Connected, nothing written") : "Not connected",
-      body: live
-        ? "A calendar of its own, named Anno, so your plans show up beside your normal appointments on every device without mixing into them. Hide it or delete it and nothing else of yours is touched."
-        : "Sign in to write the year into a calendar that follows you onto your phone.",
-      link: live ? { href: calendarUrl(), label: "Open it in Google Calendar" } : null,
-    },
-    {
-      icon: Mail,
-      hex: "var(--warning)",
-      name: "Gmail",
-      state: "Not yet",
-      body: "The one that will earn its keep: read-only access that finds the booking confirmation, the quote and the receipt, and files them against the thing they belong to. It needs a Google review before anyone other than the developer can switch it on, so it comes after the rest is being used.",
-      link: null,
-    },
-  ];
 
   return (
     <>
       <PageBanner
-        title="Your Google account"
-        description="Anno has no database and no server of its own. Everything it knows lives in your account, in files and a calendar you can open yourself."
+        title="Settings"
+        description={live ? "This year is saved in your own Google Drive." : demo
+          ? "You are exploring a sample year. Changes stay in this browser, separate from your personal plans."
+          : "Your plans are saved in this browser. Export a backup before clearing site data or changing devices."}
         icon={ShieldCheck}
       />
 
       <KPIRow>
         <KPICard index={0} title="Items held" value={plan.items.length} subtitle={`in ${year}`} icon={HardDriveDownload} />
         <KPICard index={1} title="Years open" value={years.length} subtitle={years.join(", ")} icon={Clock} />
-        <KPICard index={2} title="On your calendar" value={onCalendar} subtitle={`of ${plan.items.length} items`} icon={CalendarCheck} />
+        <KPICard index={2} title="Storage" value={location} subtitle={live ? `${onCalendar} published to Calendar` : "Local only"} icon={HardDriveDownload} />
         <KPICard index={3} title="Committed" value={money(committed)} subtitle="across this year" icon={CheckCircle2} />
       </KPIRow>
 
       <PageActions>
         <Button onClick={exportJson}>
-          <Download size={15} /> {copied ? "Downloaded" : "Export this year"}
+          <Download size={15} /> Export this year
         </Button>
-        {drive && (
-          <a href={drive} target="_blank" rel="noreferrer">
-            <Button>
-              <FolderOpen size={15} /> Open in Drive
-            </Button>
-          </a>
-        )}
-        <Button onClick={() => setPulling(true)} disabled={!live}>
-          <CalendarSync size={15} /> Pull from Calendar
-        </Button>
-        <Button
-          variant="primary"
-          onClick={() => void syncYearToCalendar()}
-          disabled={!live || calendarBusy || plan.items.length === 0}
-        >
-          <RefreshCw size={15} className={calendarBusy ? "animate-spin" : undefined} />
-          Sync {plan.items.length} to Calendar
-        </Button>
+        <input ref={input} hidden type="file" accept="application/json,.json" aria-label="Choose backup"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (file) void review(file);
+          }} />
+        <Button disabled={busy} onClick={() => input.current?.click()}><Upload size={15} /> Restore backup</Button>
+        <Link href="/faq" className="inline-flex h-10 items-center justify-center rounded-lg px-3 text-sm font-semibold text-primary hover:underline">Questions</Link>
       </PageActions>
+
+      {preview && (
+        <Card>
+          <CardHead title={`Replace ${year} in ${location}?`} subtitle="Check the file before replacing this year." />
+          <div className="space-y-3 px-5 py-4 text-sm">
+            <p>Current year has {plan.items.length} plans and {plan.budgets?.length ?? 0} budgets ({plan.currency ?? "USD"}).</p>
+            <p>Backup has {preview.items.length} plans and {preview.budgets?.length ?? 0} budgets ({preview.currency}).</p>
+            <p className="text-muted-foreground">Anno will download the current year first. Existing Calendar links for matching plans stay in place. Restoring does not publish anything or reconnect calendars from the file.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={() => setRestore(null)}>Cancel</Button>
+              <Button disabled={busy} variant="danger" onClick={applyBackup}>Back up and replace {year}</Button>
+            </div>
+          </div>
+        </Card>
+      )}
+      {notice && <p className="rounded-lg border border-border bg-card p-4 text-sm" role="status">{notice}</p>}
 
       {calendarNote && (
         <p className="rounded-lg border border-primary/15 bg-card px-4 py-2.5 text-[12.5px] text-muted-foreground">
@@ -153,48 +161,30 @@ export default function StoragePage() {
           <GeminiCard />
           <NotifyCard />
           <InstallCard />
-          {services.map(({ icon: Icon, hex, name, state, body, link }) => (
-            <Card key={name}>
-              <div className="flex items-start gap-4 px-5 py-5">
-                <div
-                  className="shrink-0 rounded-xl p-3"
-                  style={{ backgroundColor: `${hex}14`, color: hex }}
-                >
-                  <Icon size={19} />
+          {live && (
+            <Card>
+              <CardHead title="Google Calendar" subtitle={calendarConnected() ? "Connected" : "Access is requested when you use Calendar."} />
+              <div className="space-y-3 px-5 py-4 text-sm">
+                <p className="text-muted-foreground">Sync publishes dated plans to your Anno calendar. Imported events stay on their own calendar unless you publish a copy.</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button disabled={calendarBusy} onClick={() => setPulling(true)}><CalendarSync size={15} /> Pull from Calendar</Button>
+                  <Button variant="primary" onClick={() => void syncYearToCalendar()} disabled={calendarBusy || !eligible}>
+                    <RefreshCw size={15} className={calendarBusy ? "animate-spin" : undefined} /> Sync {eligible} to Calendar
+                  </Button>
                 </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <h3 className="text-[15px] font-bold tracking-tight text-foreground">{name}</h3>
-                    <span
-                      className="rounded-md border px-2 py-0.5 text-[11px] font-semibold"
-                      style={{ color: hex, backgroundColor: `${hex}0D`, borderColor: `${hex}33` }}
-                    >
-                      {state}
-                    </span>
-                  </div>
-                  <p className="mt-2 text-[13px] leading-[1.7] text-muted-foreground">{body}</p>
-                  {link && (
-                    <a
-                      href={link.href}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--info)] hover:underline"
-                    >
-                      {link.label}
-                      <ExternalLink size={13} />
-                    </a>
-                  )}
-                </div>
+                <a href={calendarUrl()} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-primary">
+                  <CalendarCheck size={15} /> Open Google Calendar
+                </a>
               </div>
             </Card>
-          ))}
+          )}
         </div>
 
         <div className="space-y-5">
           <Card>
             <CardHead
               title="Currency"
-              subtitle="What every figure in Anno is counted in."
+              subtitle={`Applies to all amounts in ${year}.`}
             />
             <div className="px-5 py-5">
               <Select
@@ -217,7 +207,7 @@ export default function StoragePage() {
           </Card>
 
           <Card>
-            <CardHead title="Signed in as" />
+            <CardHead title={account ? "Signed in as" : location} />
             <div className="px-5 py-5">
               {account ? (
                 <div className="flex items-center gap-3">
@@ -238,8 +228,7 @@ export default function StoragePage() {
                 </div>
               ) : (
                 <p className="text-[13px] leading-relaxed text-muted-foreground">
-                  Nobody. You are looking around with a worked year that lives in this browser
-                  and goes no further.
+                  {demo ? "Leave the demo to open your own year." : "Close the planner to switch accounts. You can reopen this device planner from the welcome screen."}
                 </p>
               )}
 
@@ -255,18 +244,20 @@ export default function StoragePage() {
                         ? lastSaved.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
                         : "nothing changed yet"}
                   </dd>
-                  <dt className="text-muted-foreground">File</dt>
-                  <dd className="truncate text-foreground">anno-{year}.json</dd>
+                  {drive && <>
+                    <dt className="text-muted-foreground">Folder</dt>
+                    <dd><a className="inline-flex items-center gap-1 text-primary" href={drive} target="_blank" rel="noreferrer"><FolderOpen size={15} /> Open in Drive</a></dd>
+                  </>}
                 </dl>
               </div>
 
               <Button variant="ghost" className="mt-5 w-full justify-start px-0" onClick={signOut}>
-                <LogOut size={15} /> {account ? "Sign out" : "Leave the demo"}
+                <LogOut size={15} /> {account ? "Sign out" : demo ? "Leave the demo" : "Close planner"}
               </Button>
             </div>
           </Card>
 
-          <Card>
+          {live && <Card>
             <CardHead title="What Anno can see" />
             <div className="space-y-3 px-5 py-5 text-[13px] leading-[1.7] text-muted-foreground">
               <p>
@@ -274,12 +265,7 @@ export default function StoragePage() {
                 created itself. The rest of your Drive is invisible to it, and always was.
               </p>
               <p>
-                The Calendar permission is broader because Google does not offer a narrow one,
-                so Anno keeps itself to the calendar it made and never writes to your primary.
-              </p>
-              <p>
-                Revoking either at myaccount.google.com stops the app dead and leaves every file
-                and event exactly where it is. That is the whole arrangement.
+                Calendar access is optional. Anno reads the calendars you select for import and writes plans to its own calendars.
               </p>
               <a
                 href="https://myaccount.google.com/permissions"
@@ -291,7 +277,7 @@ export default function StoragePage() {
                 <ExternalLink size={13} />
               </a>
             </div>
-          </Card>
+          </Card>}
         </div>
       </div>
       <CalendarPullDialog open={pulling} onClose={() => setPulling(false)} />

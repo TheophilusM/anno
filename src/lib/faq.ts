@@ -31,7 +31,7 @@ export const FAQ: Section[] = [
         q: "Can I plan without a Google account?",
         a: [
           "Yes. Choose Plan on this device to start with an empty year. This browser keeps the plans. Closing the planner leaves them here for next time.",
-          "Clearing site data, changing browsers or losing the device can cost you that copy. Download a backup from Storage before you switch.",
+          "Clearing site data, changing browsers or losing the device can cost you that copy. Download a backup from Settings before you switch.",
           "Explore a sample year opens a separate demo. You can edit the examples without changing your own plans.",
         ],
       },
@@ -59,7 +59,7 @@ export const FAQ: Section[] = [
         q: "Where is my Gemini API key kept?",
         a: [
           "Anno encrypts the key in this browser and sends it to Google when you connect or use Gemini. The key stays out of your year files and backups. Connect it separately on each device.",
-          "You can add a passphrase. Anno remembers it in memory for the session. If you forget it, remove the key in Storage and connect it again.",
+          "You can add a passphrase. Anno remembers it in memory for the session. If you forget it, remove the key in Settings and connect it again.",
         ],
       },
       {
@@ -79,7 +79,8 @@ export const FAQ: Section[] = [
       {
         q: "How do I get my data out?",
         a: [
-          "For a full backup, open Storage and download the year. It includes the plans and budgets. Repeat for each year you want to keep. You can also download the file from Drive if you use Google.",
+          "For a full backup, open Settings and download the year. It includes the plans and budgets. Repeat for each year you want to keep. You can also download the file from Drive if you use Google.",
+          "Open the same year in Settings and choose Restore backup. Check the plan and budget counts. Anno downloads your current year before replacing it. Google Calendar and sharing links are never taken from another file.",
           "For a spreadsheet, filter Everything and choose CSV. It includes all matching plans across every page. Use the JSON tool to exchange individual plans.",
         ],
       },
@@ -144,13 +145,13 @@ export const FAQ: Section[] = [
       {
         q: "What is the JSON console for?",
         a: [
-          "Use JSON to copy a plan out or bring plans in. You can paste a list and review the proposed changes before applying them. To back up the whole year, including your budgets, use Storage.",
+          "Use JSON to copy a plan out or bring plans in. You can paste a list and review the proposed changes before applying them. To back up the whole year, including your budgets, use Settings.",
         ],
       },
       {
         q: "What does the assistant see and what can it change?",
         a: [
-          "The assistant is optional. Connect your own Gemini API key in Storage. Usage counts against your Google quota and may cost money depending on your account.",
+          "The assistant is optional. Connect your own Gemini API key in Settings. Usage counts against your Google quota and may cost money depending on your account.",
           "When you send a message, Gemini receives the conversation and a list of up to 60 plans in date order, including their titles, dates, kinds and IDs. A plan marked private in Sharing can still appear in that list.",
           "The assistant can add a plan to the open year. Anno asks before changing or deleting an existing plan, or adding one to another year. Check the proposed changes before confirming.",
         ],
@@ -165,7 +166,7 @@ export const FAQ: Section[] = [
       {
         q: "What if a save fails or another device changed my year?",
         a: [
-          "Keep this tab open. Try Retry save when your connection is back. For a second copy of your edits, download a backup in Storage.",
+          "Keep this tab open. Try Retry save when your connection is back. For a second copy of your edits, download a backup in Settings.",
           "If the saved year changed elsewhere, choose Download edits and open latest. Anno downloads your edits before opening the latest version. Compare the two and bring over the changes you want to keep. They do not merge automatically.",
         ],
       },

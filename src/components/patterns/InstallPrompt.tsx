@@ -120,7 +120,7 @@ export function InstallPrompt() {
           <>
             <span className="font-semibold text-foreground">Keep Anno on your screen.</span>{" "}
             <span className="hidden sm:inline">
-              It opens without the browser around it, and your year stays in your own Drive.
+              Open it directly from your home screen.
             </span>
           </>
         )}
@@ -173,15 +173,12 @@ export function InstallCard() {
       <div className="px-5 py-5">
         {installed ? (
           <p className="text-[13px] leading-[1.7] text-muted-foreground">
-            You are running the installed app. It works without a connection for anything
-            already loaded, and writes to Drive the moment there is one again.
+            Anno is installed. You can edit an open year offline. Check the save status after reconnecting.
           </p>
         ) : (
           <>
             <p className="text-[13px] leading-[1.7] text-muted-foreground">
-              Anno installs from the browser straight to the home screen or the dock - no
-              store, no download, no account beyond the Google one you already signed in
-              with. It is the same app, without a browser wrapped around it.
+              Install Anno from the browser to open it directly from your home screen or dock.
             </p>
 
             {apple ? (
