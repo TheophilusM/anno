@@ -72,6 +72,19 @@ function asStrings(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 }
 
+/* What each tool is doing, said the way a person would say it. */
+const STEP: Record<string, string> = {
+  create_item: "Adding a plan",
+  update_item: "Updating a plan",
+  delete_item: "Removing a plan",
+};
+
+function elapsed(ms: number): string {
+  const total = Math.floor(ms / 1000);
+  const mins = Math.floor(total / 60);
+  return mins ? `${mins}m ${total % 60}s` : `${total}s`;
+}
+
 export function Assistant() {
   const { plan, year, account, addItem, addItemForDate, patchItem, removeItem } = usePlan();
   const [open, setOpen] = useState(false);
@@ -96,6 +109,16 @@ export function Assistant() {
    */
   const [listening, setListening] = useState(false);
   const [level, setLevel] = useState(0);
+  /*
+   * A rolling tail of recent levels, so the strip shows the shape of what was
+   * said rather than one height. The pauses are the point: a flat run is how
+   * you tell it stopped hearing you, which a single bar cannot show. It rides
+   * in a ref because setLevel already re-renders at frame rate.
+   */
+  const trail = useRef<number[]>([]);
+  const [steps, setSteps] = useState<string[]>([]);
+  const [since, setSince] = useState(0);
+  const [now, setNow] = useState(0);
   const tail = useRef<HTMLDivElement>(null);
 
   const sub = account?.sub ?? null;
@@ -250,6 +273,12 @@ export function Assistant() {
     [addItem, addItemForDate, patchItem, removeItem, plan.items, year, confirm],
   );
 
+  useEffect(() => {
+    if (!thinking) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [thinking]);
+
   /* ---- sending ---- */
 
   const send = useCallback(
@@ -261,6 +290,9 @@ export function Assistant() {
       setHeard("");
       setError(null);
       setSaid((s) => [...s, { who: "you", text: message }]);
+      setSteps([]);
+      setSince(Date.now());
+      setNow(Date.now());
       setThinking(true);
 
       try {
@@ -276,7 +308,10 @@ export function Assistant() {
 
         const out = await ask(
           { apiKey, year, items: plan.items, history, said: message },
-          runTool,
+          async (call) => {
+            setSteps((taken) => [...taken, STEP[call.name] ?? call.name.replace(/_/g, " ")]);
+            return runTool(call);
+          },
         );
 
         setSaid((s) => [...s, { who: "anno", text: out.say, calls: out.calls }]);
@@ -311,6 +346,7 @@ export function Assistant() {
     gauge.current = null;
     setListening(false);
     setLevel(0);
+    trail.current = [];
   }
 
   function toggleMic() {
@@ -337,7 +373,12 @@ export function Assistant() {
     dictation.current = d;
     setListening(true);
     // The bars are a nicety; losing them must not take dictation down with it.
-    void meter(setLevel).then((m) => {
+    void meter((v) => {
+      const t = trail.current;
+      t.push(v);
+      if (t.length > 44) t.shift();
+      setLevel(v);
+    }).then((m) => {
       if (dictation.current) gauge.current = m;
       else m?.stop();
     });
@@ -506,8 +547,14 @@ export function Assistant() {
           {thinking && (
             <div className="flex justify-start">
               <div className="flex max-w-[85%] items-center gap-2 rounded-2xl border border-primary/15 bg-muted px-3.5 py-2 text-[13px] text-muted-foreground">
-                <Loader2 size={14} className="animate-spin text-primary" />
-                Working on it
+                <Loader2 size={14} className="shrink-0 animate-spin text-primary" />
+                <span className="truncate">
+                  {steps.length ? steps.join(", ") : "Thinking"}
+                  {steps.length > 1 && ` in ${steps.length} steps`}
+                </span>
+                <span className="shrink-0 tabular-nums text-muted-foreground/70">
+                  {elapsed(Math.max(0, now - since))}
+                </span>
               </div>
             </div>
           )}
@@ -527,23 +574,51 @@ export function Assistant() {
               void send(draft);
             }}
           >
-            {listening && (
-              <div className="mb-2 flex items-center gap-2 px-1">
-                <div className="flex h-4 shrink-0 items-end gap-[2px]" aria-hidden>
-                  {[0.55, 0.85, 1, 0.8, 0.5].map((weight, i) => (
-                    <span
-                      key={i}
-                      className="w-[3px] rounded-full bg-destructive transition-[height] duration-75"
-                      style={{ height: `${Math.max(3, level * weight * 16)}px` }}
-                    />
-                  ))}
-                </div>
-                <p className="truncate text-[12px] italic text-muted-foreground/75">
-                  {heard || "Listening"}
-                </p>
-              </div>
+            {/*
+              * The field sits above its controls rather than between them. A
+              * single row gave the input whatever width the buttons left over,
+              * which on a phone is almost none.
+              */}
+            <textarea
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  void send(draft);
+                }
+              }}
+              rows={2}
+              placeholder="Say what should change"
+              disabled={thinking}
+              className="w-full resize-none rounded-lg border border-primary/20 bg-input-background px-3 py-2 text-[13.5px] leading-relaxed outline-none placeholder:text-muted-foreground/70 focus:border-primary/40 disabled:opacity-60"
+            />
+
+            {listening && heard && (
+              <p className="truncate px-1 pt-1 text-[12px] italic text-muted-foreground/75">{heard}</p>
             )}
-            <div className="flex items-end gap-2">
+
+            <div className="mt-2 flex items-center gap-2">
+              {listening ? (
+                <div className="flex h-6 min-w-0 flex-1 items-center gap-[2px] overflow-hidden" aria-hidden>
+                  {Array.from({ length: 44 }, (_, i) => {
+                    const t = trail.current;
+                    const v = t[t.length - 44 + i] ?? 0;
+                    return (
+                      <span
+                        key={i}
+                        className="w-[2px] shrink-0 rounded-full bg-destructive/80"
+                        style={{ height: `${Math.max(2, v * 22)}px` }}
+                      />
+                    );
+                  })}
+                </div>
+              ) : (
+                <span className="min-w-0 flex-1 truncate text-[11.5px] text-muted-foreground/60">
+                  Enter sends. Shift and Enter for a new line.
+                </span>
+              )}
+
               {dictationAvailable() && (
                 <button
                   type="button"
@@ -552,19 +627,13 @@ export function Assistant() {
                   className={cn(
                     "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-colors",
                     listening
-                      ? "bg-destructive/100 text-white"
+                      ? "bg-destructive text-white"
                       : "border border-primary/20 bg-card text-primary hover:bg-muted",
                   )}
                 >
                   {listening ? <Square size={15} /> : <Mic size={17} />}
                 </button>
               )}
-              <Input
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                placeholder="Say what should change"
-                disabled={thinking}
-              />
               <button
                 type="submit"
                 disabled={!draft.trim() || thinking}
