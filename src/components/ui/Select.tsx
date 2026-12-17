@@ -22,7 +22,7 @@
  * right instead when there is no room.
  */
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -49,6 +49,12 @@ export function Select({
 }) {
   const [open, setOpen] = useState(false);
   const [cursor, setCursor] = useState(0);
+  /*
+   * A list of three hundred currencies cannot be walked with arrow keys, so
+   * past a dozen options the menu filters. Short lists are left alone: a
+   * search box above four items is clutter.
+   */
+  const [query, setQuery] = useState("");
   const [flip, setFlip] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -56,9 +62,18 @@ export function Select({
   const listId = useId();
 
   const chosen = options.find((o) => o.value === value) ?? null;
+  const filtering = options.length > 12;
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return options;
+    return options.filter((o) =>
+      o.label.toLowerCase().includes(q) || (o.hint ?? "").toLowerCase().includes(q) || o.value.toLowerCase().includes(q),
+    );
+  }, [options, query]);
 
   useEffect(() => {
     if (!open) return;
+    setQuery("");
     setCursor(Math.max(0, options.findIndex((o) => o.value === value)));
 
     const away = (e: MouseEvent) => {
@@ -86,22 +101,25 @@ export function Select({
       return;
     }
     if (!open) return;
+    // Typing in the filter must stay typing: space is a character there.
+    const inFilter = (e.target as HTMLElement).tagName === "INPUT";
+    if (inFilter && (e.key === " " || e.key === "Home" || e.key === "End")) return;
 
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      setCursor((c) => (c + 1) % options.length);
+      setCursor((c) => (c + 1) % Math.max(1, shown.length));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      setCursor((c) => (c - 1 + options.length) % options.length);
+      setCursor((c) => (c - 1 + shown.length) % Math.max(1, shown.length));
     } else if (e.key === "Home") {
       e.preventDefault();
       setCursor(0);
     } else if (e.key === "End") {
       e.preventDefault();
-      setCursor(options.length - 1);
+      setCursor(shown.length - 1);
     } else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      const o = options[cursor];
+      const o = shown[cursor];
       if (o) pick(o.value);
     }
   }
@@ -162,7 +180,27 @@ export function Select({
             flip ? "right-0" : "left-0",
           )}
         >
-          {options.map((o, i) => {
+          {filtering && (
+            <li role="presentation" className="sticky top-0 z-10 bg-popover p-1 pb-1.5">
+              <input
+                value={query}
+                autoFocus
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setCursor(0);
+                }}
+                placeholder="Search"
+                aria-label="Search the list"
+                className="w-full rounded-lg border border-border bg-input-background px-2.5 py-1.5 text-[13px] outline-none focus:border-primary/40"
+              />
+            </li>
+          )}
+          {!shown.length && (
+            <li role="presentation" className="px-3 py-2.5 text-[13px] text-muted-foreground">
+              Nothing matches that.
+            </li>
+          )}
+          {shown.map((o, i) => {
             const on = o.value === value;
             return (
               <li key={o.value} role="option" aria-selected={on}>
