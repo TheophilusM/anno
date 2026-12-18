@@ -29,6 +29,7 @@ import {
 } from "@/lib/types";
 import { currencySymbol, money } from "@/lib/format";
 import { usePlan } from "@/lib/plan-store";
+import { copySteps } from "@/lib/duplicate";
 import { Button, Input, Label, Textarea } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/Select";
 import { REPEATS, REPEAT_KEYS, type Repeat } from "@/lib/repeat";
@@ -160,13 +161,11 @@ export function ItemDialog({
     : `${year}-01-01`);
 
   /*
-   * A copy brings the steps but not their deadlines: those were measured
-   * against the original's date, and this plan is usually on another one.
+   * A copy brings the steps, unticked, each keeping its distance from the
+   * plan's date, so moving the copy a year on moves its deadlines with it.
    * Choosing a template instead means the template wins.
    */
-  const copied = !editing && basedOn
-    ? basedOn.checklist.map((t) => ({ id: t.id, text: t.text, done: false, due: null }))
-    : null;
+  const copied = !editing && basedOn ? copySteps(basedOn, draft.date) : null;
   const checklist = editing?.checklist ?? (tasks.length ? preparation(tasks, draft.date) : copied ?? preparation(tasks, draft.date));
   const estimate = estimates.reduce((sum, value) => sum + Math.round(Number(value) * 100), 0) / 100;
   const breakdown = template?.costs.flatMap((name, index) => Number(estimates[index]) > 0
