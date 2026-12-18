@@ -648,6 +648,9 @@ export function Assistant() {
           >
             {!!shots.length && (
               <div className="mb-2 flex flex-wrap gap-2">
+                <p role="status" className="w-full text-xs leading-relaxed text-muted-foreground">
+                  Sending this message sends the attached pictures to Google Gemini. Remove any you want to keep private.
+                </p>
                 {shots.map((f) => (
                   <span key={f.url} className="relative">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -708,7 +711,8 @@ export function Assistant() {
               <button
                 type="button"
                 onClick={() => picker.current?.click()}
-                aria-label="Attach a picture"
+                aria-label="Attach a picture to send to Google Gemini"
+                title="Attached pictures go to Google Gemini when you send"
                 disabled={thinking || shots.length >= 3}
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
               >

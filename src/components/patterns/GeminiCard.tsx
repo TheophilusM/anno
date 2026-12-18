@@ -84,7 +84,7 @@ export function GeminiCard() {
       />
       <div className="px-5 py-5">
         <p className="text-[13px] leading-[1.7] text-muted-foreground">
-          Gemini can add plans and suggest edits. Each request sends Google your conversation and the titles, dates, kinds and IDs of up to 60 plans, including private plans. Your Google account may incur charges.
+          Gemini can add plans and suggest edits. When you send a message, Google receives your conversation, any attached pictures and the titles, dates, kinds and IDs of up to 60 plans, including private plans. Your Google account may incur charges.
         </p>
 
         {!supported && (

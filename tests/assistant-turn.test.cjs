@@ -34,6 +34,25 @@ const turn = (over = {}) => ({
 
 const ran = async () => ({ ok: true, detail: "did it" });
 
+test("Gemini gets the attached picture for this message and only the listed plan fields", async () => {
+  const requests = [];
+  global.fetch = async (_, init) => {
+    requests.push(JSON.parse(init.body));
+    return Response.json(text("Received"));
+  };
+  const items = Array.from({ length: 61 }, (_, i) => ({
+    id: "id" + i, kind: "trip", date: "2027-03-01", title: "Trip " + i, note: "Hidden note", budget: 123456,
+  }));
+  const file = { mime: "image/png", data: "cGljdHVyZQ==" };
+  await ask(turn({ items, files: [file] }), ran);
+  await ask(turn({ history: [{ role: "user", text: "hello" }] }), ran);
+  const prompt = requests[0].systemInstruction.parts[0].text;
+  assert.match(prompt, /id59 \| 2027-03-01 \| trip \| Trip 59/);
+  assert.doesNotMatch(prompt, /Trip 60|Hidden note|123456/);
+  assert.deepEqual(requests[0].contents.at(-1).parts.at(-1).inlineData, { mimeType: file.mime, data: file.data });
+  assert.doesNotMatch(JSON.stringify(requests[1]), /inlineData|cGljdHVyZQ/);
+});
+
 test("a plain answer comes back as itself", async () => {
   queued = [text("Moved it to the 5th.")];
   const out = await ask(turn(), ran);

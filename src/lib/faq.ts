@@ -195,7 +195,7 @@ export const FAQ: Section[] = [
         a: [
           "The assistant is optional. Connect your own Gemini API key under Assistant in Settings. Usage counts against your Google quota and may cost money depending on your account.",
           "When you send a message, Gemini receives the conversation and a list of up to 60 plans in date order, including their titles, dates, kinds and IDs. A plan marked private in Sharing can still appear in that list.",
-          "You can attach a picture to a message, up to three at a time. The picture is sent to Google with that message so Gemini can read it, and it is not kept afterwards or sent anywhere else.",
+          "You can attach up to three pictures. Remove any you want to keep private before sending. Google Gemini receives the pictures with that message. Anno leaves them out of later messages and year files. Details read from a picture can still appear in a reply or a plan.",
           "You can also pick which Gemini model answers. The list is whatever your own key can reach, and the default is chosen for you if you do not pick one.",
           "The assistant can add a plan to the open year. Anno asks before changing or deleting an existing plan, or adding one to another year. Check the proposed changes before confirming.",
         ],
