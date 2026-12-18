@@ -1,7 +1,7 @@
 "use client";
 
 /*
- * Module: ItemRow, KindChip
+ * Module: ItemRow, ItemTable, KindChip
  * Purpose: one line of the year, used on every list in the app.
  * Author: Theophilus Muganhu
  * Implemented: 2026-12-16
@@ -128,5 +128,73 @@ export function EmptyState({
       </p>
       {action && <div className="mt-5 flex justify-center">{action}</div>}
     </div>
+  );
+}
+
+
+/*
+ * The same plans as columns. A card per row reads well on a phone, where
+ * there is one column to work with, but on a wide screen it leaves most of
+ * the width empty and the eye cannot run down a single field to compare.
+ * Both render the same list; the page picks one by width.
+ */
+export function ItemTable({ items }: { items: Item[] }) {
+  const head = "px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground";
+  return (
+    <table className="w-full border-collapse text-[13px]">
+      <thead>
+        <tr className="border-b border-border">
+          <th scope="col" className={head}>Date</th>
+          <th scope="col" className={head}>Plan</th>
+          <th scope="col" className={head}>Kind</th>
+          <th scope="col" className={head}>Category</th>
+          <th scope="col" className={head}>Size</th>
+          <th scope="col" className={head + " text-right"}>Budget</th>
+          <th scope="col" className={head + " text-right"}>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {items.map((item) => {
+          const start = item.date ? day(item.date) : null;
+          const p = progress(item);
+          return (
+            <tr key={item.id} className="border-b border-primary/5 transition-colors last:border-b-0 hover:bg-muted">
+              <td className="whitespace-nowrap px-4 py-3 tabular-nums text-muted-foreground">
+                {start ? format(start, "d MMM") : "TBD"}
+                {(item.end || item.time) && (
+                  <span className="block text-[11px] text-muted-foreground/80">{whenLabel(item)}</span>
+                )}
+              </td>
+              <td className="px-4 py-3">
+                <Link
+                  href={`/item?id=${encodeURIComponent(item.id)}&from=all`}
+                  className="font-semibold tracking-tight text-foreground hover:text-primary"
+                >
+                  {item.title}
+                </Link>
+                <span className="block text-[12px] text-muted-foreground">
+                  {[item.where, item.people.join(", "), p ? `${p.done} of ${p.total} done` : ""]
+                    .filter(Boolean)
+                    .join(" / ")}
+                </span>
+              </td>
+              <td className="px-4 py-3">
+                <KindChip kind={item.kind} />
+                {item.repeat && item.repeat !== "none" && (
+                  <span className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
+                    <RepeatIcon size={11} />
+                    {item.repeat === "yearly" ? "Yearly" : "Monthly"}
+                  </span>
+                )}
+              </td>
+              <td className="px-4 py-3 text-muted-foreground">{CATEGORIES[item.category].label}</td>
+              <td className="px-4 py-3"><WeightMark weight={item.weight} /></td>
+              <td className="px-4 py-3 text-right font-bold tabular-nums text-foreground">{money(item.budget)}</td>
+              <td className="px-4 py-3 text-right"><StatusPill status={itemStatus(item)} /></td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }

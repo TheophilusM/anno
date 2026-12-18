@@ -11,7 +11,8 @@
  * everything fits.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   Braces,
   CalendarDays,
@@ -34,13 +35,13 @@ import {
   WEIGHT_KEYS,
   type Item,
 } from "@/lib/types";
-import { money, nights, progress } from "@/lib/format";
+import { MONTHS_LONG, money, nights, progress } from "@/lib/format";
 import { Button, Card, Input } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/Select";
 import { PageBanner } from "@/components/patterns/PageBanner";
 import { KPICard, KPIRow } from "@/components/patterns/KPICard";
 import { Filter, PageActions } from "@/components/patterns/PageActions";
-import { EmptyState, ItemRow } from "@/components/patterns/ItemRow";
+import { EmptyState, ItemRow, ItemTable } from "@/components/patterns/ItemRow";
 import { ItemDialog } from "@/components/patterns/ItemDialog";
 import { JsonDialog } from "@/components/patterns/JsonDialog";
 import { TabNavigation, type Tab } from "@/components/ui/TabNavigation";
@@ -70,9 +71,27 @@ function toCsv(items: Item[]): string {
     .join("\r\n");
 }
 
-export default function EverythingPage() {
+export default function EverythingPageOuter() {
+  return (
+    <Suspense fallback={<div className="py-20 text-center text-[13px] text-muted-foreground/75">Opening</div>}>
+      <EverythingPage />
+    </Suspense>
+  );
+}
+
+function EverythingPage() {
   const { plan, year } = usePlan();
+  const params = useSearchParams();
   const [tab, setTab] = useState("all");
+  /*
+   * A month arrives in the URL because the year grid links here rather than
+   * previewing in a side panel. It is only a starting value: changing the
+   * filter afterwards should not fight with the address bar.
+   */
+  const [month, setMonth] = useState(() => {
+    const asked = params.get("month");
+    return asked && /^(1[01]|[0-9])$/.test(asked) ? asked : "all";
+  });
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState("all");
   const [category, setCategory] = useState("all");
@@ -93,6 +112,15 @@ export default function EverythingPage() {
   const shown = useMemo(
     () =>
       inTab.filter((i) => {
+        if (month !== "all") {
+          /*
+           * A month holds what runs through it, not only what starts in it,
+           * which is the rule the year grid counts by. Matching on the start
+           * date alone made a month of ongoing plans look empty.
+           */
+          const key = `${year}-${String(Number(month) + 1).padStart(2, "0")}`;
+          if (!i.date || i.date.slice(0, 7) > key || (i.end ?? i.date).slice(0, 7) < key) return false;
+        }
         if (kind !== "all" && i.kind !== kind) return false;
         if (category !== "all" && i.category !== category) return false;
         if (weight !== "all" && i.weight !== weight) return false;
@@ -100,10 +128,10 @@ export default function EverythingPage() {
         const hay = `${i.title} ${i.where ?? ""} ${i.note} ${i.people.join(" ")} ${i.checklist.map((c) => c.text).join(" ")}`;
         return hay.toLowerCase().includes(query.toLowerCase());
       }),
-    [inTab, kind, category, weight, query],
+    [inTab, year, month, kind, category, weight, query],
   );
 
-  useEffect(() => setPage(0), [tab, query, kind, category, weight]);
+  useEffect(() => setPage(0), [tab, query, month, kind, category, weight]);
 
   const totals = useMemo(() => {
     const budget = shown.reduce((s, i) => s + i.budget, 0);
@@ -123,6 +151,7 @@ export default function EverythingPage() {
   ];
 
   const filtersOn =
+    (month !== "all" ? 1 : 0) +
     (kind !== "all" ? 1 : 0) +
     (category !== "all" ? 1 : 0) +
     (weight !== "all" ? 1 : 0) +
@@ -209,6 +238,18 @@ export default function EverythingPage() {
             ]}
           />
         </Filter>
+        <Filter label="Month" htmlFor="all-month" active={month !== "all"}>
+          <Select
+            id="all-month"
+            value={month}
+            onChange={setMonth}
+            className="w-full sm:w-36"
+            options={[
+              { value: "all", label: "Any month" },
+              ...MONTHS_LONG.map((m, i) => ({ value: String(i), label: m })),
+            ]}
+          />
+        </Filter>
         <Filter label="Kind" htmlFor="all-kind" active={kind !== "all"}>
           <Select
             id="all-kind"
@@ -226,6 +267,7 @@ export default function EverythingPage() {
             variant="ghost"
             onClick={() => {
               setQuery("");
+              setMonth("all");
               setKind("all");
               setCategory("all");
               setWeight("all");
@@ -251,7 +293,14 @@ export default function EverythingPage() {
 
       <Card>
         {paged.length ? (
-          paged.map((item) => <ItemRow key={item.id} item={item} />)
+          <>
+            <div className="lg:hidden">
+              {paged.map((item) => <ItemRow key={item.id} item={item} />)}
+            </div>
+            <div className="hidden lg:block">
+              <ItemTable items={paged} />
+            </div>
+          </>
         ) : (
           <EmptyState
             title="Nothing in this view"
