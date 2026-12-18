@@ -47,6 +47,7 @@ import { AnnoMark } from "@/components/AnnoMark";
 import { Assistant, Voice } from "@/components/Assistant";
 import { Reminders } from "@/components/patterns/NotifyCard";
 import { InstallPrompt } from "@/components/patterns/InstallPrompt";
+import { OfflineStrip } from "@/components/patterns/OfflineStrip";
 import { ConnectDrivePrompt } from "@/components/patterns/ConnectDrivePrompt";
 import { UpdateGate } from "@/components/patterns/UpdateGate";
 
@@ -251,6 +252,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
+        <OfflineStrip />
         <ConnectDrivePrompt />
         <InstallPrompt />
         <header className="flex h-14 shrink-0 items-center gap-1.5 border-b border-border bg-card px-3 sm:gap-3 sm:px-6">
