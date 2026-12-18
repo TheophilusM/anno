@@ -121,7 +121,8 @@ export async function mergePlans(base: YearPlan, mine: YearPlan, latest: YearPla
       const saved = expenses.reduce((sum, e) => sum - cents(e.fromSavings ?? 0), cents(pool));
       if (other < 0 || saved < 0) return null;
 
-      const fields = ({ updatedAt, checklist, expenses, spent, setAside, date, end, time, minutes, ...rest }: Item) => rest;
+      const fields = ({ updatedAt: _stamp, checklist: _tasks, expenses: _entries, spent: _spent, setAside: _saved,
+        date: _date, end: _end, time: _time, minutes: _minutes, ...rest }: Item) => rest;
       const schedule = ({ date, end, time, minutes }: Item) => ({ date, end, time, minutes });
       const dates = await choose(title, "Dates and time", schedule(before), schedule(a), schedule(b));
       const keys = Object.keys({ ...fields(before), ...fields(a), ...fields(b) }) as (keyof Item)[];

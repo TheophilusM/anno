@@ -28,11 +28,9 @@ function monthlyRent(year) {
 const plan = (year, items) => ({ year, items, budgets: [], skipped: [], currency: "USD", updatedAt: `${year}-01-01T00:00:00.000Z` });
 
 let storage_;
-let written;
 
 beforeEach(() => {
   const data = new Map();
-  written = data;
   Object.defineProperty(globalThis, "localStorage", {
     configurable: true,
     value: {

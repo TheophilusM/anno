@@ -143,11 +143,11 @@ function Money() {
   useEffect(() => {
     setLinePage(page => Math.min(page, Math.max(0, Math.ceil((budget?.lines.length ?? 0) / PAGE_SIZE) - 1)));
     setIncomePage(page => Math.min(page, Math.max(0, Math.ceil((budget?.income.length ?? 0) / PAGE_SIZE) - 1)));
-  }, [budget]);
+  }, [budget, setIncomePage, setLinePage]);
 
   useEffect(() => {
     setPlanPage((page) => Math.min(page, Math.max(0, Math.ceil(plans.length / PAGE_SIZE) - 1)));
-  }, [plans.length]);
+  }, [plans.length, setPlanPage]);
 
   const lines = useMemo(
     () => (budget ? budget.lines.map((l) => resolveLine(l, plan.items)) : []),

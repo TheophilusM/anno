@@ -132,7 +132,7 @@ function EverythingPage() {
   useEffect(() => {
     if (previous.current !== filter) setPage(0);
     previous.current = filter;
-  }, [filter]);
+  }, [filter, setPage]);
 
   const totals = useMemo(() => {
     const local = selected ? shown.filter(i => selected.entries.get(i)!.source === year) : shown;

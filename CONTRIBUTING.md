@@ -18,11 +18,13 @@ is enough for most front-end work.
 ## Before a pull request
 
 ```
+npm run lint
 npm run typecheck
+npm test
 npm run build
 ```
 
-Both have to be clean.
+All four checks must pass. Oxlint checks TypeScript, Next.js and React hooks. The React Compiler checks for render purity, refs and state updates in effects are outside this check.
 
 ## What will not be merged
 

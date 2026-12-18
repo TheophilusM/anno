@@ -613,6 +613,8 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     });
     return () => {
       cancelled = true;
+      // Invalidate the latest request, including one started after boot.
+      // oxlint-disable-next-line react-hooks/exhaustive-deps
       opening.current++;
     };
   }, [enter]);
@@ -1265,7 +1267,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       patchSeries, endSeries, setTaskDue,
       addItem, addItemForDate, patchItem, removeItem, toggleCheck, addCheck, renameCheck, removeCheck, loadExamples, importItems, adoptFromCalendar,
       pushToCalendar, syncYearToCalendar,
-      plan.budgets, addBudget, patchBudget, removeBudget, addLine, patchLine, removeLine,
+      addBudget, patchBudget, removeBudget, addLine, patchLine, removeLine,
       addIncome, patchIncome, removeIncome, relate, unrelate,
       loadSharing, addPerson, removePerson, setShared, copyShared,
     ],

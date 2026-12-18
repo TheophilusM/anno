@@ -51,7 +51,7 @@ async function call(
   const res = await fetch(url, {
     cache: "no-store",
     ...init,
-    headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}` },
+    headers: { ...init.headers, Authorization: `Bearer ${token}` },
   });
   if (res.status === 401 && background) {
     forgetToken();

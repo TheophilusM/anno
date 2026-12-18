@@ -9,7 +9,7 @@
  * read back out. A mock would assert the mock. IndexedDB is the one thing
  * Node has no version of, so it gets the small fake below.
  */
-const { test, before, beforeEach } = require("node:test");
+const { test, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const load = require("./load.cjs");
 

@@ -117,7 +117,7 @@ export function Assistant() {
    * like nothing at all.
    */
   const [listening, setListening] = useState(false);
-  const [level, setLevel] = useState(0);
+  const [, setLevel] = useState(0);
   /*
    * A rolling tail of recent levels, so the strip shows the shape of what was
    * said rather than one height. The pauses are the point: a flat run is how

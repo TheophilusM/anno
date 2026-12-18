@@ -63,7 +63,7 @@ export function usePaySchedule(onChange?: () => void) {
 }
 
 export function Forecast({ tabs }: { tabs: React.ReactNode }) {
-  const { plan, year, otherYears, incomplete } = usePlan();
+  const { plan, otherYears, incomplete } = usePlan();
   const openPlan = useOpenPlan();
   const years = [plan, ...otherYears];
   const [page, setPage] = useViewState("forecastPage", 0);

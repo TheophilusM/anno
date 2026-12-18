@@ -50,7 +50,7 @@ function PlanView({ path, children }: { path: string; children: ReactNode }) {
       setOpening(false);
     });
     return () => { live = false; };
-  }, [opening, view]);
+  }, [opening, view, visitYear]);
 
   useLayoutEffect(() => {
     if (opening || failed || (!view.top && !view.panel)) return;
@@ -72,7 +72,8 @@ function PlanView({ path, children }: { path: string; children: ReactNode }) {
 export function useViewState<T>(name: string, initial: T | (() => T)) {
   const view = useContext(Current)!;
   const state = useState<T>(view.values.has(name) ? view.values.get(name) as T : initial);
-  useLayoutEffect(() => { view.values.set(name, state[0]); }, [view, name, state[0]]);
+  const value = state[0];
+  useLayoutEffect(() => { view.values.set(name, value); }, [view, name, value]);
   return state;
 }
 

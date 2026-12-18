@@ -39,7 +39,7 @@ export async function call(url: string, init: RequestInit = {}, retry = true): P
     ...init,
     headers: {
       "Content-Type": "application/json",
-      ...(init.headers ?? {}),
+      ...init.headers,
       Authorization: `Bearer ${token}`,
     },
   });
