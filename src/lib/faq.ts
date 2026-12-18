@@ -178,6 +178,13 @@ export const FAQ: Section[] = [
         ],
       },
       {
+        q: "I plan the same thing every year. Do I have to type it twice?",
+        a: [
+          "No. Open the plan and choose Duplicate. The add dialog opens filled in from it, including the checklist steps and the cost breakdown, and you change the date and whatever else differs.",
+          "What the original did stays with the original: money already spent, steps already ticked, and the deadlines on those steps, which were set against the old date. For something that repeats on a fixed cadence, set Repeats on the plan instead and Anno carries it forward itself.",
+        ],
+      },
+      {
         q: "What is the JSON console for?",
         a: [
           "Use JSON to copy a plan out or bring plans in. You can paste a list and review the proposed changes before applying them. To back up the whole year, including your budgets, use Settings.",
