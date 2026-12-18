@@ -14,7 +14,7 @@
 import type { Item, YearPlan } from "./types";
 import { isSomeday } from "./year-view";
 import { funding, paymentDate, unpaid } from "./payment";
-import { MONTHS_LONG } from "./format";
+import { money, MONTHS_LONG } from "./format";
 
 export type Note = {
   id: string;
@@ -24,6 +24,13 @@ export type Note = {
   /** The plans this is about, so the page can link to them. */
   items: string[];
   month?: number;
+  /*
+   * How soon, in days, and how much is exposed. Both optional, because a
+   * crowded month is neither. They order the panel: a payment missed last
+   * week has to sit above one due in seven weeks, whatever month it is in.
+   */
+  at?: number;
+  amount?: number;
 };
 
 /** A month carrying this many major plans is doing too much. */
@@ -43,6 +50,12 @@ const HORIZON_DAYS = 60;
 const MATERIAL = 0.1;
 
 const dated = (plan: YearPlan) => plan.items.filter((i) => !isSomeday(i) && !i.completedAt);
+/*
+ * Money outlives the activity. A trip that has happened and still owes the
+ * balance is exactly the thing somebody needs telling about, so the funding
+ * notes count completed plans where the scheduling notes do not.
+ */
+const owing = (plan: YearPlan) => plan.items.filter((i) => !isSomeday(i));
 const monthOf = (i: Item) => Number(i.date.slice(5, 7)) - 1;
 const days = (from: string, to: string) =>
   Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
@@ -93,23 +106,45 @@ function collisions(plan: YearPlan): Note[] {
 }
 
 function unfunded(plan: YearPlan, today: string): Note[] {
-  const planned = dated(plan).reduce((sum, i) => sum + i.budget, 0);
-  return dated(plan)
+  const planned = owing(plan).reduce((sum, i) => sum + i.budget, 0);
+  const cash = plan.currency;
+  return owing(plan)
     .filter((i) => {
       const due = paymentDate(i);
       if (!due || unpaid(i) <= 0) return false;
-      const ahead = days(today, due);
-      if (ahead < 0 || ahead > HORIZON_DAYS || funding(i).saved > 0) return false;
+      /*
+       * What is left after everything paid and set aside, not whether a
+       * single dollar was saved. Checking saved > 0 meant putting one dollar
+       * away against a thousand silenced the warning entirely.
+       */
+      if (funding(i).needed <= 0) return false;
+      // Overdue is the most worth saying of all, so it is not a horizon miss.
+      if (days(today, due) > HORIZON_DAYS) return false;
       return i.weight === "major" || i.budget >= planned * MATERIAL;
     })
-    .map((i) => ({
-      id: `unfunded-${i.id}`,
-      tone: "warn" as const,
-      title: `${i.title} is due in ${plural(days(today, paymentDate(i)), "day", "days")} with nothing put aside`,
-      detail: "Nothing has been paid or saved against it yet.",
-      items: [i.id],
-      month: monthOf(i),
-    }));
+    .map((i) => {
+      const ahead = days(today, paymentDate(i));
+      const { saved, needed } = funding(i);
+      const paid = i.spent ?? 0;
+      const put = [
+        paid > 0 ? `paid ${money(paid, false, cash)}` : "",
+        saved > 0 ? `set aside ${money(saved / 100, false, cash)}` : "",
+      ].filter(Boolean);
+      return {
+        id: `unfunded-${i.id}`,
+        tone: "warn" as const,
+        title: ahead < 0
+          ? `${i.title} was due ${plural(-ahead, "day", "days")} ago and still needs ${money(needed / 100, false, cash)}`
+          : `${i.title} is due in ${plural(ahead, "day", "days")} and still needs ${money(needed / 100, false, cash)}`,
+        detail: put.length
+          ? `You have ${put.join(" and ")} of ${money(i.budget, false, cash)}.`
+          : `Nothing has been paid or set aside against ${money(i.budget, false, cash)} yet.`,
+        items: [i.id],
+        month: monthOf(i),
+        at: ahead,
+        amount: needed / 100,
+      };
+    });
 }
 
 function concentrated(plan: YearPlan): Note[] {
@@ -155,5 +190,9 @@ export function adviseYear(plan: YearPlan, today: string): Note[] {
     ...collisions(plan),
     ...crowded(plan),
     ...concentrated(plan),
-  ].sort((a, b) => ORDER[a.tone] - ORDER[b.tone] || (a.month ?? 12) - (b.month ?? 12));
+  ].sort((a, b) =>
+    ORDER[a.tone] - ORDER[b.tone]
+    || (a.at ?? Infinity) - (b.at ?? Infinity)
+    || (b.amount ?? 0) - (a.amount ?? 0)
+    || (a.month ?? 12) - (b.month ?? 12));
 }

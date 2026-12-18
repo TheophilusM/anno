@@ -111,7 +111,36 @@ test("money owed soon with nothing put aside is raised", () => {
   ]), TODAY);
   const hit = notes.find((n) => n.id === "unfunded-a");
   assert.ok(hit, "due in 19 days and nothing saved");
-  assert.match(hit.title, /nothing put aside/);
+  assert.match(hit.title, /still needs \$1,600/, "the shortfall is the useful part");
+  assert.match(hit.detail, /Nothing has been paid or set aside/);
+});
+
+test("a dollar saved does not silence a thousand owed", () => {
+  const notes = adviseYear(year([
+    item({ id: "a", title: "School fees", date: "2027-01-20", budget: 1600, setAside: 1 }),
+  ]), TODAY);
+  const hit = notes.find((n) => n.id === "unfunded-a");
+  assert.ok(hit, "checking saved > 0 used to drop this entirely");
+  assert.match(hit.title, /still needs \$1,599/);
+});
+
+test("a part-paid plan is reported as part paid, not as untouched", () => {
+  const notes = adviseYear(year([
+    item({ id: "a", title: "School fees", date: "2027-01-20", budget: 1000, spent: 400, setAside: 200 }),
+  ]), TODAY);
+  const hit = notes.find((n) => n.id === "unfunded-a");
+  assert.ok(hit);
+  assert.match(hit.title, /still needs \$400/, "1000 less 400 paid less 200 saved");
+  assert.match(hit.detail, /paid \$400 and set aside \$200/);
+});
+
+test("an overdue payment is raised, and said to be overdue", () => {
+  const notes = adviseYear(year([
+    item({ id: "a", title: "School fees", date: "2026-12-10", budget: 1600 }),
+  ]), TODAY);
+  const hit = notes.find((n) => n.id === "unfunded-a");
+  assert.ok(hit, "a missed payment is the most worth saying of all");
+  assert.match(hit.title, /was due .* ago/);
 });
 
 test("money owed far off is left alone", () => {
@@ -129,13 +158,21 @@ test("money already set aside is not raised", () => {
   assert.equal(notes.filter((n) => n.id.startsWith("unfunded")).length, 0);
 });
 
-test("a finished plan is not advised about", () => {
+test("a finished plan raises no scheduling notes, and none at all once settled", () => {
   const notes = adviseYear(year([
-    item({ date: "2027-01-20", budget: 1600, completedAt: TODAY }),
+    item({ date: "2027-01-20", budget: 1600, spent: 1600, completedAt: TODAY }),
     item({ date: "2027-06-05", weight: "major", completedAt: TODAY }),
     item({ date: "2027-06-09", weight: "major", completedAt: TODAY }),
   ]), TODAY);
-  assert.deepEqual(notes, []);
+  assert.deepEqual(notes, [], "two major plans days apart do not collide once they have happened");
+});
+
+test("a finished plan that still owes money is raised anyway", () => {
+  const notes = adviseYear(year([
+    item({ id: "a", title: "Cape Town", date: "2027-01-20", budget: 1600, spent: 1000, completedAt: TODAY }),
+  ]), TODAY);
+  // The trip happening does not pay the balance, which is the whole point.
+  assert.ok(notes.find((n) => n.id === "unfunded-a"), "money outlives the activity");
 });
 
 test("spending past the budget is flagged", () => {
@@ -177,4 +214,14 @@ test("the most pressing note comes first", () => {
     item({ id: "o", budget: 100, spent: 400 }),
   ]), TODAY);
   assert.equal(notes[0].tone, "warn", "an overspend outranks an observation about shape");
+});
+
+test("the panel leads with what is overdue, then what is soonest and largest", () => {
+  const notes = adviseYear(year([
+    item({ id: "far", title: "Far off", date: "2027-02-20", budget: 2000 }),
+    item({ id: "late", title: "Overdue", date: "2026-12-10", budget: 900 }),
+    item({ id: "soon", title: "Soon", date: "2027-01-05", budget: 1500 }),
+  ]), TODAY);
+  const owed = notes.filter((n) => n.id.startsWith("unfunded")).map((n) => n.id);
+  assert.deepEqual(owed, ["unfunded-late", "unfunded-soon", "unfunded-far"]);
 });
