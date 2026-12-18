@@ -7,8 +7,30 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const load = require("./load.cjs");
-const { acrossYears, monthsOf, upcoming, nextTasks, someday } = load("lib/year-view");
+const { acrossYears, monthsOf, planCosts, upcoming, nextTasks, someday } = load("lib/year-view");
 const { seedYear } = load("lib/seed");
+
+test("filtered monthly costs agree with Money and the year, including spending", () => {
+  const { items } = seedYear(2027);
+  const { offerable } = load("lib/budget");
+  const months = monthsOf(2027, items);
+  const totals = months.map(({ active, key, budget }, index) => {
+    const costs = planCosts(active, key);
+    assert.equal(costs.budget, budget);
+    assert.deepEqual(costs, planCosts(offerable({ month: index + 1, lines: [] }, items, 2027)));
+    return costs;
+  });
+  assert.deepEqual(totals[2], { budget: 0, spent: 0 });
+  assert.equal(totals.reduce((sum, t) => sum + t.budget, 0), 11800);
+  assert.equal(totals.reduce((sum, t) => sum + t.spent, 0), 2550);
+});
+
+test("January excludes December carryovers and undated plans from both figures", () => {
+  const trip = seedYear(2027).items.find(i => i.kind === "trip");
+  const items = [{ ...trip, date: "2026-12-30", end: "2027-01-02" }, { ...trip, date: "" },
+    { ...trip, date: "2027-01-01", budget: 10.13, spent: 0.12 }];
+  assert.deepEqual(planCosts(items, "2027-01"), { budget: 10.13, spent: 0.12 });
+});
 
 test("March and June are occupied without charging twice", () => {
   const months = monthsOf(2027, seedYear(2027).items);

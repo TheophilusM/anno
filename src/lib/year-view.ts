@@ -6,7 +6,7 @@
  * Implemented: 2026-12-16
  */
 
-import { paymentDate, unpaid } from "./payment";
+import { cents, paymentDate, unpaid } from "./payment";
 import type { Item, YearPlan } from "./types";
 
 /*
@@ -33,6 +33,17 @@ export function acrossYears(year: number, others: YearPlan[]) {
   return sources;
 }
 
+// The full cost belongs to the start month, including spending recorded later.
+export function planCosts(items: Item[], monthKey?: string) {
+  let budget = 0, spent = 0;
+  for (const item of items) {
+    if (monthKey && !item.date.startsWith(monthKey)) continue;
+    budget += cents(item.budget);
+    spent += cents(item.spent);
+  }
+  return { budget: budget / 100, spent: spent / 100 };
+}
+
 export function monthsOf(year: number, plans: Item[]) {
   const items = plans.filter((i) => !isSomeday(i)).sort((a, b) => a.date.localeCompare(b.date));
   const outstanding = plans.filter((i) => unpaid(i) > 0 && paymentDate(i))
@@ -50,7 +61,7 @@ export function monthsOf(year: number, plans: Item[]) {
       preparation,
       payments: outstanding.filter((i) => paymentDate(i).startsWith(key)),
       continuing: active.length - starts.length,
-      budget: starts.reduce((sum, i) => sum + i.budget, 0),
+      budget: planCosts(starts).budget,
     };
   });
 }

@@ -29,6 +29,7 @@ import {
   X,
 } from "lucide-react";
 import { funding, paymentLabel, unpaid } from "@/lib/payment";
+import { planCosts } from "@/lib/year-view";
 import { usePlan } from "@/lib/plan-store";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { BudgetLines } from "@/components/patterns/Charts";
@@ -117,8 +118,7 @@ function Money() {
     offerable({ month, lines: [] }, plan.items, year).sort((a, b) => a.date.localeCompare(b.date)),
     [month, plan.items, year],
   );
-  const planned = plans.reduce((sum, i) => sum + Math.round(i.budget * 100), 0) / 100;
-  const spent = plans.reduce((sum, i) => sum + Math.round(i.spent * 100), 0) / 100;
+  const { budget: planned, spent } = planCosts(plans);
   const reserved = plans.reduce((sum, i) => sum + funding(i).saved, 0);
   const needed = plans.reduce((sum, i) => sum + funding(i).needed, 0);
   const showPlans = tab === "plans" || !budgets.length;

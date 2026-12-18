@@ -27,6 +27,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { usePlan } from "@/lib/plan-store";
+import { planCosts } from "@/lib/year-view";
 import {
   CATEGORIES,
   CATEGORY_KEYS,
@@ -111,18 +112,11 @@ function EverythingPage() {
     [plan.items, tab],
   );
 
+  const monthKey = month === "all" ? undefined : `${year}-${String(Number(month) + 1).padStart(2, "0")}`;
   const shown = useMemo(
     () =>
       inTab.filter((i) => {
-        if (month !== "all") {
-          /*
-           * A month holds what runs through it, not only what starts in it,
-           * which is the rule the year grid counts by. Matching on the start
-           * date alone made a month of ongoing plans look empty.
-           */
-          const key = `${year}-${String(Number(month) + 1).padStart(2, "0")}`;
-          if (!i.date || i.date.slice(0, 7) > key || (i.end ?? i.date).slice(0, 7) < key) return false;
-        }
+        if (monthKey && (!i.date || i.date.slice(0, 7) > monthKey || (i.end ?? i.date).slice(0, 7) < monthKey)) return false;
         if (kind !== "all" && i.kind !== kind) return false;
         if (category !== "all" && i.category !== category) return false;
         if (weight !== "all" && i.weight !== weight) return false;
@@ -130,19 +124,18 @@ function EverythingPage() {
         const hay = `${i.title} ${i.where ?? ""} ${i.note} ${i.people.join(" ")} ${i.checklist.map((c) => c.text).join(" ")}`;
         return hay.toLowerCase().includes(query.toLowerCase());
       }),
-    [inTab, year, month, kind, category, weight, query],
+    [inTab, monthKey, kind, category, weight, query],
   );
 
   useEffect(() => setPage(0), [tab, query, month, kind, category, weight]);
 
   const totals = useMemo(() => {
-    const budget = shown.reduce((s, i) => s + i.budget, 0);
-    const spent = shown.reduce((s, i) => s + i.spent, 0);
+    const { budget, spent } = planCosts(shown, monthKey);
     const open = shown.filter((i) => !i.completedAt).reduce((s, i) => s + i.checklist.filter((c) => !c.done).length, 0);
     const away = shown.filter((i) => i.kind === "trip").reduce((s, i) => s + nights(i), 0);
     const heads = new Set(shown.flatMap((i) => i.people)).size;
     return { budget, spent, open, away, heads };
-  }, [shown]);
+  }, [shown, monthKey]);
 
   const tabs: Tab[] = [
     { id: "all", label: "Everything", icon: ListTree, count: plan.items.length },
@@ -173,7 +166,7 @@ function EverythingPage() {
   return (
     <>
       <PageBanner
-        title="Everything"
+        title={monthKey ? MONTHS_LONG[Number(month)] + " " + year : "Everything"}
         icon={ListTree}
       />
 
@@ -313,6 +306,11 @@ function EverythingPage() {
 
       <TabNavigation tabs={tabs} activeTab={tab} onTabChange={setTab} />
 
+      {monthKey && (
+        <p className="text-[13px] text-muted-foreground">
+          Totals count plans starting in {MONTHS_LONG[Number(month)]}. Each row shows the full plan budget.
+        </p>
+      )}
       <Card>
         {paged.length ? (
           <>
