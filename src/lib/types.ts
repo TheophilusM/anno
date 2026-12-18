@@ -16,6 +16,8 @@ export const KINDS = {
   milestone: { label: "Milestone", emoji: "\u{1F3C1}", tone: "green" },
   money: { label: "Money", emoji: "\u{1F4B0}", tone: "amber" },
   routine: { label: "Routine", emoji: "\u{1F501}", tone: "orange" },
+  gift: { label: "Gift", emoji: "\u{1F381}", tone: "rose" },
+  contribution: { label: "Contribution", emoji: "\u{1F91D}", tone: "teal" },
 } as const;
 
 export type Kind = keyof typeof KINDS;
@@ -60,6 +62,12 @@ export const KIND_CATEGORY: Record<Kind, Category> = {
   milestone: "goal",
   money: "task",
   routine: "task",
+  /*
+   * A gift and a contribution are both money you owe somebody by a date, so
+   * they behave like a task: the day arrives whether or not you have paid.
+   */
+  gift: "task",
+  contribution: "task",
 };
 
 export type ChecklistEntry = { id: string; text: string; done: boolean; due?: string | null };

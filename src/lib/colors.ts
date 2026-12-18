@@ -27,4 +27,6 @@ export const KIND_COLOR: Record<string, string> = {
   milestone: "var(--success)",
   money: "var(--warning)",
   routine: "var(--muted-foreground)",
+  gift: "#DB2777",
+  contribution: "#0D9488",
 };
