@@ -20,9 +20,17 @@
  * screen for anything sitting near the right edge - the year picker in the
  * top bar being the obvious one - so it measures first and hangs off the
  * right instead when there is no room.
+ *
+ * It is drawn into the body rather than next to the button. Cards clip their
+ * contents so their rounded corners hold, and an absolutely positioned menu
+ * inside one gets cut off at the card's edge - which is what happened to the
+ * currency list in Settings, and would have happened to every other dropdown
+ * sitting in a card. Fixed coordinates off the button's own rectangle are the
+ * only way out of an ancestor that clips.
  */
 
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -56,6 +64,7 @@ export function Select({
    */
   const [query, setQuery] = useState("");
   const [flip, setFlip] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number; right: number; width: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLUListElement>(null);
@@ -77,7 +86,10 @@ export function Select({
     setCursor(Math.max(0, options.findIndex((o) => o.value === value)));
 
     const away = (e: MouseEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false);
+      // The menu is no longer inside box, so it has to be asked separately.
+      const target = e.target as Node;
+      if (box.current?.contains(target) || menu.current?.contains(target)) return;
+      setOpen(false);
     };
     document.addEventListener("mousedown", away);
     return () => document.removeEventListener("mousedown", away);
@@ -131,14 +143,37 @@ export function Select({
    * other open. The 8px is the breathing room a menu flush against the window
    * edge looks like it is missing.
    */
-  useLayoutEffect(() => {
-    if (!open) return;
+  const place = useCallback(() => {
     const el = menu.current;
     const anchor = box.current;
     if (!el || !anchor) return;
-    const left = anchor.getBoundingClientRect().left;
-    setFlip(left + el.offsetWidth > window.innerWidth - 8);
-  }, [open]);
+    const r = anchor.getBoundingClientRect();
+    setFlip(r.left + el.offsetWidth > window.innerWidth - 8);
+    /*
+     * Below the button unless the window has more room above it, which is
+     * what a control near the bottom of a long page needs.
+     */
+    const below = window.innerHeight - r.bottom;
+    const up = below < Math.min(el.offsetHeight, 280) + 8 && r.top > below;
+    setPos({
+      top: up ? Math.max(8, r.top - el.offsetHeight - 6) : r.bottom + 6,
+      left: r.left,
+      right: window.innerWidth - r.right,
+      width: r.width,
+    });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    place();
+    // A menu pinned to the window has to follow the button when the page moves.
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+    };
+  }, [open, place]);
 
   return (
     <div ref={box} className={cn("relative", className)}>
@@ -168,17 +203,19 @@ export function Select({
         />
       </button>
 
-      {open && (
+      {open && createPortal(
         <ul
           ref={menu}
           id={listId}
           role="listbox"
           tabIndex={-1}
           onKeyDown={keys}
-          className={cn(
-            "absolute z-50 mt-1.5 max-h-[280px] w-full min-w-[9rem] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-border bg-popover p-1 shadow-xl yp-rise",
-            flip ? "right-0" : "left-0",
-          )}
+          style={{
+            top: pos?.top ?? -9999,
+            ...(flip ? { right: pos?.right ?? 0 } : { left: pos?.left ?? 0 }),
+            minWidth: pos?.width,
+          }}
+          className="fixed z-50 max-h-[280px] min-w-[9rem] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-border bg-popover p-1 shadow-xl yp-rise"
         >
           {filtering && (
             <li role="presentation" className="sticky top-0 z-10 bg-popover p-1 pb-1.5">
@@ -227,7 +264,8 @@ export function Select({
               </li>
             );
           })}
-        </ul>
+        </ul>,
+        document.body,
       )}
     </div>
   );
