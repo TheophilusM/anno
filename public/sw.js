@@ -4,12 +4,23 @@
  * looks live is worse than no plan at all.
  */
 
-const SHELL = "anno-shell-v1";
-const PRECACHE = ["/", "/year", "/all", "/storage", "/manifest.webmanifest", "/icons/icon-192.png"];
+const SHELL = "anno-shell-v2";
+const PRECACHE = [
+  "/", "/year", "/all", "/money", "/review", "/shared", "/storage", "/item", "/faq", "/privacy",
+  "/manifest.webmanifest", "/icons/icon-192.png",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(SHELL).then((cache) => cache.addAll(PRECACHE)).then(() => self.skipWaiting()),
+    /*
+     * One at a time rather than addAll, which rejects the whole install if a
+     * single URL misses - and then nothing at all is cached and the app has
+     * no offline mode, with nothing on screen to say so.
+     */
+    caches
+      .open(SHELL)
+      .then((cache) => Promise.all(PRECACHE.map((url) => cache.add(url).catch(() => {}))))
+      .then(() => self.skipWaiting()),
   );
 });
 
