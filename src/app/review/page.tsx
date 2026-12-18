@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { usePlan } from "@/lib/plan-store";
 import { review } from "@/lib/review";
+import { adviseYear } from "@/lib/advice";
 import { KINDS } from "@/lib/types";
 import { day, money, MONTHS_LONG, MONTHS_SHORT } from "@/lib/format";
 import { KIND_COLOR } from "@/lib/colors";
@@ -45,6 +46,7 @@ export default function ReviewPage() {
   const [tab, setTab] = useState("months");
   const today = format(new Date(), "yyyy-MM-dd");
   const r = useMemo(() => review(plan, today), [plan, today]);
+  const notes = useMemo(() => adviseYear(plan, today), [plan, today]);
 
   const title = r.upcoming ? `${year} preview` : r.running ? `${year} so far` : `${year} in review`;
   if (!plan.items.length) {
@@ -117,6 +119,47 @@ export default function ReviewPage() {
           variant={r.outstanding ? "amber" : "emerald"}
         />
       </KPIRow>
+
+      {/* Nothing to say is the common case, and then this is not here at all. */}
+      {notes.length > 0 && (
+        <Card>
+          <CardHead title="What stands out" subtitle="Read off the plan as it stands" />
+          <ul className="divide-y divide-border">
+            {notes.map((note) => (
+              <li key={note.id} className="flex items-start gap-3 px-5 py-3.5">
+                <span
+                  aria-hidden
+                  className={cn("mt-1.5 size-2 shrink-0 rounded-full",
+                    note.tone === "warn" ? "bg-destructive" : "bg-[var(--warning)]")}
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[14px] font-semibold tracking-tight text-foreground">{note.title}</p>
+                  <p className="mt-0.5 text-[13px] text-muted-foreground">{note.detail}</p>
+                  {note.items.length <= 4 && (
+                    <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
+                      {note.items.map((id) => {
+                        const found = plan.items.find((i) => i.id === id);
+                        return found ? (
+                          <Link key={id} href={`/item?id=${encodeURIComponent(id)}`}
+                            className="text-[12px] font-semibold text-primary hover:underline">
+                            {found.title}
+                          </Link>
+                        ) : null;
+                      })}
+                    </p>
+                  )}
+                </div>
+                {note.month !== undefined && (
+                  <Link href={`/all?month=${note.month}`}
+                    className="shrink-0 text-[12px] font-semibold text-muted-foreground hover:text-primary">
+                    {MONTHS_SHORT[note.month]}
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       <Card>
         <CardHead title="Year finances" subtitle="All plans, including those without a date" />
