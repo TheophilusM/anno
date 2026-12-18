@@ -116,13 +116,16 @@ export async function openCached(home: Home, y: number, offline = false) {
    * answers, which reads as the year having been wrong. Shown only: adding
    * them does not make the copy dirty, since openFile decides that.
    */
-  const earlier = others.filter((p) => p.year < y).flatMap((p) => p.items);
-  const fresh = missingIn(y, plan.items, earlier, plan.skipped);
-  const shown = fresh.length
-    ? { ...plan, items: expandMonthly([...plan.items, ...fresh], plan.skipped) }
+  const priorYears = others.filter((p) => p.year < y);
+  const earlier = priorYears.flatMap((p) => p.items);
+  const owed = missingIn(y, plan.items, earlier, plan.skipped);
+  // Nothing here can prompt, so an amount needing a currency decision waits.
+  const { safe, deferred } = withoutCurrencyDecisions(owed, earlier, priorYears, plan.currency ?? "USD");
+  const shown = safe.length
+    ? { ...plan, items: expandMonthly([...plan.items, ...safe], plan.skipped) }
     : plan;
   const file: YearFile = { home, plan: shown, base: draft ? draft.base : plan, version: copy.version, dirty: !!draft, snapshots: new Map() };
-  return { file, years, others, incomplete: true, deferred: false };
+  return { file, years, others, incomplete: true, deferred };
 }
 
 export async function openFile(home: Home, y: number, ignoreDraft = false, previous?: YearFile, ask?: AskAmounts) {
@@ -198,14 +201,15 @@ export async function openFile(home: Home, y: number, ignoreDraft = false, previ
      * skipped on purpose, is matched on its own date and left alone.
      */
     const planned = hydrate(draft.plan);
-    const fresh = missingIn(y, planned.items, earlier, planned.skipped);
-    const items = expandMonthly([...planned.items, ...fresh], planned.skipped);
+    const owed = missingIn(y, planned.items, earlier, planned.skipped);
+    const { safe, deferred } = withoutCurrencyDecisions(owed, earlier, priorYears, planned.currency ?? "USD");
+    const items = expandMonthly([...planned.items, ...safe], planned.skipped);
     const grown = items.length !== planned.items.length;
     const file: YearFile = {
       ...draft, home, snapshots, dirty: true,
       plan: grown ? { ...planned, items, updatedAt: new Date().toISOString() } : planned,
     };
-    return { file, years, others, incomplete, deferred: false };
+    return { file, years, others, incomplete, deferred };
   }
   const seed = !plan && home.mode === "local" && y === defaultYear;
   const base = plan ? hydrate(plan) : seed ? seedYear(y) : emptyYear(y);
@@ -258,6 +262,26 @@ export async function openFile(home: Home, y: number, ignoreDraft = false, previ
     plan: dirty ? { ...base, items, updatedAt: new Date().toISOString() } : base,
   };
   return { file, years, others, incomplete, deferred };
+}
+
+/*
+ * A recurring plan copied into a year with a different currency needs its
+ * amount confirmed, and only a clean online open can ask. Cached and draft
+ * opens seed what carries no money question and leave the rest, rather than
+ * writing last year's number under this year's symbol - R400 is not $400.
+ * The deferred flag tells the caller a decision is still owed.
+ */
+function withoutCurrencyDecisions(fresh: Item[], earlier: Item[], priorYears: YearPlan[], to: string) {
+  const sources = latest(earlier);
+  const safe: Item[] = [];
+  let deferred = false;
+  for (const item of fresh) {
+    const source = sources.get(seriesOf(item));
+    const from = source ? priorYears.find((p) => p.items.includes(source))?.currency ?? "USD" : to;
+    if (from === to || !item.budget) safe.push(item);
+    else deferred = true;
+  }
+  return { safe, deferred };
 }
 
 export async function verifyReminderYears(file: YearFile, plan: YearPlan, others: YearPlan[]) {
