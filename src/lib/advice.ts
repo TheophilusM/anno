@@ -57,6 +57,14 @@ const dated = (plan: YearPlan) => plan.items.filter((i) => !isSomeday(i) && !i.c
  */
 const owing = (plan: YearPlan) => plan.items.filter((i) => !isSomeday(i));
 const monthOf = (i: Item) => Number(i.date.slice(5, 7)) - 1;
+/*
+ * Where a plan sits in THIS year. One that began before it is carried in,
+ * so it belongs to January here however busy its own December was.
+ */
+const monthIn = (i: Item, year: number) => (Number(i.date.slice(0, 4)) < year ? 0 : monthOf(i));
+/* Still running during this year, rather than only owing it a payment. */
+const runsThrough = (i: Item, year: number) =>
+  !!i.date && i.date <= `${year}-12-31` && (i.end ?? i.date) >= `${year}-01-01`;
 const days = (from: string, to: string) =>
   Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 
@@ -64,10 +72,11 @@ function plural(n: number, one: string, many: string) {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-function crowded(plan: YearPlan): Note[] {
+function crowded(plan: YearPlan, visiting: Item[]): Note[] {
   const byMonth = new Map<number, Item[]>();
-  for (const i of dated(plan).filter((i) => i.weight === "major")) {
-    const m = monthOf(i);
+  const here = [...dated(plan), ...visiting.filter((i) => runsThrough(i, plan.year))];
+  for (const i of here.filter((i) => i.weight === "major")) {
+    const m = monthIn(i, plan.year);
     byMonth.set(m, [...(byMonth.get(m) ?? []), i]);
   }
   return [...byMonth.entries()]
@@ -82,8 +91,8 @@ function crowded(plan: YearPlan): Note[] {
     }));
 }
 
-function collisions(plan: YearPlan): Note[] {
-  const major = dated(plan)
+function collisions(plan: YearPlan, visiting: Item[]): Note[] {
+  const major = [...dated(plan), ...visiting.filter((i) => runsThrough(i, plan.year))]
     .filter((i) => i.weight === "major")
     .sort((a, b) => a.date.localeCompare(b.date));
   const out: Note[] = [];
@@ -183,12 +192,20 @@ function overspent(plan: YearPlan): Note[] {
 const ORDER = { warn: 0, watch: 1 };
 
 /** Everything worth saying about a year, most pressing first. */
-export function adviseYear(plan: YearPlan, today: string): Note[] {
+export function adviseYear(plan: YearPlan, today: string, visiting: Item[] = []): Note[] {
+  /*
+   * Plans from the years either side that run through this one. A December
+   * trip and a January project three days apart are a collision whatever
+   * file they live in, and the year grid already counts them in both.
+   * Their money stays in their own year, so only the scheduling notes see
+   * them.
+   */
+  const near = visiting.filter((i) => !isSomeday(i) && !i.completedAt);
   return [
     ...overspent(plan),
     ...unfunded(plan, today),
-    ...collisions(plan),
-    ...crowded(plan),
+    ...collisions(plan, near),
+    ...crowded(plan, near),
     ...concentrated(plan),
   ].sort((a, b) =>
     ORDER[a.tone] - ORDER[b.tone]

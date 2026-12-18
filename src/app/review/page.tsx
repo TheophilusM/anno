@@ -21,6 +21,7 @@ import {
   TriangleAlert, Wallet,
 } from "lucide-react";
 import { usePlan } from "@/lib/plan-store";
+import { acrossYears } from "@/lib/year-view";
 import { review } from "@/lib/review";
 import { adviseYear } from "@/lib/advice";
 import { KINDS } from "@/lib/types";
@@ -42,12 +43,14 @@ const BANDS = [
 ] as const;
 
 export default function ReviewPage() {
-  const { plan, year } = usePlan();
+  const { plan, year, otherYears } = usePlan();
   const [slipPage, setSlipPage] = useViewState("slipPage", 0);
   const [tab, setTab] = useViewState("tab", "months");
   const today = format(new Date(), "yyyy-MM-dd");
   const r = useMemo(() => review(plan, today), [plan, today]);
-  const notes = useMemo(() => adviseYear(plan, today), [plan, today]);
+  // Plans running through this year from the ones either side count too.
+  const visiting = useMemo(() => [...acrossYears(plan.year, otherYears).keys()], [plan.year, otherYears]);
+  const notes = useMemo(() => adviseYear(plan, today, visiting), [plan, today, visiting]);
 
   const title = r.upcoming ? `${year} preview` : r.running ? `${year} so far` : `${year} in review`;
   if (!plan.items.length) {

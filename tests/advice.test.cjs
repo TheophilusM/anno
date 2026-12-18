@@ -225,3 +225,35 @@ test("the panel leads with what is overdue, then what is soonest and largest", (
   const owed = notes.filter((n) => n.id.startsWith("unfunded")).map((n) => n.id);
   assert.deepEqual(owed, ["unfunded-late", "unfunded-soon", "unfunded-far"]);
 });
+
+test("a December plan running into January collides with a January one", () => {
+  // The trip lives in last year's file; the grid already counts it in January.
+  const visiting = [item({ id: "trip", title: "Cape Town", date: "2026-12-29", end: "2027-01-04", weight: "major" })];
+  const notes = adviseYear(year([
+    item({ id: "proj", title: "Garden room", date: "2027-01-06", weight: "major" }),
+  ]), TODAY, visiting);
+  assert.ok(
+    notes.some((n) => n.id.startsWith("collision")),
+    "two major commitments days apart are a collision whatever file they are in",
+  );
+});
+
+test("a month is crowded by what carries into it from the year before", () => {
+  const visiting = [item({ id: "trip", title: "Cape Town", date: "2026-12-29", end: "2027-01-20", weight: "major" })];
+  const notes = adviseYear(year([
+    item({ id: "proj", title: "Garden room", date: "2027-01-25", weight: "major" }),
+  ]), TODAY, visiting);
+  assert.ok(notes.some((n) => n.id.startsWith("crowded")), "two majors in January, one of them visiting");
+});
+
+test("a visiting plan's money stays in its own year", () => {
+  const visiting = [item({ id: "trip", title: "Cape Town", date: "2026-12-29", end: "2027-01-04", budget: 9000 })];
+  const notes = adviseYear(year([
+    item({ id: "a", title: "Small thing", date: "2027-06-01", budget: 100 }),
+  ]), TODAY, visiting);
+  assert.equal(
+    notes.filter((n) => n.id.startsWith("unfunded-trip") || n.id.startsWith("over-trip")).length,
+    0,
+    "its budget belongs to the year it starts in, so this year says nothing about it",
+  );
+});
