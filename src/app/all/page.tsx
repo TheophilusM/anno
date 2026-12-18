@@ -99,7 +99,8 @@ function EverythingPage() {
     const asked = params.get("month");
     return asked && /^(1[01]|[0-9])$/.test(asked) ? asked : "all";
   });
-  const [query, setQuery] = useViewState("query", "");
+  // Carried from the year grid, so opening a month does not throw the search away.
+  const [query, setQuery] = useViewState("query", () => params.get("q") ?? "");
   const [kind, setKind] = useViewState("kind", "all");
   const [category, setCategory] = useViewState("category", "all");
   const [weight, setWeight] = useViewState("weight", "all");
@@ -181,7 +182,7 @@ function EverythingPage() {
 
       <KPIRow mobileSummary={[`${shown.length} ${shown.length === 1 ? "plan" : "plans"}`, `${money(totals.budget, true)} planned`]}>
         <KPICard index={0} title="Items" value={shown.length} subtitle={`of ${items.length} in ${selected ? MONTHS_LONG[Number(month)] : year}`} icon={CalendarDays} />
-        <KPICard index={1} title="Planned" value={money(totals.budget, true)} subtitle={`${money(totals.spent, true)} spent`} icon={Wallet} />
+        <KPICard index={1} title="Planned" value={money(totals.budget, true)} subtitle={filtersOn > 0 ? `${money(totals.spent, true)} spent, these items only` : `${money(totals.spent, true)} spent`} icon={Wallet} />
         <KPICard index={2} title={selected ? "Tasks due" : "Open tasks"} value={totals.open} subtitle={selected ? "with deadlines this month" : "across these items"} icon={ListChecks} />
         {selected ? <KPICard index={3} title="Payments due" value={totals.payments} subtitle="unpaid this month" icon={Wallet} /> : <KPICard
           index={3}
