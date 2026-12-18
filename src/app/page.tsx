@@ -18,6 +18,7 @@ import { day, itemStatus, money, MONTHS_LONG, MONTHS_SHORT, whenLabel } from "@/
 import { KIND_COLOR } from "@/lib/colors";
 import { funding, paymentDate, unpaid } from "@/lib/payment";
 import { acrossYears, monthsOf, nextTasks, someday, upcoming } from "@/lib/year-view";
+import { lookingAhead, WINDOWS, type Window } from "@/lib/ahead";
 import { cn } from "@/lib/utils";
 import { Button, Input } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/Select";
@@ -49,6 +50,7 @@ function Year({ scope }: { scope: string }) {
   const [adding, setAdding] = useState(false);
   const [addUndated, setAddUndated] = useState(false);
   const [search, setSearch] = useViewState("search", false);
+  const [span, setSpan] = useViewState<Window>("span", 30);
   const [query, setQuery] = useViewState("query", "");
   const [kind, setKind] = useViewState("kind", "all");
 
@@ -292,6 +294,48 @@ function Year({ scope }: { scope: string }) {
                 {preparing.map((t) => taskRow(t, true))}
               </div>
             )}
+            {shown === "upcoming" && (() => {
+              /*
+               * The question the rest of the year screen does not answer:
+               * what is actually coming, and is any of it unfunded. Counted
+               * from the plans themselves, so it needs no key and no network.
+               */
+              const ahead = lookingAhead(plan, [...sources.keys()], today, span);
+              const nothing = !ahead.plans.length && !ahead.tasks.length && !ahead.due;
+              return (
+                <div className="py-3">
+                  <div className="mb-2 flex items-center gap-1">
+                    <h2 className="mr-auto text-xs font-semibold text-muted-foreground">Your next {span} days</h2>
+                    {WINDOWS.map((n) => (
+                      <button
+                        key={n}
+                        onClick={() => setSpan(n)}
+                        aria-pressed={span === n}
+                        className={cn("min-h-8 rounded-lg px-2 text-xs font-semibold",
+                          span === n ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground")}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                  {nothing ? (
+                    <p className="text-sm text-muted-foreground">Nothing due in the next {span} days.</p>
+                  ) : (
+                    <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[13px]">
+                      <div className="flex gap-1.5"><dt className="text-muted-foreground">Plans</dt><dd className="font-semibold tabular-nums">{ahead.plans.length}</dd></div>
+                      <div className="flex gap-1.5"><dt className="text-muted-foreground">Tasks</dt><dd className="font-semibold tabular-nums">{ahead.tasks.length}</dd></div>
+                      <div className="flex gap-1.5"><dt className="text-muted-foreground">Due</dt><dd className="font-semibold tabular-nums">{money(ahead.due, true)}</dd></div>
+                      <div className="flex gap-1.5">
+                        <dt className="text-muted-foreground">{ahead.shortfall > 0 ? "To find" : "Set aside"}</dt>
+                        <dd className={cn("font-semibold tabular-nums", ahead.shortfall > 0 && "text-destructive")}>
+                          {money(ahead.shortfall > 0 ? ahead.shortfall : ahead.saved, true)}
+                        </dd>
+                      </div>
+                    </dl>
+                  )}
+                </div>
+              );
+            })()}
             {shown === "month" && paying ? null : shown === "tasks" ? (
               <>
                 {overdue > 0 && <p className="py-3 text-xs font-semibold text-destructive">{overdue} overdue</p>}
