@@ -21,6 +21,7 @@ import {
 } from "react";
 import * as auth from "./google-auth";
 import * as drive from "./drive";
+import { useConflictDialog } from "@/components/patterns/ConflictDialog";
 import { useCurrencyDialog } from "@/components/patterns/CurrencyDialog";
 import { destinationCosts } from "./currency";
 import { setCurrency } from "./format";
@@ -152,6 +153,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   const [year, setYear] = useState(defaultYear);
   const [years, setYears] = useState<number[]>([defaultYear]);
   const [otherYears, setOtherYears] = useState<YearPlan[]>([]);
+  const { resolveConflict, conflictDialog } = useConflictDialog();
   const { askAmounts, currencyDialog } = useCurrencyDialog();
   const [deferred, setDeferred] = useState(false);
   const [incomplete, setIncomplete] = useState(false);
@@ -237,7 +239,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       setPlan(merged);
       // An older undo snapshot would remove the other device's edits.
       setHistory([]);
-    })
+    }, resolveConflict)
       .then(() => {
         if (active.current !== file || file.dirty) return false;
         saved();
@@ -251,7 +253,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
         if (active.current === file) writing.current = null;
       });
     return writing.current;
-  }, [failed, saved]);
+  }, [failed, saved, resolveConflict]);
 
   const commit = useCallback((next: YearPlan, label?: string, group?: string) => {
     const file = active.current;
@@ -1214,7 +1216,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     ],
   );
 
-  return <Ctx.Provider value={value}>{children}{currencyDialog}</Ctx.Provider>;
+  return <Ctx.Provider value={value}>{children}{currencyDialog}{conflictDialog}</Ctx.Provider>;
 }
 
 export function usePlan(): Store {

@@ -7,7 +7,7 @@
 
 import * as drive from "./drive";
 import { destinationCosts, type AskAmounts } from "./currency";
-import { mergePlans } from "./merge";
+import { mergePlans, type ResolveConflict } from "./merge";
 import { expandMonthly, latest, missingIn, reconcileSeries, seriesOf } from "./repeat";
 import { seedYear } from "./seed";
 import { emptyYear, hydrate, type Item, type YearPlan } from "./types";
@@ -16,7 +16,7 @@ export type Home =
   | { mode: "device" | "local"; owner?: never }
   | { mode: "drive"; owner: string };
 
-type Snapshot = { plan: YearPlan; version: string | null };
+type Snapshot = { base?: YearPlan; plan: YearPlan; version: string | null };
 export type YearFile = Snapshot & { home: Home; dirty: boolean; snapshots?: Map<number, Snapshot> };
 
 export const thisYear = new Date().getFullYear();
@@ -77,7 +77,7 @@ function readDraft(home: Home, year: number): Snapshot | null {
 
 export function keepDraft(file: YearFile) {
   const { home, plan, version } = file;
-  localStorage.setItem(draftKey(home, plan.year), JSON.stringify({ plan, version }));
+  localStorage.setItem(draftKey(home, plan.year), JSON.stringify({ plan, version, base: file.base }));
 }
 
 export function clearDraft(file: YearFile) {
@@ -189,7 +189,7 @@ export async function openFile(home: Home, y: number, ignoreDraft = false, previ
   const items = expandMonthly(approved, base.skipped);
   const dirty = seed || items.length !== base.items.length || items.some((i, index) => i !== base.items[index]);
   const file: YearFile = {
-    home, version, dirty, snapshots,
+    home, version, dirty, snapshots, base: home.mode === "drive" ? base : undefined,
     plan: dirty ? { ...base, items, updatedAt: new Date().toISOString() } : base,
   };
   return { file, years, others, incomplete, deferred };
@@ -244,7 +244,7 @@ export function writeLocal(file: YearFile) {
   file.dirty = false;
 }
 
-export async function saveFile(file: YearFile, onMerged?: (plan: YearPlan) => void) {
+export async function saveFile(file: YearFile, onMerged?: (plan: YearPlan) => void, resolve?: ResolveConflict) {
   if (file.home.mode !== "drive") {
     writeLocal(file);
     clearDraft(file);
@@ -258,26 +258,29 @@ export async function saveFile(file: YearFile, onMerged?: (plan: YearPlan) => vo
     try {
       file.version = await drive.writeYear(file.home.owner, next, file.version);
     } catch (e) {
-      /*
-       * Losing the race is not the same as disagreeing. Another copy got
-       * there first, so read what it wrote and fold this year into it: two
-       * copies almost always have opinions about different plans. mergePlans
-       * returns null when it cannot decide safely, and then the conflict
-       * stands and the person is asked, which is the whole point of it.
-       */
-      if (!(e instanceof drive.YearConflict) || !file.version) throw e;
+      // A draft from before we saved the common version needs manual recovery.
+      if (!(e instanceof drive.YearConflict) || !file.version || !file.base) throw e;
       const current = await drive.readCurrent(file.home.owner, file.version);
-      const merged = mergePlans(next, current.plan);
+      const merged = await mergePlans(file.base, next, hydrate(current.plan), resolve);
       if (!merged) throw e;
       const version = await drive.writeYear(file.home.owner, merged, current.version);
-      // Another edit while Drive was replying still started from the old copy.
-      const pending = file.plan === next ? merged : mergePlans(file.plan, merged);
-      if (!pending) throw e;
+      // A second edit can arrive during the write or while a conflict dialog is open.
+      let pending = merged;
+      while (file.plan !== next) {
+        const newer = file.plan;
+        const replay = await mergePlans(next, newer, merged, resolve);
+        if (!replay) throw e;
+        if (file.plan === newer) {
+          pending = replay;
+          break;
+        }
+      }
       written = merged;
       file.version = version;
       file.plan = pending;
       onMerged?.(pending);
     }
+    file.base = written;
     if (file.plan === written) {
       file.dirty = false;
       // The draft belongs to the submitted edit, even if the remote timestamp won.

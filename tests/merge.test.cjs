@@ -43,67 +43,142 @@ const plan = (items, over = {}) => ({
 
 const titles = (p) => p.items.map((i) => i.title).sort();
 
-test("each copy keeps what the other never saw", () => {
-  const mine = plan([item("a"), item("b")]);
-  const latest = plan([item("a"), item("c")]);
-  assert.deepEqual(titles(mergePlans(mine, latest)), ["a", "b", "c"]);
+test("new plans on either device survive a merge", async () => {
+  const base = plan([item("a")]);
+  const mine = plan([...base.items, item("b")]);
+  const latest = plan([...base.items, item("c")]);
+  assert.deepEqual(titles(await mergePlans(base, mine, latest)), ["a", "b", "c"]);
 });
 
-test("the later edit of the same plan wins", () => {
-  const mine = plan([item("a", { title: "mine", updatedAt: T3 })]);
-  const latest = plan([item("a", { title: "theirs", updatedAt: T2 })]);
-  assert.equal(mergePlans(mine, latest).items[0].title, "mine");
-
-  const older = plan([item("a", { title: "mine", updatedAt: T1 })]);
-  assert.equal(mergePlans(older, latest).items[0].title, "theirs");
+test("two devices save a payment and a note on the same plan, then edit again", async () => {
+  const { recordExpense } = load("lib/payment");
+  const { hydrate } = load("lib/types");
+  const trip = item("trip", { spent: 1850 });
+  let remote = hydrate(plan([trip]));
+  let version = "file:1";
+  class YearConflict extends Error {}
+  const read = async () => ({ plan: structuredClone(remote), version });
+  const { openFile, saveFile, keepDraft } = load("lib/year-storage", {
+    "./drive": {
+      YearConflict, listYears: async () => new Map(), readYear: read, readCurrent: read,
+      writeYear: async (_owner, p, v) => {
+        if (v !== version) throw new YearConflict();
+        remote = structuredClone(p);
+        return version += "1";
+      },
+    },
+  });
+  const home = { mode: "drive", owner: "test" };
+  const a = (await openFile(home, 2026)).file;
+  const b = (await openFile(home, 2026)).file;
+  function edit(file, patch, time) {
+    file.plan = stamp(file.plan, plan([{ ...file.plan.items[0], ...patch }], { updatedAt: time }), time);
+    file.dirty = true;
+  }
+  edit(a, recordExpense(trip, { id: "taxi", amount: 100 }, false), T2);
+  edit(b, { note: "Hotel booked" }, T3);
+  await saveFile(a);
+  keepDraft(b);
+  const resumed = (await openFile(home, 2026)).file;
+  await saveFile(resumed);
+  assert.equal(remote.items[0].spent, 1950);
+  assert.equal(remote.items[0].note, "Hotel booked");
+  edit(a, { where: "Cape Town" }, T3);
+  await saveFile(a);
+  assert.equal(remote.items[0].note, "Hotel booked");
+  assert.equal(remote.items[0].where, "Cape Town");
+  assert.equal(remote.items[0].expenses.length, 1);
 });
 
-test("a tie goes to the copy already on Drive", () => {
-  const mine = plan([item("a", { title: "mine", updatedAt: T2 })]);
-  const latest = plan([item("a", { title: "theirs", updatedAt: T2 })]);
-  assert.equal(mergePlans(mine, latest).items[0].title, "theirs");
+test("equal payments with distinct ids count twice, shared entries count once", async () => {
+  const { recordExpense } = load("lib/payment");
+  const start = item("trip", { spent: 15, setAside: 100, expenses: [{ id: "prior", amount: 10 }] });
+  const pay = (id, amount) => plan([{ ...start, ...recordExpense(start, { id, amount }, true) }]);
+  const both = await mergePlans(plan([start]), pay("a", 30), pay("b", 30));
+  assert.equal(both.items[0].spent, 75);
+  assert.equal(both.items[0].setAside, 40);
+  assert.equal(both.items[0].expenses.length, 3);
+  assert.equal(await mergePlans(plan([start]), pay("a", 65), pay("b", 65)), null);
 });
 
-test("a plan the other copy deleted does not come back", () => {
-  const mine = plan([item("a"), item("b")]);
-  const latest = plan([item("a")], { removed: [{ id: "b", at: T2 }] });
-  assert.deepEqual(titles(mergePlans(mine, latest)), ["a"]);
+test("a conflicting title needs a choice, independent task edits survive either choice", async () => {
+  const one = { id: "1", text: "Pay", done: false };
+  const two = { id: "2", text: "Pack", done: false };
+  const base = plan([item("trip", { checklist: [one, two] })]);
+  const mine = plan([item("trip", { title: "mine", checklist: [{ ...one, done: true }, two], updatedAt: T2 })]);
+  const latest = plan([item("trip", { title: "theirs", checklist: [one, { ...two, done: true }], updatedAt: T3 })]);
+  assert.equal(await mergePlans(base, mine, latest), null);
+  for (const side of ["drive", "local"]) {
+    const out = await mergePlans(base, mine, latest, async clash => {
+      assert.equal(clash.field, "title");
+      return side;
+    });
+    assert.equal(out.items[0].title, side === "local" ? "mine" : "theirs");
+    assert.ok(out.items[0].checklist.every(t => t.done));
+  }
 });
 
-test("a plan I deleted stays deleted", () => {
-  const mine = plan([item("a")], { removed: [{ id: "b", at: T2 }] });
-  const latest = plan([item("a"), item("b")]);
-  assert.deepEqual(titles(mergePlans(mine, latest)), ["a"]);
+test("delete against edit asks even with different device clocks", async () => {
+  const base = plan([item("b")]);
+  const gone = plan([], { removed: [{ id: "b", at: T3 }] });
+  const edited = plan([item("b", { title: "updated", updatedAt: T2 })]);
+  assert.deepEqual(titles(await mergePlans(base, gone, base)), []);
+  assert.deepEqual(titles(await mergePlans(base, base, gone)), []);
+  assert.equal(await mergePlans(base, edited, gone), null);
+  assert.equal(await mergePlans(base, gone, edited), null);
+  assert.deepEqual((await mergePlans(base, gone, edited, async () => "drive")).removed, []);
 });
 
-test("editing a plan after the other copy deleted it keeps the edit", () => {
-  const mine = plan([item("b", { title: "revived", updatedAt: T3 })]);
-  const latest = plan([], { removed: [{ id: "b", at: T2 }] });
-  assert.deepEqual(titles(mergePlans(mine, latest)), ["revived"]);
+test("budget and currency conflicts still require manual recovery", async () => {
+  const base = plan([item("a")]);
+  for (const patch of [{ budgets: [{ id: "x", month: 12 }] }, { currency: "ZWG" }]) {
+    assert.equal(await mergePlans(base, { ...base, ...patch }, base), null);
+  }
 });
 
-test("deleting after the other copy edited still deletes", () => {
-  const mine = plan([], { removed: [{ id: "b", at: T3 }] });
-  const latest = plan([item("b", { updatedAt: T2 })]);
-  assert.deepEqual(titles(mergePlans(mine, latest)), []);
+test("completing a task and changing its deadline on another device keeps both", async () => {
+  const task = { id: "1", text: "Deposit", done: false };
+  const copy = changes => plan([item("trip", { checklist: [{ ...task, ...changes }] })]);
+  const result = await mergePlans(copy({}), copy({ done: true }), copy({ due: "2026-12-20" }));
+  assert.deepEqual(result.items[0].checklist, [{ ...task, done: true, due: "2026-12-20" }]);
 });
 
-test("it refuses rather than guess at budgets", () => {
-  const mine = plan([item("a")], { budgets: [{ id: "x", month: 12 }] });
-  const latest = plan([item("a")], { budgets: [] });
-  assert.equal(mergePlans(mine, latest), null);
+test("an expense seen by both devices survives an unrelated edit exactly once", async () => {
+  const paid = { expenses: [{ id: "x", amount: 20 }], spent: 20 };
+  const out = await mergePlans(plan([item("a")]), plan([item("a", paid)]), plan([item("a", { ...paid, note: "taxi" })]));
+  assert.equal(out.items[0].spent, 20);
+  assert.equal(out.items[0].expenses.length, 1);
 });
 
-test("it refuses rather than guess at the currency", () => {
-  const mine = plan([item("a")], { currency: "ZWG" });
-  const latest = plan([item("a")], { currency: "USD" });
-  assert.equal(mergePlans(mine, latest), null);
+test("cancelling a field decision leaves the draft and Drive untouched", async () => {
+  class YearConflict extends Error {}
+  let attempts = 0;
+  const { saveFile, keepDraft } = load("lib/year-storage", {
+    "./drive": {
+      YearConflict,
+      readCurrent: async () => ({ plan: plan([item("a", { title: "remote" })]), version: "f:2" }),
+      writeYear: async () => { attempts++; throw new YearConflict(); },
+    },
+  });
+  const file = { home: { mode: "drive", owner: "anna" }, base: plan([item("a")]),
+    plan: plan([item("a", { title: "local" })]), version: "f:1", dirty: true };
+  keepDraft(file);
+  let asked = false;
+  await assert.rejects(saveFile(file, undefined, async () => { asked = true; return null; }), YearConflict);
+  assert.equal(asked, true);
+  assert.equal(attempts, 1);
+  assert.equal(file.dirty, true);
+  assert.equal(JSON.parse(localStorage.getItem("anno.drive.anna.2026.draft")).plan.items[0].title, "local");
 });
 
-test("a year written before tombstones existed still merges", () => {
-  const mine = plan([item("a"), item("b")]);
-  const latest = plan([item("a")]);
-  assert.deepEqual(titles(mergePlans(mine, latest)), ["a", "b"]);
+test("old drafts without a common version cannot overwrite another device", async () => {
+  class YearConflict extends Error {}
+  const { saveFile } = load("lib/year-storage", {
+    "./drive": { YearConflict, writeYear: async () => { throw new YearConflict(); } },
+  });
+  const file = { home: { mode: "drive", owner: "anna" }, plan: plan([item("a")]), version: "f:1", dirty: true };
+  await assert.rejects(saveFile(file), YearConflict);
+  assert.equal(file.dirty, true);
 });
 
 test("stamp marks what changed and leaves the rest alone", () => {
@@ -190,7 +265,7 @@ test("a newer remote timestamp does not strand a saved draft or block reminder s
   class YearConflict extends Error {}
   const file = {
     home: { mode: "drive", owner: "anna" }, snapshots: new Map(),
-    plan: plan([item("mine", { updatedAt: T2 })], { updatedAt: T2 }),
+    base: plan([]), plan: plan([item("mine", { updatedAt: T2 })], { updatedAt: T2 }),
     version: "file:8", dirty: true,
   };
   const { keepDraft, saveFile, verifyReminderYears } = load("lib/year-storage", {
@@ -219,7 +294,7 @@ test("an edit during conflict recovery keeps the other device's plan on the next
   class YearConflict extends Error {}
   const file = {
     home: { mode: "drive", owner: "anna" },
-    plan: plan([item("mine")]), version: "file:8", dirty: true,
+    base: plan([]), plan: plan([item("mine")]), version: "file:8", dirty: true,
   };
   const { saveFile } = load("lib/year-storage", {
     "./drive": {

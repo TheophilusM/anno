@@ -4,27 +4,10 @@
  *          that lost the race can be replayed rather than refused.
  * Author: Theophilus Muganhu
  * Implemented: 2026-12-18
- *
- * Anno has no server to order writes, so two copies of the same year - a tab
- * and the installed app, most often - can both be ahead of each other. The
- * guard that catches this is right to catch it. Refusing was the wrong answer
- * to it: the two copies almost always disagree about different plans, which
- * is a merge, not a conflict.
- *
- * Items carry updatedAt, and a deletion leaves a tombstone, so for any plan
- * each side can say when it last had an opinion. The later opinion wins, and
- * a deletion is an opinion like any other - without tombstones a union
- * resurrects whatever the other copy threw away, which is worse than the
- * banner this replaces.
- *
- * What is deliberately NOT merged: budgets, skipped months and the currency.
- * Those have no per-record stamp here, so picking a winner would be a guess,
- * and a wrong guess loses a month's budget silently. When they differ the
- * merge declines and the caller falls back to asking. Quietly corrupting a
- * year is worse than a banner, which is the whole reason the banner exists.
  */
 
-import type { Item, Removal, YearPlan } from "./types";
+import { cents } from "./payment";
+import type { Expense, Item, Removal, YearPlan } from "./types";
 
 /** Everything about an item except when it was touched. */
 function same(a: Item, b: Item): boolean {
@@ -54,49 +37,107 @@ export function stamp(before: YearPlan, next: YearPlan, now: string): YearPlan {
   return { ...next, items, removed: [...kept, ...gone] };
 }
 
-function when(removed: Removal[] | undefined, id: string): string | null {
-  return removed?.find((r) => r.id === id)?.at ?? null;
+export type Conflict = { title: string; field: string; local: unknown; drive: unknown };
+export type ResolveConflict = (conflict: Conflict) => Promise<"local" | "drive" | null>;
+
+function equal(a: unknown, b: unknown) {
+  return JSON.stringify(a) === JSON.stringify(b);
 }
 
-/*
- * The side that spoke last about this plan wins. A missing stamp counts as
- * the beginning of time, so anything stamped beats anything not, and a tie
- * goes to the copy already on Drive rather than to the one trying to
- * overwrite it.
- */
-function pick(mine: Item | undefined, mineGone: string | null, theirs: Item | undefined, theirsGone: string | null) {
-  const a = mine?.updatedAt ?? mineGone ?? "";
-  const b = theirs?.updatedAt ?? theirsGone ?? "";
-  if (a > b) return mineGone && mineGone >= (mine?.updatedAt ?? "") ? null : mine ?? null;
-  return theirsGone && theirsGone >= (theirs?.updatedAt ?? "") ? null : theirs ?? null;
+// Compare the amounts outside the ledger. Two independent payments may
+// have the same amount, and only the entry ids tell us to count both.
+function balances(item: Item) {
+  let other = cents(item.spent ?? 0);
+  let pool = cents(item.setAside ?? 0);
+  for (const e of item.expenses ?? []) {
+    other -= cents(e.amount);
+    pool += cents(e.fromSavings ?? 0);
+  }
+  return { other: other / 100, pool: pool / 100 };
 }
 
-/** The two years as one, or null when that cannot be decided safely. */
-export function mergePlans(mine: YearPlan, latest: YearPlan): YearPlan | null {
-  if (mine.year !== latest.year) return null;
-  const settled = (p: YearPlan) => JSON.stringify([p.budgets ?? [], p.skipped ?? [], p.currency ?? "USD"]);
-  if (settled(mine) !== settled(latest)) return null;
+export async function mergePlans(base: YearPlan, mine: YearPlan, latest: YearPlan, resolve?: ResolveConflict): Promise<YearPlan | null> {
+  if (base.year !== mine.year || mine.year !== latest.year) return null;
+  const settings = (p: YearPlan) => [p.budgets ?? [], p.skipped ?? [], p.currency ?? "USD"];
+  if (!equal(settings(mine), settings(latest))) return null;
 
-  const ids = [...new Set([...mine.items.map((i) => i.id), ...latest.items.map((i) => i.id)])];
-  const byId = (p: YearPlan) => new Map(p.items.map((i) => [i.id, i]));
-  const a = byId(mine);
-  const b = byId(latest);
+  let cancelled = false;
+  async function choose<T>(title: string, field: string, before: T, local: T, drive: T): Promise<T> {
+    if (equal(local, drive) || equal(before, drive)) return local;
+    if (equal(before, local)) return drive;
+    const side = !cancelled && await resolve?.({ title, field, local, drive });
+    if (!side) cancelled = true;
+    return side === "local" ? local : drive;
+  }
 
+  async function entries<T extends { id: string }>(title: string, field: string, before: T[], local: T[], drive: T[]) {
+    const index = (rows: T[]) => new Map(rows.map(row => [row.id, row]));
+    const a = index(before), b = index(local), c = index(drive);
+    if (a.size !== before.length || b.size !== local.length || c.size !== drive.length) cancelled = true;
+    const result: T[] = [];
+    for (const id of new Set([...b.keys(), ...c.keys()])) {
+      const old = a.get(id), left = b.get(id), right = c.get(id);
+      if (field === "Task" && old && left && right) {
+        const row = { ...right };
+        for (const key of Object.keys({ ...old, ...left, ...right }) as (keyof T)[]) {
+          row[key] = await choose(title, "Task " + String(key), old[key], left[key], right[key]);
+        }
+        result.push(row);
+        continue;
+      }
+      const row = await choose(title, field, old, left, right);
+      if (row) result.push(row);
+    }
+    return result;
+  }
+
+  const index = (p: YearPlan) => new Map(p.items.map(item => [item.id, item]));
+  const original = index(base), local = index(mine), remote = index(latest);
   const items: Item[] = [];
-  for (const id of ids) {
-    const chosen = pick(a.get(id), when(mine.removed, id), b.get(id), when(latest.removed, id));
-    if (chosen) items.push(chosen);
+  const removed = new Map<string, Removal>();
+  for (const r of [...(mine.removed ?? []), ...(latest.removed ?? [])]) {
+    if (r.at > (removed.get(r.id)?.at ?? "")) removed.set(r.id, r);
   }
 
-  const removed = [...(latest.removed ?? [])];
-  for (const r of mine.removed ?? []) {
-    if (!removed.some((x) => x.id === r.id)) removed.push(r);
-  }
+  for (const id of new Set([...local.keys(), ...remote.keys()])) {
+    const before = original.get(id), a = local.get(id), b = remote.get(id);
+    let item: Item | undefined;
+    if (!before || !a || !b) {
+      // A deletion against an unchanged plan is safe. A deletion against
+      // an edited plan needs an explicit choice, regardless of device clocks.
+      item = await choose((before ?? a ?? b)!.title, "Plan", before, a, b);
+    } else if (same(a, b) || same(before, a)) {
+      item = b;
+    } else if (same(before, b)) {
+      item = a;
+    } else {
+      const title = before.title;
+      const checklist = await entries(title, "Task", before.checklist, a.checklist, b.checklist);
+      const expenses = await entries<Expense>(title, "Expense", before.expenses ?? [], a.expenses ?? [], b.expenses ?? []);
+      const [start, left, right] = [before, a, b].map(balances);
+      const other = await choose(title, "Other spending", start.other, left.other, right.other);
+      const pool = await choose(title, "Savings before expenses", start.pool, left.pool, right.pool);
+      const spent = expenses.reduce((sum, e) => sum + cents(e.amount), cents(other));
+      const saved = expenses.reduce((sum, e) => sum - cents(e.fromSavings ?? 0), cents(pool));
+      if (other < 0 || saved < 0) return null;
 
-  return {
-    ...latest,
-    items: items.sort((x, y) => x.date.localeCompare(y.date)),
-    removed: removed.filter((r) => !items.some((i) => i.id === r.id)),
-    updatedAt: mine.updatedAt > latest.updatedAt ? mine.updatedAt : latest.updatedAt,
-  };
+      const fields = ({ updatedAt, checklist, expenses, spent, setAside, date, end, time, minutes, ...rest }: Item) => rest;
+      const schedule = ({ date, end, time, minutes }: Item) => ({ date, end, time, minutes });
+      const dates = await choose(title, "Dates and time", schedule(before), schedule(a), schedule(b));
+      const keys = Object.keys({ ...fields(before), ...fields(a), ...fields(b) }) as (keyof Item)[];
+      const changes = [];
+      for (const key of keys) {
+        changes.push([key, await choose(title, key, before[key], a[key], b[key])]);
+      }
+      item = { ...b, ...Object.fromEntries(changes), ...dates, checklist, expenses, spent: spent / 100,
+        setAside: saved / 100, updatedAt: new Date().toISOString() };
+    }
+    if (cancelled) return null;
+    if (item) {
+      items.push(item);
+      removed.delete(id);
+    }
+  }
+  return { ...latest, items: items.sort((a, b) => a.date.localeCompare(b.date)),
+    removed: [...removed.values()], updatedAt: mine.updatedAt > latest.updatedAt ? mine.updatedAt : latest.updatedAt };
 }
