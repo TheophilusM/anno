@@ -232,7 +232,12 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     if (!file?.dirty) return Promise.resolve(true);
 
     setSync("saving");
-    writing.current = saveFile(file)
+    writing.current = saveFile(file, (merged) => {
+      if (active.current !== file) return;
+      setPlan(merged);
+      // An older undo snapshot would remove the other device's edits.
+      setHistory([]);
+    })
       .then(() => {
         if (active.current !== file || file.dirty) return false;
         saved();

@@ -185,3 +185,58 @@ test("a save it cannot merge is still refused", async () => {
   await assert.rejects(saveFile(file), YearConflict);
   assert.equal(file.dirty, true, "unsaved work must stay unsaved, not be quietly dropped");
 });
+
+test("a newer remote timestamp does not strand a saved draft or block reminder sync", async () => {
+  class YearConflict extends Error {}
+  const file = {
+    home: { mode: "drive", owner: "anna" }, snapshots: new Map(),
+    plan: plan([item("mine", { updatedAt: T2 })], { updatedAt: T2 }),
+    version: "file:8", dirty: true,
+  };
+  const { keepDraft, saveFile, verifyReminderYears } = load("lib/year-storage", {
+    "./drive": {
+      YearConflict,
+      readCurrent: async () => ({ plan: plan([item("theirs", { updatedAt: T3 })], { updatedAt: T3 }), version: "file:9" }),
+      writeYear: async (_owner, _p, version) => {
+        if (version === "file:8") throw new YearConflict();
+        return "file:10";
+      },
+      listYears: async () => new Map([[file.plan.year, [{ id: "file", version: "10" }]]]),
+      revision: f => f.id + ":" + f.version,
+    },
+  });
+  keepDraft(file);
+  const stale = file.plan;
+  let shown = stale;
+  await saveFile(file, merged => { shown = merged; });
+  assert.equal(shown, file.plan);
+  await assert.rejects(verifyReminderYears(file, stale, []), /Refresh/);
+  await verifyReminderYears(file, file.plan, []);
+  assert.deepEqual(titles(file.plan), ["mine", "theirs"]);
+});
+
+test("an edit during conflict recovery keeps the other device's plan on the next write", async () => {
+  class YearConflict extends Error {}
+  const file = {
+    home: { mode: "drive", owner: "anna" },
+    plan: plan([item("mine")]), version: "file:8", dirty: true,
+  };
+  const { saveFile } = load("lib/year-storage", {
+    "./drive": {
+      YearConflict,
+      readCurrent: async () => ({ plan: plan([item("theirs")]), version: "file:9" }),
+      writeYear: async (_owner, p, version) => {
+        if (version === "file:8") throw new YearConflict();
+        if (version === "file:9") {
+          file.plan = plan([item("mine"), item("later", { updatedAt: T3 })], { updatedAt: T3 });
+          return "file:10";
+        }
+        assert.deepEqual(titles(p), ["later", "mine", "theirs"]);
+        return "file:11";
+      },
+    },
+  });
+  await saveFile(file);
+  assert.equal(file.version, "file:11");
+  assert.deepEqual(titles(file.plan), ["later", "mine", "theirs"]);
+});

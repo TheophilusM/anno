@@ -244,7 +244,7 @@ export function writeLocal(file: YearFile) {
   file.dirty = false;
 }
 
-export async function saveFile(file: YearFile) {
+export async function saveFile(file: YearFile, onMerged?: (plan: YearPlan) => void) {
   if (file.home.mode !== "drive") {
     writeLocal(file);
     clearDraft(file);
@@ -269,14 +269,19 @@ export async function saveFile(file: YearFile) {
       const current = await drive.readCurrent(file.home.owner, file.version);
       const merged = mergePlans(next, current.plan);
       if (!merged) throw e;
-      file.version = await drive.writeYear(file.home.owner, merged, current.version);
+      const version = await drive.writeYear(file.home.owner, merged, current.version);
+      // Another edit while Drive was replying still started from the old copy.
+      const pending = file.plan === next ? merged : mergePlans(file.plan, merged);
+      if (!pending) throw e;
       written = merged;
-      // What is on screen was this year alone; it is now both years.
-      if (file.plan === next) file.plan = merged;
+      file.version = version;
+      file.plan = pending;
+      onMerged?.(pending);
     }
     if (file.plan === written) {
       file.dirty = false;
-      clearDraft(file);
+      // The draft belongs to the submitted edit, even if the remote timestamp won.
+      clearDraft({ ...file, plan: next });
     } else {
       keepDraft(file);
     }
