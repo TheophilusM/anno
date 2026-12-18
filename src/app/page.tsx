@@ -45,6 +45,7 @@ function Year({ scope }: { scope: string }) {
     return year === Number(today.slice(0, 4)) ? Number(today.slice(5, 7)) - 1 : 0;
   });
   const [view, setView] = useState<View>("month");
+  const [pane, setPane] = useState<"plans" | "payments">("plans");
   const [adding, setAdding] = useState(false);
   const [addUndated, setAddUndated] = useState(false);
   const [search, setSearch] = useState(false);
@@ -97,6 +98,12 @@ function Year({ scope }: { scope: string }) {
     ...(later.length ? [{ key: "someday" as View, label: `Someday (${later.length})` }] : []),
   ];
   const shown: View = view === "someday" && !later.length ? "month" : view;
+  /*
+   * Payments and plans were stacked in the same scroll, so a bill showed up
+   * twice: once as money owed and once as the plan it belongs to. They answer
+   * different questions, so they get a switch rather than both at once.
+   */
+  const paying = selected.payments.length > 0 && pane === "payments";
   const list = shown === "month" ? selected.active : shown === "someday" ? later : coming;
   const overdue = tasks.filter((t) => !t.someday && t.due < today).length;
   const empty = !plan.items.length && !sources.size;
@@ -183,8 +190,8 @@ function Year({ scope }: { scope: string }) {
             const hint = count === 0 ? (due ? deadlineLabel : payments.length ? paymentLabel : filtered ? "No match" : "Open")
               : continuing === count ? count + " ongoing" : count === 1 ? "1 plan" : count + " plans";
             return (
-              <button key={key} aria-pressed={chosen} aria-current={current ? "date" : undefined}
-                aria-label={`${MONTHS_LONG[index]}, ${hint}${count && due ? ", " + deadlineLabel : ""}${payments.length && (count || due) ? ", " + paymentLabel : ""}${budget ? ", " + money(budget) + " planned" : ""}`}
+              <Link key={key} href={`/all?month=${index}`} aria-current={current ? "date" : undefined}
+                aria-label={`Open ${MONTHS_LONG[index]}, ${hint}${count && due ? ", " + deadlineLabel : ""}${payments.length && (count || due) ? ", " + paymentLabel : ""}${budget ? ", " + money(budget) + " planned" : ""}`}
                 onClick={() => select(index)}
                 className={cn(
                   "relative flex min-h-[76px] min-w-0 flex-col rounded-xl border p-2.5 text-left transition-colors sm:min-h-[132px] sm:p-3.5 lg:min-h-[clamp(116px,calc((100dvh-230px)/4),158px)] lg:p-3 xl:p-3.5",
@@ -219,12 +226,24 @@ function Year({ scope }: { scope: string }) {
                   )}
                   {!!continuing && continuing < count && <span className="hidden font-normal text-muted-foreground sm:inline"> / {continuing} ongoing</span>}
                 </span>
-              </button>
+              </Link>
             );
           })}
         </div>
-        <section aria-label="Plan details" className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card lg:sticky lg:top-4">
-          <div className="flex overflow-x-auto border-b border-border px-1 text-[12px] font-semibold sm:text-[13px]">
+        {/*
+          * The panel is bounded by the window and the list inside it takes
+          * whatever is left, so Add to this month stays on screen however
+          * many plans the month holds. It used to cap the list alone, which
+          * counted neither the tabs above it nor the button below, and a
+          * full month pushed both past the bottom of the page. The 12rem is
+          * the heading above the panel plus a gap: generous on purpose,
+          * since too short only shortens a list that scrolls anyway.
+          */}
+        <section
+          aria-label="Plan details"
+          className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card lg:sticky lg:top-4 lg:flex lg:max-h-[calc(100dvh-12rem)] lg:flex-col"
+        >
+          <div className="flex shrink-0 overflow-x-auto border-b border-border px-1 text-[12px] font-semibold sm:text-[13px]">
             {tabs.map(({ key, label }) => (
               <button key={key} onClick={() => setView(key)} aria-pressed={shown === key}
                 className={cn("flex-1 whitespace-nowrap border-b-2 px-1 py-3.5", shown === key ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>
@@ -232,12 +251,20 @@ function Year({ scope }: { scope: string }) {
               </button>
             ))}
           </div>
-          <div className="divide-y divide-border px-4 lg:max-h-[calc(100dvh-234px)] lg:overflow-y-auto">
-            {shown === "month" && selected.payments.length > 0 && (
-              <div className="py-3">
-                <h2 className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-                  <Wallet size={14} /> Payments due in {MONTHS_LONG[month]}
-                </h2>
+          {shown === "month" && selected.payments.length > 0 && (
+            <div className="flex shrink-0 gap-1 border-b border-border p-2" role="group" aria-label="What to show for this month">
+              {([["plans", `Plans (${selected.active.length})`], ["payments", `Payments (${selected.payments.length})`]] as const).map(([key, label]) => (
+                <button key={key} onClick={() => setPane(key)} aria-pressed={pane === key}
+                  className={cn("flex min-h-8 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-[12px] font-semibold",
+                    pane === key ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")}>
+                  {key === "payments" && <Wallet size={13} />}{label}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="divide-y divide-border px-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+            {shown === "month" && paying && (
+              <div className="py-1">
                 {selected.payments.map((item) => {
                   const source = sources.get(item);
                   const currency = source ? otherYears.find((p) => p.year === source)?.currency ?? "USD" : plan.currency;
@@ -259,13 +286,13 @@ function Year({ scope }: { scope: string }) {
                 })}
               </div>
             )}
-            {shown === "month" && preparing.length > 0 && (
+            {shown === "month" && !paying && preparing.length > 0 && (
               <div className="py-3">
                 <h2 className="mb-1 text-xs font-semibold text-muted-foreground">Tasks due in {MONTHS_LONG[month]}</h2>
                 {preparing.map((t) => taskRow(t, true))}
               </div>
             )}
-            {shown === "tasks" ? (
+            {shown === "month" && paying ? null : shown === "tasks" ? (
               <>
                 {overdue > 0 && <p className="py-3 text-xs font-semibold text-destructive">{overdue} overdue</p>}
                 {tasks.length ? tasks.map((t) => <div className="py-2" key={(sources.get(t.item) ?? year) + t.item.id + t.task.id}>{taskRow(t, true)}</div>)
@@ -313,7 +340,7 @@ function Year({ scope }: { scope: string }) {
             )}
           </div>
           {(shown === "month" || shown === "someday") && (
-            <button className="flex min-h-12 w-full items-center justify-center gap-2 border-t border-border text-sm font-semibold text-primary hover:bg-muted"
+            <button className="flex min-h-12 w-full shrink-0 items-center justify-center gap-2 border-t border-border text-sm font-semibold text-primary hover:bg-muted"
               onClick={() => { setAddUndated(shown === "someday"); setAdding(true); }}>
               <Plus size={15} /> {shown === "someday" ? "Add something for someday" : `Add to ${MONTHS_LONG[month]}`}
             </button>
