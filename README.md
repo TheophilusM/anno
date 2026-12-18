@@ -175,6 +175,8 @@ npm run dev
 
 It opens at http://localhost:3000. Device planning and the demo work without Google credentials. Run `npm test` for the regression suite and `npm run build` to check the production build.
 
+Run `npm run test:workflows` for the planning and recovery checks. They use simulated Google services and notification delivery. The [device checks](docs/workflows.md) cover the parts that need a phone or a second account.
+
 ## Switching Google on
 
 1. Google Cloud Console, new project, **APIs and Services**
