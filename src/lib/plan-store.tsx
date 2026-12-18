@@ -366,7 +366,8 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     const request = ++opening.current;
     if (!change.move) {
       commit(previous);
-      setHistory(remainingChanges(history, previous));
+      // commit stamps a new object. The next undo must match that exact version.
+      setHistory(remainingChanges(history, file.plan));
       return;
     }
     const check = () => {
@@ -1139,7 +1140,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       incomplete,
       deferred,
       visitYear: switchYear,
-      undoLabel: history.at(-1)?.label ?? null,
+      undoLabel: history.at(-1)?.after === plan ? history.at(-1)!.label : null,
       undoChange,
       undoBusy,
       dismissUndo: () => setHistory([]),

@@ -28,6 +28,57 @@ test("undo restores repeat exceptions, links and balances without republishing",
   assert.equal(source.sharedEventId, "s");
 });
 
+test("the planner can undo tasks, savings, spending and a deletion in succession", async () => {
+  // Run the actual provider callbacks, including the store's commit and stamp.
+  const slots = [];
+  let cursor = 0;
+  const react = {
+    ...require("react"),
+    useState(initial) {
+      const i = cursor++;
+      if (!(i in slots)) slots[i] = typeof initial === "function" ? initial() : initial;
+      return [slots[i], next => { slots[i] = typeof next === "function" ? next(slots[i]) : next; }];
+    },
+    useRef(value) { return slots[cursor++] ??= { current: value }; },
+    useEffect() {},
+    useCallback: fn => fn,
+    useMemo: fn => fn(),
+  };
+  const data = new Map();
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+    getItem: key => data.get(key) ?? null,
+    setItem: (key, value) => data.set(key, value),
+    removeItem: key => data.delete(key),
+  } });
+  const { PlanProvider } = load("lib/plan-store", {
+    react, "./use-reminder-sync": { useReminderSync: () => ({}) },
+  });
+  const render = () => { cursor = 0; return PlanProvider({}).props.value; };
+  render().startDemo();
+  await new Promise(resolve => setImmediate(resolve));
+  const plan = render().plan.items.find(i => i.checklist.length >= 2);
+  const current = () => render().plan.items.find(i => i.id === plan.id);
+  const { recordExpense } = load("lib/payment");
+  for (const task of plan.checklist.slice(0, 2)) render().toggleCheck(plan.id, task.id);
+  await render().patchItem(plan.id, { setAside: 80 });
+  await render().patchItem(plan.id, recordExpense(current(), { id: "fare", label: "Taxi", amount: 30 }, true));
+  await render().removeItem(plan.id);
+  assert.equal(current(), undefined);
+  await render().undoChange();
+  assert.equal(current().setAside, 50);
+  await render().undoChange();
+  assert.equal(current().spent, plan.spent);
+  assert.equal(current().setAside, 80);
+  await render().undoChange();
+  assert.equal(current().setAside, plan.setAside);
+  await render().undoChange();
+  assert.notEqual(current().checklist[0].done, plan.checklist[0].done);
+  assert.equal(current().checklist[1].done, plan.checklist[1].done);
+  await render().undoChange();
+  assert.deepEqual(current().checklist, plan.checklist);
+  assert.equal(render().undoLabel, null);
+});
+
 test("a later edit or file replacement invalidates undo", () => {
   const before = seedYear(2027);
   const after = { ...before, items: [] };
