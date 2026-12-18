@@ -94,21 +94,35 @@ function toDraft(item: Item | null, year: number, initialDate?: string): Draft {
   };
 }
 
+/*
+ * A new plan that starts from an old one. Everything the form holds comes
+ * across, but what the original actually did does not: money already spent,
+ * and tasks already ticked, belong to the plan that did them.
+ */
+function seeded(editing: Item | null, basedOn: Item | null | undefined, year: number, initialDate?: string): Draft {
+  const base = toDraft(editing ?? basedOn ?? null, year, initialDate);
+  return editing ? base : { ...base, spent: "" };
+}
+
 export function ItemDialog({
   open,
   editing,
+  basedOn,
   initialDate,
   onSaved,
   onClose,
 }: {
   open: boolean;
   editing: Item | null;
+  /** Fill the form from this plan, but save a new one. */
+  basedOn?: Item | null;
   initialDate?: string;
-  onSaved?: (date: string) => void;
+  /** The second argument is set only when a new plan was created. */
+  onSaved?: (date: string, created?: Item) => void;
   onClose: () => void;
 }) {
   const { year, addItemForDate, patchItem, patchSeries } = usePlan();
-  const [draft, setDraft] = useState<Draft>(() => toDraft(editing, year, initialDate));
+  const [draft, setDraft] = useState<Draft>(() => seeded(editing, basedOn, year, initialDate));
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [template, setTemplate] = useState<Template | null>(null);
@@ -120,7 +134,7 @@ export function ItemDialog({
   useEffect(() => {
     const el = dialog.current;
     if (!open || !el) return;
-    setDraft(toDraft(editing, year, initialDate));
+    setDraft(seeded(editing, basedOn, year, initialDate));
     setApplyLater(false);
     setTemplate(null);
     setTasks([]);
@@ -129,7 +143,7 @@ export function ItemDialog({
     el.showModal();
     el.querySelector<HTMLInputElement>("#f-title")?.focus();
     return () => el.close();
-  }, [open, editing, year, initialDate]);
+  }, [open, editing, basedOn, year, initialDate]);
 
   if (!open) return null;
 
@@ -145,10 +159,19 @@ export function ItemDialog({
     ? formatISO(new Date(), { representation: "date" })
     : `${year}-01-01`);
 
-  const checklist = editing?.checklist ?? preparation(tasks, draft.date);
+  /*
+   * A copy brings the steps but not their deadlines: those were measured
+   * against the original's date, and this plan is usually on another one.
+   * Choosing a template instead means the template wins.
+   */
+  const copied = !editing && basedOn
+    ? basedOn.checklist.map((t) => ({ id: t.id, text: t.text, done: false, due: null }))
+    : null;
+  const checklist = editing?.checklist ?? (tasks.length ? preparation(tasks, draft.date) : copied ?? preparation(tasks, draft.date));
   const estimate = estimates.reduce((sum, value) => sum + Math.round(Number(value) * 100), 0) / 100;
   const breakdown = template?.costs.flatMap((name, index) => Number(estimates[index]) > 0
-    ? [{ label: name, amount: Number(estimates[index]) }] : []) ?? [];
+    ? [{ label: name, amount: Number(estimates[index]) }] : [])
+    ?? (!editing && basedOn ? (basedOn.estimates ?? []).map((e) => ({ label: e.label, amount: e.amount })) : []);
   const recurring = editing?.repeat && editing.repeat !== "none";
   const cadenceChanged = recurring && draft.repeat !== editing.repeat;
   const expenses = (editing?.expenses ?? []).reduce((sum, x) => sum + Math.round(x.amount * 100), 0) / 100;
@@ -192,13 +215,14 @@ export function ItemDialog({
     setSaving(true);
     setError("");
     try {
-      if (!editing) await addItemForDate({
+      let created: Item | undefined;
+      if (!editing) created = await addItemForDate({
         ...shared, estimates: breakdown.map((row) => ({ ...row, id: newId("e") })),
         checklist: checklist.map((t) => ({ ...t, id: newId("c") })), links: [],
       });
       else if (cadenceChanged || applyLater) await patchSeries(editing.id, shared);
       else await patchItem(editing.id, shared);
-      onSaved?.(draft.date);
+      onSaved?.(draft.date, created);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save this plan.");

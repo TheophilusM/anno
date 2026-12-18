@@ -31,6 +31,7 @@ import {
   Share2,
   Timer,
   Trash2,
+  Copy,
   Wallet,
   X,
 } from "lucide-react";
@@ -72,6 +73,7 @@ function ItemPage() {
     relate, unrelate, budgets, patchItem, setTaskDue, endSeries, shareNote,
   } = usePlan();
   const [editing, setEditing] = useState(false);
+  const [copying, setCopying] = useState(false);
   const [task, setTask] = useState("");
   // Which task is being renamed, and the text so far.
   const confirm = useConfirm();
@@ -219,6 +221,7 @@ function ItemPage() {
         {!!item.date && (
           <Button onClick={() => setAsking(true)}><Scale size={15} /> What if</Button>
         )}
+        <Button onClick={() => setCopying(true)}><Copy size={15} /> Duplicate</Button>
         <Button variant="primary" onClick={() => setEditing(true)}>
           <Pencil size={15} /> Edit
         </Button>
@@ -592,6 +595,14 @@ function ItemPage() {
       />
 
       <ItemDialog open={editing} editing={item} onClose={() => setEditing(false)} />
+      {/* Land on the copy once it is saved, since nothing else would say it worked. */}
+      <ItemDialog
+        open={copying}
+        editing={null}
+        basedOn={item}
+        onClose={() => setCopying(false)}
+        onSaved={(_, created) => created && router.push(`/item?id=${encodeURIComponent(created.id)}`)}
+      />
       <JsonDialog open={json} subjects={[item]} onClose={() => setJson(false)} />
 
       {confirming && (
