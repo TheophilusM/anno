@@ -35,9 +35,10 @@ import {
   updateOccurrence, updateSeries, endSeries as stopRepeating, skipOccurrence, skipKey, expandMonthly,
 } from "./repeat";
 import {
-  clearDraft, defaultYear, keepDraft, lastYear, openFile, rememberYear, restoreMove,
+  clearDraft, defaultYear, keepDraft, lastYear, openFile, prefix, rememberYear, restoreMove,
   saveFile, thisYear, writeLocal, type Home, type YearFile,
 } from "./year-storage";
+import { cachedYears, forgetCache, offline } from "./offline";
 import { seedYear } from "./seed";
 import { applyImport as foldIn, confirmImport, type ParsedItems } from "./item-json";
 import {
@@ -55,7 +56,7 @@ import {
 } from "./types";
 
 type Status = "booting" | "signed-out" | "ready";
-type Sync = "idle" | "saving" | "saved" | "error" | "conflict";
+import { afterFailure, afterSuccess, mayLeave, type Sync } from "./sync-state";
 
 type Store = {
   status: Status;
@@ -215,16 +216,18 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   const stale = useRef(false);
 
   const failed = useCallback((e: unknown) => {
-    stale.current = e instanceof drive.YearConflict;
-    setSync(e instanceof drive.YearConflict ? "conflict" : "error");
-    setError(e instanceof Error ? e.message : "Could not save this year.");
+    const next = afterFailure(e);
+    stale.current = next.stale;
+    setSync(next.sync);
+    setError(next.error);
   }, []);
 
   const saved = useCallback(() => {
-    stale.current = false;
-    setSync("saved");
+    const next = afterSuccess();
+    stale.current = next.stale;
+    setSync(next.sync);
     setLastSaved(new Date());
-    setError(null);
+    setError(next.error);
   }, []);
 
   const saveNow = useCallback((): Promise<boolean> => {
@@ -394,19 +397,10 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     }
     const request = ++opening.current;
     if (!source) return false;
-    if (!(await saveNow())) {
-      /*
-       * A year whose save keeps losing to a newer copy can never be left by
-       * saving it first, and refusing to move locked every other year behind
-       * the stuck one - silently, which made it look like the year picker was
-       * broken. The edits here are already kept as a draft, so moving on
-       * costs nothing. An ordinary save error still holds, because that one
-       * does clear on a retry.
-       */
-      if (!stale.current) {
-        setError("This year could not be saved, so it stayed open. Retry the save, then switch.");
-        return false;
-      }
+    const leaving = mayLeave(await saveNow(), stale.current);
+    if (!leaving.ok) {
+      setError(leaving.error);
+      return false;
     }
     if (request !== opening.current) return false;
     const original = source.plan;
@@ -441,6 +435,18 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     await switchYear(y);
   }, [switchYear]);
   const refresh = useCallback(() => openYear(year), [openYear, year]);
+
+  /*
+   * Back on a network after opening from the cache. Unsaved work goes up
+   * first, where a year that moved on meanwhile merges exactly as a second
+   * tab's would; with nothing pending, take the real copy instead.
+   */
+  useEffect(() => {
+    if (!incomplete || mode !== "drive") return;
+    const back = () => void (active.current?.dirty ? saveNow() : refresh());
+    window.addEventListener("online", back);
+    return () => window.removeEventListener("online", back);
+  }, [incomplete, mode, refresh, saveNow]);
 
   const transferItem = useCallback(async (moved: Item, items: Item[], budgets: Budget[]) => {
     const source = currentFile();
@@ -568,6 +574,15 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
         await enter({ mode: "drive", owner: kept.sub }, kept);
         return;
       }
+      /*
+       * No network, but an account we know and years already put aside. Open
+       * those rather than a sign-in nobody can complete without Google.
+       */
+      const known = auth.storedAccount();
+      if (known && offline() && cachedYears(prefix({ mode: "drive", owner: known.sub })).length) {
+        await enter({ mode: "drive", owner: known.sub }, known);
+        return;
+      }
       setStatus("signed-out");
     }
     void boot().catch((e) => {
@@ -620,7 +635,11 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     if (timer.current) clearTimeout(timer.current);
     active.current = null;
     writing.current = null;
-    if (file.home.mode === "drive") auth.signOut();
+    if (file.home.mode === "drive") {
+      auth.signOut();
+      // Signing out takes the offline copies with it, or the next person here keeps them.
+      forgetCache(prefix(file.home));
+    }
     localStorage.removeItem(LOCAL_MODE);
     setAccount(null);
     setHistory([]);
