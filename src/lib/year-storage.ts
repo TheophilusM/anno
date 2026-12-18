@@ -172,17 +172,34 @@ export async function openFile(home: Home, y: number, ignoreDraft = false, previ
   }
   const [{ plan, version }] = await Promise.all([draft || read(y), loadOthers()]);
   const others = pending.flatMap((year) => loaded.get(year) ?? []);
+  const priorYears = others.filter((p) => p.year < y).sort((a, b) => b.year - a.year);
+  const earlier = priorYears.flatMap((p) => p.items);
   if (draft) {
-    const file: YearFile = { ...draft, home, snapshots, dirty: true };
+    /*
+     * A draft holds unsaved edits, and it used to return straight out of
+     * here - which meant a year that had one never ran the repeat seeding at
+     * all, so a plan marked monthly in one year never reached the next and
+     * the year just looked empty. Unsaved edits are a reason to keep what is
+     * here, not a reason to skip what is owed from an earlier year.
+     *
+     * Only the missing occurrences are added. Anything already present, or
+     * skipped on purpose, is matched on its own date and left alone.
+     */
+    const planned = hydrate(draft.plan);
+    const fresh = missingIn(y, planned.items, earlier, planned.skipped);
+    const items = expandMonthly([...planned.items, ...fresh], planned.skipped);
+    const grown = items.length !== planned.items.length;
+    const file: YearFile = {
+      ...draft, home, snapshots, dirty: true,
+      plan: grown ? { ...planned, items, updatedAt: new Date().toISOString() } : planned,
+    };
     return { file, years, others, incomplete, deferred: false };
   }
   const seed = !plan && home.mode === "local" && y === defaultYear;
   const base = plan ? hydrate(plan) : seed ? seedYear(y) : emptyYear(y);
   if (base.year !== y) throw new Error(`Check the year in anno-${y}.json before opening it.`);
 
-  const priorYears = others.filter((p) => p.year < y).sort((a, b) => b.year - a.year);
   if (!plan && !seed) base.currency = (previous?.plan ?? priorYears[0])?.currency ?? "USD";
-  const earlier = priorYears.flatMap((p) => p.items);
 
   const linked = new Set((base.budgets ?? []).flatMap((b) => b.lines.map((l) => l.itemId ?? "")));
   for (const id of base.items.flatMap((i) => i.related ?? [])) linked.add(id);

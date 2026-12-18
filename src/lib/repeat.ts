@@ -146,7 +146,12 @@ export function latest(items: Item[]) {
 }
 
 export function missingIn(year: number, existing: Item[], earlier: Item[], skipped: string[] = []): Item[] {
-  const have = new Set([...skipped, ...existing.map((i) => skipKey(i))]);
+  /*
+   * A plan with no date is not an occurrence of anything, so it has no key
+   * and skipKey would slice undefined. Someday items and half-filled drafts
+   * both land here.
+   */
+  const have = new Set([...skipped, ...existing.filter((i) => i.date).map((i) => skipKey(i))]);
   const local = latest(existing);
   const out: Item[] = [];
   for (const [id, source] of latest(earlier)) {
