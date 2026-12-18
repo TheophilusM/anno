@@ -173,7 +173,15 @@ npm install
 npm run dev
 ```
 
-It opens at http://localhost:3000. Device planning and the demo work without Google credentials. Run `npm test` for the regression suite and `npm run build` to check the production build.
+It opens at http://localhost:3000. Device planning and the demo work without
+Google credentials. Run `npm test` for the regression suite and `npm run build`
+to check the production build.
+
+`npm run check` runs the lot - lint, types, tests, build - in the same order as
+the CI workflow. Worth running before a push, because the workflow itself does
+not currently run: GitHub Actions is disabled on the repository while the
+account's billing is locked, so every run since has failed at startup rather
+than checking anything.
 
 Run `npm run test:workflows` for the planning and recovery checks. They use simulated Google services and notification delivery. The [device checks](docs/workflows.md) cover the parts that need a phone or a second account.
 
