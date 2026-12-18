@@ -110,7 +110,18 @@ export async function openCached(home: Home, y: number, offline = false) {
     if (found?.plan.year === other) others.push(hydrate(found.plan));
   }
   const plan = hydrate(copy.plan);
-  const file: YearFile = { home, plan, base: draft ? draft.base : plan, version: copy.version, dirty: !!draft, snapshots: new Map() };
+  /*
+   * Seed repeats here as well. Without it the fast paint shows a year with
+   * its recurring plans missing and they appear a second later when Drive
+   * answers, which reads as the year having been wrong. Shown only: adding
+   * them does not make the copy dirty, since openFile decides that.
+   */
+  const earlier = others.filter((p) => p.year < y).flatMap((p) => p.items);
+  const fresh = missingIn(y, plan.items, earlier, plan.skipped);
+  const shown = fresh.length
+    ? { ...plan, items: expandMonthly([...plan.items, ...fresh], plan.skipped) }
+    : plan;
+  const file: YearFile = { home, plan: shown, base: draft ? draft.base : plan, version: copy.version, dirty: !!draft, snapshots: new Map() };
   return { file, years, others, incomplete: true, deferred: false };
 }
 
