@@ -43,13 +43,15 @@ export function useCurrencyDialog() {
         finish(values);
       }}>
         <h2 id="currency-heading" className="font-bold">Confirm amounts for {request.year}</h2>
-        <p className="text-sm"><strong>{request.title}</strong> uses {request.from}. Enter the amounts in {request.to}. Anno does not convert currencies.
+        <p className="text-sm"><strong>{request.title}</strong>
+          {request.from ? " uses " + request.from + "." : " has no currency code. Check each amount before confirming."}
+          {" "}Enter the amounts in {request.to}. Anno does not convert currencies.
           {request.count && request.count > 1 ? ` These amounts apply to each of the ${request.count} repeats.` : ""}
         </p>
         {request.fields.map(({ key, label, amount }) => (
           <label key={key} className="block text-sm">
-            <span className="mb-1 block">{label} ({request.to}) <span className="text-muted-foreground">/ {money(amount, true, request.from)} {request.from}</span></span>
-            <Input name={key} type="number" inputMode="decimal" min="0" step="0.01" required
+            <span className="mb-1 block">{label} ({request.to}) <span className="text-muted-foreground">/ {request.from ? money(amount, true, request.from) + " " + request.from : amount.toLocaleString()}</span></span>
+            <Input name={key} defaultValue={request.from ? undefined : amount} type="number" inputMode="decimal" min="0" step="0.01" required
               onChange={(event) => {
                 if (key.startsWith("expense")) {
                   const used = event.target.form?.elements.namedItem("used" + key.slice(7));

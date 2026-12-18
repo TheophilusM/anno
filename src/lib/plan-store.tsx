@@ -39,7 +39,7 @@ import {
   saveFile, thisYear, writeLocal, type Home, type YearFile,
 } from "./year-storage";
 import { seedYear } from "./seed";
-import { applyImport as foldIn, type ItemExport } from "./item-json";
+import { applyImport as foldIn, confirmImport, type ParsedItems } from "./item-json";
 import {
   emptyYear,
   hydrate,
@@ -117,7 +117,7 @@ type Store = {
   renameCheck: (itemId: string, entryId: string, text: string) => void;
   removeCheck: (itemId: string, entryId: string) => void;
   loadExamples: () => void;
-  importItems: (incoming: ItemExport[]) => void;
+  importItems: (incoming: ParsedItems) => Promise<boolean>;
   adoptFromCalendar: (picked: calendar.Candidate[]) => number;
   pushToCalendar: (itemId: string) => Promise<void>;
   syncYearToCalendar: () => Promise<void>;
@@ -139,7 +139,7 @@ type Store = {
   addPerson: (email: string) => Promise<boolean>;
   removePerson: (ruleId: string) => Promise<void>;
   setShared: (ids: string[], shared: boolean, hides?: ("money" | "note")[]) => Promise<void>;
-  copyShared: (shared: share.SharedIn) => void;
+  copyShared: (shared: share.SharedIn) => Promise<void>;
 };
 
 const Ctx = createContext<Store | null>(null);
@@ -801,8 +801,14 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   );
 
   const importItems = useCallback(
-    (incoming: ItemExport[]) => mutate((items) => foldIn(incoming, items)),
-    [mutate],
+    async (incoming: ParsedItems) => {
+      const approved = await confirmImport(incoming, plan, askAmounts);
+      if (!approved) return false;
+      if (currentFile()?.plan !== plan) throw new Error("The year changed. Check the preview and try again.");
+      mutate((items) => foldIn(approved, items));
+      return true;
+    },
+    [mutate, plan, currentFile, askAmounts],
   );
 
   // The source belongs to the user's calendar. A published copy has its own id.
@@ -1079,7 +1085,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
         for (const raw of picked) {
           if (shared) {
             const resolved = index ? index.get(raw.id) ?? null : null;
-            const eventId = await share.shareItem({ ...raw, shareHides: hides }, year, resolved);
+            const eventId = await share.shareItem({ ...raw, shareHides: hides }, year, resolved, plan.currency);
             mutate((items) => items.map((i) =>
               i.id === raw.id ? { ...i, sharedEventId: eventId, shareHides: hides } : i,
             ));
@@ -1100,15 +1106,23 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
         setShareBusy(false);
       }
     },
-    [mutate, plan.items, year, people.length],
+    [mutate, plan.items, year, people.length, plan.currency],
   );
 
   const copyShared = useCallback(
-    (incoming: share.SharedIn) => {
-      addItem(share.asMyOwn(incoming));
-      setShareNote(`${incoming.item.title} is now yours as well, and theirs is untouched.`);
+    async (incoming: share.SharedIn) => {
+      setShareNote(null);
+      try {
+        const copy = await destinationCosts(share.asMyOwn(incoming), incoming.currency ?? "", plan.currency ?? "USD", year, askAmounts);
+        if (!copy) return;
+        if (currentFile()?.plan !== plan) throw new Error("The year changed. Check it before copying this plan.");
+        addItem(copy);
+        setShareNote(`${incoming.item.title} is now yours as well, and theirs is untouched.`);
+      } catch (e) {
+        setShareNote(e instanceof Error ? e.message : "Could not copy this plan.");
+      }
     },
-    [addItem],
+    [addItem, askAmounts, currentFile, plan, year],
   );
 
   const loadExamples = useCallback(() => {

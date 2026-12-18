@@ -67,8 +67,9 @@ function sharedFields(item: Item) {
   };
 }
 
-function pack(item: Item, year: number): Record<string, string> {
-  const json = JSON.stringify({ id: item.id, ...sharedFields(item) });
+function pack(item: Item, year: number, currency: string): Record<string, string> {
+  const showCurrency = !item.shareHides?.includes("money") && (item.budget || item.spent);
+  const json = JSON.stringify({ id: item.id, ...sharedFields(item), currency: showCurrency ? currency : undefined });
   const out: Record<string, string> = { annoYear: String(year), annoId: item.id };
   for (let i = 0; i * CHUNK < json.length; i++) {
     out[`anno${i}`] = json.slice(i * CHUNK, (i + 1) * CHUNK);
@@ -77,7 +78,7 @@ function pack(item: Item, year: number): Record<string, string> {
   return out;
 }
 
-function unpack(props: Record<string, string> | undefined): Item | null {
+function unpack(props: Record<string, string> | undefined): Pick<SharedIn, "item" | "currency"> | null {
   if (!props?.annoParts) return null;
   const parts = Number(props.annoParts);
   if (!Number.isInteger(parts) || parts < 1 || parts > MAX_PARTS) return null;
@@ -103,7 +104,10 @@ function unpack(props: Record<string, string> | undefined): Item | null {
 
   const checked = read.items[0];
   const now = new Date().toISOString();
-  return { ...checked, id: checked.id ?? newId(), createdAt: now, updatedAt: now };
+  return {
+    currency: read.sources[0].currency,
+    item: { ...checked, id: checked.id ?? newId(), createdAt: now, updatedAt: now },
+  };
 }
 
 // Reviewing a group must never clear a restriction on one of its plans.
@@ -192,14 +196,14 @@ export async function removePerson(ruleId: string): Promise<void> {
 
 /* ---------- what you share ---------- */
 
-function eventBody(item: Item, year: number) {
+function eventBody(item: Item, year: number, currency: string) {
   return {
     summary: item.title,
     description: (item.shareHides ?? []).includes("note") ? "" : item.note,
     location: item.where ?? "",
     ...eventDates(item),
     transparency: "transparent",
-    extendedProperties: { shared: pack(item, year) },
+    extendedProperties: { shared: pack(item, year, currency) },
   };
 }
 
@@ -243,7 +247,7 @@ export async function sharedIndex(): Promise<Map<string, string>> {
 }
 
 /* `resolved` is the caller's answer: an id to reuse, or null for "looked, nothing". */
-export async function shareItem(item: Item, year: number, resolved?: string | null): Promise<string> {
+export async function shareItem(item: Item, year: number, resolved?: string | null, currency = "USD"): Promise<string> {
   const cal = await ensureShareCalendar();
   const base = `${API}/calendars/${encodeURIComponent(cal)}/events`;
   const known = item.sharedEventId
@@ -254,7 +258,7 @@ export async function shareItem(item: Item, year: number, resolved?: string | nu
       // Replace the snapshot so shortening a note cannot leave old chunks behind.
       await call(`${base}/${encodeURIComponent(known)}`, {
         method: "PUT",
-        body: JSON.stringify(eventBody(item, year)),
+        body: JSON.stringify(eventBody(item, year, currency)),
       });
       return known;
     } catch (error) {
@@ -263,7 +267,7 @@ export async function shareItem(item: Item, year: number, resolved?: string | nu
   }
 
   const made = await (
-    await call(base, { method: "POST", body: JSON.stringify(eventBody(item, year)) })
+    await call(base, { method: "POST", body: JSON.stringify(eventBody(item, year, currency)) })
   ).json();
   return made.id as string;
 }
@@ -284,6 +288,7 @@ export async function unshareItem(item: Item): Promise<void> {
 /* ---------- what others share with you ---------- */
 
 export type SharedIn = {
+  currency?: string;
   item: Item;
   owner: string;
   calendarId: string;
@@ -321,10 +326,10 @@ export async function readSharedWithMe(year: number): Promise<SharedIn[]> {
 
       const body = await (await call(url.toString())).json();
       for (const ev of (body.items ?? []) as RemoteEvent[]) {
-        const item = unpack(ev.extendedProperties?.shared);
-        if (!item) continue;
+        const snapshot = unpack(ev.extendedProperties?.shared);
+        if (!snapshot) continue;
         out.push({
-          item,
+          ...snapshot,
           owner: ev.creator?.email ?? ev.organizer?.email ?? cal.summary,
           calendarId: cal.id,
           calendarName: cal.summary,

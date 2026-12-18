@@ -436,11 +436,14 @@ export default function SharingPage() {
                         <span className="font-semibold text-muted-foreground">{s.owner}</span>
                         {s.item.where && <span className="truncate">{s.item.where}</span>}
                         {s.item.budget > 0 && (
-                          <span className="tabular-nums">{money(s.item.budget)}</span>
+                          <span className="tabular-nums">
+                            {s.currency ? money(s.item.budget, true, s.currency) + " " + s.currency
+                              : s.item.budget.toLocaleString() + " (currency unknown)"}
+                          </span>
                         )}
                       </div>
                     </div>
-                    <Button size="sm" onClick={() => copyShared(s)}>
+                    <Button size="sm" disabled={shareBusy} onClick={() => void copyShared(s)}>
                       <CopyPlus size={14} /> Copy to mine
                     </Button>
                   </div>

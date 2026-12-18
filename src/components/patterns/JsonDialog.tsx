@@ -80,6 +80,8 @@ export function JsonDialog({
   const [mode, setMode] = useState<Mode>(startOn);
   const [text, setText] = useState("");
   const [applied, setApplied] = useState<ImportPlan | null>(null);
+  const [applying, setApplying] = useState(false);
+  const [error, setError] = useState("");
   const [copied, setCopied] = useState<string | null>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -89,6 +91,7 @@ export function JsonDialog({
   const wasOpen = useRef(false);
   useEffect(() => {
     if (open && !wasOpen.current) {
+      setError("");
       setMode(subjects.length ? startOn : "paste");
       setText("");
       setApplied(null);
@@ -98,15 +101,15 @@ export function JsonDialog({
   }, [open, startOn, subjects.length]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || applying) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open, onClose, applying]);
 
   const outgoing = useMemo(
-    () => (subjects.length ? exportText(subjects) : ""),
-    [subjects],
+    () => (subjects.length ? exportText(subjects, plan.currency) : ""),
+    [subjects, plan.currency],
   );
 
   const parsed = useMemo(() => (text.trim() ? parseImport(text, year, plan.items) : null), [text, year, plan.items]);
@@ -138,13 +141,13 @@ export function JsonDialog({
       "- Return a single object for one item, or an array for several.",
       "",
       "The shape:",
-      schemaText(year),
+      schemaText(year, plan.currency),
       ...(subjects.length ? ["", "The item" + (subjects.length > 1 ? "s" : "") + " to work from:", outgoing] : []),
       "",
       "What I want changed:",
       "",
     ].join("\n");
-  }, [subjects.length, year, outgoing]);
+  }, [subjects.length, year, outgoing, plan.currency]);
 
   if (!open) return null;
 
@@ -163,10 +166,17 @@ export function JsonDialog({
     setTimeout(() => setCopied(null), 2200);
   }
 
-  function apply() {
-    if (!parsed?.ok || !preview) return;
-    importItems(parsed.items);
-    setApplied(preview);
+  async function apply() {
+    if (!parsed?.ok || !preview || applying) return;
+    setApplying(true);
+    setError("");
+    try {
+      if (await importItems(parsed)) setApplied(preview);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not import these plans.");
+    } finally {
+      setApplying(false);
+    }
   }
 
   const outName = subjects.length === 1 ? `anno-${subjects[0]!.id}.json` : `anno-${year}-selection.json`;
@@ -259,11 +269,12 @@ export function JsonDialog({
                     rows={10}
                     spellCheck={false}
                     value={text}
-                    onChange={(e) => setText(e.target.value)}
+                    onChange={(e) => { setText(e.target.value); setError(""); }}
                     placeholder={'{\n  "kind": "trip",\n  "title": "Cape Town, family week",\n  "date": "' + year + '-02-27"\n}'}
                     className="font-mono text-[12px] leading-[1.6]"
                   />
 
+                  {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
                   {parsed && !parsed.ok && (
                     <div className="mt-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3">
                       <div className="flex items-center gap-2 text-[12.5px] font-semibold text-destructive">
@@ -379,7 +390,7 @@ export function JsonDialog({
                 <Button variant="ghost" onClick={onClose}>
                   Cancel
                 </Button>
-                <Button variant="primary" onClick={apply} disabled={!preview}>
+                <Button variant="primary" onClick={apply} disabled={!preview || applying}>
                   <Upload size={15} />
                   {preview
                     ? `Apply ${preview.creates.length + preview.updates.length}`

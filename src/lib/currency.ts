@@ -12,13 +12,16 @@ export type CurrencyRequest = {
 };
 export type AskAmounts = (request: CurrencyRequest) => Promise<Record<string, number> | null>;
 
-export async function destinationCosts(item: Item, from: string, to: string, year: number, ask?: AskAmounts, count?: number) {
+type CostPlan = Pick<Item, "title" | "budget" | "spent" | "setAside" | "expenses" | "estimates" | "repeatDefaults">;
+
+export async function destinationCosts<T extends CostPlan>(item: T, from: string, to: string, year: number, ask?: AskAmounts, count?: number) {
   if (from === to) return item;
   const fields: CostField[] = [];
   function field(key: string, label: string, amount?: number) {
     if (amount) fields.push({ key, label, amount });
   }
   field("budget", "Budget", item.budget);
+  field("series", "Repeating budget", item.repeatDefaults?.budget);
   field("saved", "Set aside", item.setAside);
   let recorded = 0;
   item.expenses?.forEach((e, i) => {
@@ -46,7 +49,9 @@ export async function destinationCosts(item: Item, from: string, to: string, yea
   });
   const spent = (expenses ?? []).reduce((sum, e) => sum + cents(e.amount), cents(amounts.spent ?? 0));
   return {
-    ...item, budget: amounts.budget ?? 0, spent: spent / 100, setAside: amounts.saved ?? 0, expenses,
+    ...item,
+    repeatDefaults: item.repeatDefaults?.budget ? { ...item.repeatDefaults, budget: amounts.series } : item.repeatDefaults,
+    budget: amounts.budget ?? 0, spent: spent / 100, setAside: amounts.saved ?? 0, expenses,
     estimates: item.estimates?.map((e, i) => ({ ...e, amount: amounts["estimate" + i] ?? 0 })),
   };
 }

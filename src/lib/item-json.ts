@@ -29,6 +29,8 @@ import {
   type LinkEntry,
   type YearPlan,
 } from "./types";
+import { isCurrency } from "./format";
+import { destinationCosts, type AskAmounts } from "./currency";
 import { REMINDERS } from "./reminders";
 import { skipKey, updateOccurrence } from "./repeat";
 
@@ -99,13 +101,14 @@ export function toExport(item: Item): ItemExport {
   };
 }
 
-export function exportText(items: Item[]): string {
-  const payload = items.length === 1 ? toExport(items[0]!) : items.map(toExport);
+export function exportText(items: Item[], currency = "USD"): string {
+  const rows = items.map(item => ({ ...toExport(item), currency }));
+  const payload = rows.length === 1 ? rows[0] : rows;
   return JSON.stringify(payload, null, 2);
 }
 
 /** The shape, written out for a person or a model to fill in. */
-export function schemaText(year: number): string {
+export function schemaText(year: number, currency = "USD"): string {
   return JSON.stringify(
     {
       id: "Keep the id to update a plan. Leave it out to create one.",
@@ -119,6 +122,7 @@ export function schemaText(year: number): string {
       repeat: "none | yearly | monthly",
       category: Object.keys(CATEGORIES).join(" | "),
       weight: Object.keys(WEIGHTS).join(" | "),
+      currency,
       budget: 0,
       spent: 0,
       people: ["string"],
@@ -139,8 +143,14 @@ export function schemaText(year: number): string {
 
 export type Problem = { path: string; message: string };
 
+export type ParsedItems = {
+  ok: true;
+  items: ItemExport[];
+  sources: { currency?: string; fields: string[] }[];
+};
+
 export type ParseResult =
-  | { ok: true; items: ItemExport[] }
+  | ParsedItems
   | { ok: false; problems: Problem[] };
 
 function asArray(raw: unknown): { list: unknown[] } | Problem {
@@ -409,6 +419,11 @@ export function parseImport(text: string, year?: number, existing: Item[] = []):
     return { ok: false, problems: [{ path: "", message: "No items in there." }] };
   }
 
+  const fileCurrency = record(raw) && Array.isArray(raw.items) ? raw.currency : undefined;
+  if (fileCurrency !== undefined && (typeof fileCurrency !== "string" || !isCurrency(fileCurrency))) {
+    return { ok: false, problems: [{ path: "currency", message: "Unknown currency." }] };
+  }
+  const sources: ParsedItems["sources"] = [];
   const items: ItemExport[] = [];
   const problems: Problem[] = [];
   const byId = new Map(existing.map((item) => [item.id, item]));
@@ -422,6 +437,14 @@ export function parseImport(text: string, year?: number, existing: Item[] = []):
       problems.push(...result);
       return;
     }
+    if (!record(entry)) return;
+    const currency = entry.currency === undefined ? fileCurrency : entry.currency;
+    if (currency !== undefined && (typeof currency !== "string" || !isCurrency(currency) ||
+        (fileCurrency !== undefined && currency !== fileCurrency))) {
+      problems.push({ path: at ? at + ".currency" : "currency", message: "Use a supported currency that matches the file." });
+      return;
+    }
+    sources.push({ currency, fields: Object.keys(entry) });
     const item = result.item;
     if (item.id && seen.has(item.id)) problems.push({ path: at, message: "Duplicate plan id." });
     if (item.id) seen.add(item.id);
@@ -435,7 +458,46 @@ export function parseImport(text: string, year?: number, existing: Item[] = []):
     items.push(item);
   });
 
-  return problems.length ? { ok: false, problems } : { ok: true, items };
+  return problems.length ? { ok: false, problems } : { ok: true, items, sources };
+}
+
+// The parser fills in missing fields on edits. Only amounts supplied by
+// the sender need confirmation. Keep all changes pending until the last OK.
+export async function confirmImport(parsed: ParsedItems, plan: YearPlan, ask: AskAmounts) {
+  const to = plan.currency ?? "USD";
+  const result: ItemExport[] = [];
+  for (const [i, item] of parsed.items.entries()) {
+    const { currency, fields } = parsed.sources[i];
+    if (currency === to) {
+      result.push(item);
+      continue;
+    }
+    const existing = item.id && plan.items.find(row => row.id === item.id);
+    const has = (key: string) => !existing || fields.includes(key);
+    if (existing && has("spent") !== has("expenses") && (existing.expenses?.length || item.expenses?.length)) {
+      throw new Error("Include both spent and expenses when changing costs for " + item.title + ".");
+    }
+    const costs = await destinationCosts({
+      title: item.title,
+      budget: has("budget") ? item.budget : 0,
+      spent: has("spent") ? item.spent : 0,
+      expenses: has("expenses") ? item.expenses : undefined,
+      estimates: has("estimates") ? item.estimates : undefined,
+      setAside: has("setAside") ? item.setAside : undefined,
+      repeatDefaults: existing ? undefined : item.repeatDefaults,
+    }, currency ?? "", to, plan.year, ask);
+    if (!costs) return null;
+    result.push({
+      ...item,
+      budget: has("budget") ? costs.budget : item.budget,
+      spent: has("spent") ? costs.spent : item.spent,
+      expenses: has("expenses") ? costs.expenses : item.expenses,
+      estimates: has("estimates") ? costs.estimates : item.estimates,
+      setAside: has("setAside") ? costs.setAside : item.setAside,
+      repeatDefaults: existing ? item.repeatDefaults : costs.repeatDefaults,
+    });
+  }
+  return result;
 }
 
 export type ImportPlan = {

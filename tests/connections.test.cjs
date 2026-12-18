@@ -236,7 +236,25 @@ test("what the owner keeps back never reaches Google", async () => {
   assert.doesNotMatch(payload, /surprise/);
   assert.doesNotMatch(payload, /4200/);
   assert.doesNotMatch(payload, /1800/);
+  assert.doesNotMatch(payload, /currency|USD/);
   assert.match(payload, /Dentist/);
+});
+
+test("a shared plan keeps the sender's currency until the recipient confirms local amounts", async () => {
+  const { destinationCosts } = load("lib/currency");
+  google({ id: "event" });
+  await share.shareItem({ ...item, kind: "money", budget: 4200, spent: 300 }, 2027, null, "ZAR");
+  const event = requests.at(-1).body;
+  google({ items: [{ id: "family", summary: "Anno shared", accessRole: "reader" }] }, { items: [event] });
+  const [received] = await share.readSharedWithMe(2027);
+  assert.equal(received.currency, "ZAR");
+  const own = share.asMyOwn(received);
+  assert.equal(await destinationCosts(own, received.currency, "USD", 2027, async () => null), null);
+  const copy = await destinationCosts(own, received.currency, "USD", 2027, async () => ({ budget: 240, spent: 16 }));
+  assert.equal(copy.budget, 240);
+  assert.equal(copy.spent, 16);
+  assert.equal(received.item.budget, 4200);
+  assert.equal(own.currency, undefined);
 });
 
 test("sharing again starts with every previously held field checked", () => {
