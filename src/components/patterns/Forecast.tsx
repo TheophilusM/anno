@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useOpenPlan, useViewState } from "@/components/layout/PlanNavigation";
 import { format, parseISO } from "date-fns";
 import { Banknote, CalendarDays, PiggyBank, Wallet } from "lucide-react";
 import { usePlan } from "@/lib/plan-store";
@@ -62,11 +62,11 @@ export function usePaySchedule(onChange?: () => void) {
 }
 
 export function Forecast({ tabs }: { tabs: React.ReactNode }) {
-  const { plan, year, otherYears, visitYear, incomplete } = usePlan();
-  const router = useRouter();
+  const { plan, year, otherYears, incomplete } = usePlan();
+  const openPlan = useOpenPlan();
   const years = [plan, ...otherYears];
-  const [page, setPage] = useState(0);
-  const [period, setPeriod] = useState(0);
+  const [page, setPage] = useViewState("forecastPage", 0);
+  const [period, setPeriod] = useViewState("period", 0);
   const currency = plan.currency ?? "USD";
   const { fields, today, first, frequency, anchor, through, valid } = usePaySchedule(() => { setPeriod(0); setPage(0); });
   const result = forecast(years, currency, today, first, frequency, through, anchor);
@@ -97,9 +97,7 @@ export function Forecast({ tabs }: { tabs: React.ReactNode }) {
             <CardHead title="What to set aside" subtitle="Select a plan to check its cost or record a payment." />
             {lines.slice(offset * PAGE_SIZE, (offset + 1) * PAGE_SIZE).map(({ item, year: source, count, next, cents, due, unpaid }) => (
               <button key={source + item.id} className="flex w-full items-center justify-between gap-3 border-t border-border px-4 py-3 text-left text-sm hover:bg-muted"
-                onClick={async () => {
-                  if (year === source || await visitYear(source)) router.push("/item?from=forecast&id=" + encodeURIComponent(item.id) + "&returnYear=" + year);
-                }}>
+                onClick={() => void openPlan("/item?from=forecast&id=" + encodeURIComponent(item.id), source)}>
                 <span className="min-w-0 break-words font-semibold">{item.title}
                   <span className="block text-xs font-normal text-muted-foreground">{amount(unpaid)} unpaid / Due {label(due)}{item.completedAt ? " / Activity done" : ""}</span>
                 </span>

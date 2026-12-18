@@ -50,6 +50,7 @@ import { InstallPrompt } from "@/components/patterns/InstallPrompt";
 import { OfflineStrip } from "@/components/patterns/OfflineStrip";
 import { ConnectDrivePrompt } from "@/components/patterns/ConnectDrivePrompt";
 import { UpdateGate } from "@/components/patterns/UpdateGate";
+import { PlanNavigation } from "./PlanNavigation";
 
 const NAV = [
   { href: "/", label: "The year", icon: Grid2x2 },
@@ -320,9 +321,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <button onClick={dismissUndo} className="py-2 text-muted-foreground hover:text-foreground">Dismiss</button>
           </div>
         )}
-        <main key={path} className="min-w-0 flex-1 overflow-y-auto pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0">
-          <div className="mx-auto max-w-[1550px] space-y-3 px-3 py-4 sm:space-y-5 sm:p-6 xl:p-8">{children}</div>
-        </main>
+        <PlanNavigation>
+          <main className="min-w-0 flex-1 overflow-y-auto pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0">
+            <div className="mx-auto max-w-[1550px] space-y-3 px-3 py-4 sm:space-y-5 sm:p-6 xl:p-8">{children}</div>
+          </main>
+        </PlanNavigation>
       </div>
 
       <Assistant />

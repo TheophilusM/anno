@@ -7,7 +7,7 @@
  * Implemented: 2026-12-16
  */
 
-import Link from "next/link";
+import { PlanLink } from "@/components/layout/PlanNavigation";
 import { format } from "date-fns";
 import { CATEGORIES, WEIGHTS, type Item } from "@/lib/types";
 import { KINDS } from "@/lib/types";
@@ -55,7 +55,7 @@ export function ItemRow({ item }: { item: Item }) {
   const hex = KIND_COLOR[item.kind]!;
 
   return (
-    <Link
+    <PlanLink
       href={`/item?id=${encodeURIComponent(item.id)}&from=all`}
       className="flex items-start gap-3.5 border-b border-primary/5 px-4 py-3.5 transition-colors last:border-b-0 hover:bg-muted sm:px-5"
     >
@@ -107,7 +107,7 @@ export function ItemRow({ item }: { item: Item }) {
           <StatusPill status={itemStatus(item)} />
         </div>
       </div>
-    </Link>
+    </PlanLink>
   );
 }
 
@@ -166,12 +166,12 @@ export function ItemTable({ items }: { items: Item[] }) {
                 )}
               </td>
               <td className="px-4 py-3">
-                <Link
+                <PlanLink
                   href={`/item?id=${encodeURIComponent(item.id)}&from=all`}
                   className="font-semibold tracking-tight text-foreground hover:text-primary"
                 >
                   {item.title}
-                </Link>
+                </PlanLink>
                 <span className="block text-[12px] text-muted-foreground">
                   {[item.where, item.people.join(", "), p ? `${p.done} of ${p.total} done` : ""]
                     .filter(Boolean)

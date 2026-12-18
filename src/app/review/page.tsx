@@ -12,7 +12,8 @@
  * where did the money actually go, and what moved.
  */
 
-import { useMemo, useState } from "react";
+import { PlanLink, useViewState } from "@/components/layout/PlanNavigation";
+import { useMemo } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
 import {
@@ -42,8 +43,8 @@ const BANDS = [
 
 export default function ReviewPage() {
   const { plan, year } = usePlan();
-  const [slipPage, setSlipPage] = useState(0);
-  const [tab, setTab] = useState("months");
+  const [slipPage, setSlipPage] = useViewState("slipPage", 0);
+  const [tab, setTab] = useViewState("tab", "months");
   const today = format(new Date(), "yyyy-MM-dd");
   const r = useMemo(() => review(plan, today), [plan, today]);
   const notes = useMemo(() => adviseYear(plan, today), [plan, today]);
@@ -140,10 +141,10 @@ export default function ReviewPage() {
                       {note.items.map((id) => {
                         const found = plan.items.find((i) => i.id === id);
                         return found ? (
-                          <Link key={id} href={`/item?id=${encodeURIComponent(id)}`}
+                          <PlanLink key={id} href={`/item?id=${encodeURIComponent(id)}&from=review`}
                             className="text-[12px] font-semibold text-primary hover:underline">
                             {found.title}
-                          </Link>
+                          </PlanLink>
                         ) : null;
                       })}
                     </p>
@@ -231,8 +232,8 @@ export default function ReviewPage() {
               <ul className="divide-y divide-primary/5">
                 {slips.map(({ item, from, days }) => (
                   <li key={item.id}>
-                    <Link
-                      href={`/item?id=${encodeURIComponent(item.id)}`}
+                    <PlanLink
+                      href={`/item?id=${encodeURIComponent(item.id)}&from=review`}
                       className="group flex items-center gap-3 px-5 py-3 hover:bg-muted"
                     >
                       <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: KIND_COLOR[item.kind] }} />
@@ -248,7 +249,7 @@ export default function ReviewPage() {
                         {days > 0 ? "+" : ""}{days}d
                       </span>
                       <ChevronRight size={14} className="shrink-0 text-muted-foreground" />
-                    </Link>
+                    </PlanLink>
                   </li>
                 ))}
               </ul>

@@ -13,6 +13,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { PlanLink, useViewState } from "@/components/layout/PlanNavigation";
 import Link from "next/link";
 import {
   ArrowDownRight,
@@ -94,12 +95,12 @@ function Money() {
   } = usePlan();
   const confirm = useConfirm();
 
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [chosen, setChosen] = useViewState<string | null>("chosen", null);
   /* Switching budgets resets the pages, or you land on page 4 of a budget
    * that has two lines and see nothing. */
-  const [linePage, setLinePage] = useState(0);
-  const [incomePage, setIncomePage] = useState(0);
-  const [planPage, setPlanPage] = useState(0);
+  const [linePage, setLinePage] = useViewState("linePage", 0);
+  const [incomePage, setIncomePage] = useViewState("incomePage", 0);
+  const [planPage, setPlanPage] = useViewState("planPage", 0);
   const [editId, setEditId] = useState<string | null>(null);
   const [pullQuery, setPullQuery] = useState("");
   const params = useSearchParams();
@@ -110,7 +111,7 @@ function Money() {
     else query.set("view", next);
     window.history.replaceState(null, "", query.size ? "/money?" + query : "/money");
   }
-  const [newMonth, setNewMonth] = useState("year");
+  const [newMonth, setNewMonth] = useViewState("newMonth", "year");
   const [picking, setPicking] = useState(false);
   const [starting, setStarting] = useState(false);
   const month = newMonth === "year" ? null : Number(newMonth);
@@ -135,13 +136,14 @@ function Money() {
   );
 
   useEffect(() => {
-    setLinePage(0);
-    setIncomePage(0);
     setPicking(false);
     setPullQuery("");
   }, [budget?.id]);
 
-  useEffect(() => setPlanPage(0), [year, month]);
+  useEffect(() => {
+    setLinePage(page => Math.min(page, Math.max(0, Math.ceil((budget?.lines.length ?? 0) / PAGE_SIZE) - 1)));
+    setIncomePage(page => Math.min(page, Math.max(0, Math.ceil((budget?.income.length ?? 0) / PAGE_SIZE) - 1)));
+  }, [budget]);
 
   useEffect(() => {
     setPlanPage((page) => Math.min(page, Math.max(0, Math.ceil(plans.length / PAGE_SIZE) - 1)));
@@ -260,7 +262,7 @@ function Money() {
               <Select
                 id="m-new"
                 value={newMonth}
-                onChange={setNewMonth}
+                onChange={m => { setNewMonth(m); setPlanPage(0); }}
                 className="w-full sm:w-44"
                 options={[
                   { value: "year", label: `All of ${year}` },
@@ -278,7 +280,7 @@ function Money() {
               <Select
                 id="m-budget"
                 value={budget?.id ?? ""}
-                onChange={setChosen}
+                onChange={id => { setChosen(id); setLinePage(0); setIncomePage(0); }}
                 className="w-full sm:w-56"
                 options={budgets.map((b) => ({ value: b.id, label: budgetLabel(b, year) }))}
               />
@@ -331,10 +333,10 @@ function Money() {
           )}
           {plans.slice(planPage * PAGE_SIZE, (planPage + 1) * PAGE_SIZE).map((i) => (
             <div key={i.id} className="grid grid-cols-[1fr_auto] items-center gap-3 border-b border-border px-4 py-3 last:border-0 sm:grid-cols-[1fr_1.5fr_auto] sm:px-5">
-              <Link href={`/item?id=${i.id}&from=money`} className="min-w-0 hover:text-primary">
+              <PlanLink href={`/item?id=${i.id}&from=money`} className="min-w-0 hover:text-primary">
                 <div className="truncate text-sm font-semibold">{i.title}</div>
                 <div className="text-xs text-muted-foreground">{whenLabel(i)} / {paymentLabel(i)}{i.setAside ? " / " + money(i.setAside) + " saved" : ""}{unpaid(i) && i.paymentDue ? " / Due " + i.paymentDue : ""}</div>
-              </Link>
+              </PlanLink>
               <div className="col-span-2 row-start-2 grid grid-cols-3 gap-2 text-right text-[13px] sm:col-span-1 sm:row-start-auto">
                 <div><span className="block text-xs text-muted-foreground">Planned</span><Figure value={i.budget} /></div>
                 <div><span className="block text-xs text-muted-foreground">Spent</span><Figure value={i.spent} /></div>
@@ -439,7 +441,7 @@ function Money() {
                     </label>
 
                     {linked ? (
-                      <Link
+                      <PlanLink
                         href={`/item?id=${l.itemId}&from=money`}
                         className="truncate text-[13.5px] font-semibold text-primary hover:underline"
                       >
@@ -447,7 +449,7 @@ function Money() {
                         <span className="ml-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/75">
                           linked
                         </span>
-                      </Link>
+                      </PlanLink>
                     ) : (
                       <Input
                         value={l.label}

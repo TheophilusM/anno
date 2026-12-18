@@ -8,7 +8,7 @@
  */
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { PlanLink, useOpenPlan, useViewState } from "@/components/layout/PlanNavigation";
 import { useEffect, useState } from "react";
 import { format } from "date-fns";
 import { ArrowUpRight, ChevronRight, Plus, Search, Wallet, X } from "lucide-react";
@@ -32,11 +32,11 @@ export default function YearPage() {
 }
 
 function Year({ scope }: { scope: string }) {
-  const { plan, year, mode, toggleCheck, loadExamples, otherYears, visitYear, incomplete } = usePlan();
-  const router = useRouter();
+  const { plan, year, mode, toggleCheck, loadExamples, otherYears, incomplete } = usePlan();
+  const openPlan = useOpenPlan();
   const sources = acrossYears(year, otherYears);
-  async function visit(item: Item) {
-    if (await visitYear(sources.get(item)!)) router.push(itemHref(item) + "&returnYear=" + year);
+  function visit(item: Item) {
+    void openPlan(itemHref(item), sources.get(item));
   }
   const [today, setToday] = useState(() => format(new Date(), "yyyy-MM-dd"));
   const [month, setMonth] = useState(() => {
@@ -44,13 +44,13 @@ function Year({ scope }: { scope: string }) {
     if (last && /^(1[01]|[0-9])$/.test(last)) return Number(last);
     return year === Number(today.slice(0, 4)) ? Number(today.slice(5, 7)) - 1 : 0;
   });
-  const [view, setView] = useState<View>("month");
-  const [pane, setPane] = useState<"plans" | "payments">("plans");
+  const [view, setView] = useViewState<View>("view", "month");
+  const [pane, setPane] = useViewState<"plans" | "payments">("pane", "plans");
   const [adding, setAdding] = useState(false);
   const [addUndated, setAddUndated] = useState(false);
-  const [search, setSearch] = useState(false);
-  const [query, setQuery] = useState("");
-  const [kind, setKind] = useState("all");
+  const [search, setSearch] = useViewState("search", false);
+  const [query, setQuery] = useViewState("query", "");
+  const [kind, setKind] = useViewState("kind", "all");
 
   useEffect(() => {
     const timer = setInterval(() => setToday(format(new Date(), "yyyy-MM-dd")), 60000);
@@ -137,7 +137,7 @@ function Year({ scope }: { scope: string }) {
             </span>
           )}
         </label>
-        {showPlan && <Link href={itemHref(item)} aria-label={`Open ${item.title}`} className="rounded-lg p-2 hover:bg-muted"><ArrowUpRight size={15} /></Link>}
+        {showPlan && <PlanLink href={itemHref(item)} aria-label={`Open ${item.title}`} className="rounded-lg p-2 hover:bg-muted"><ArrowUpRight size={15} /></PlanLink>}
       </div>
     );
   }
@@ -262,7 +262,7 @@ function Year({ scope }: { scope: string }) {
               ))}
             </div>
           )}
-          <div className="divide-y divide-border px-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+          <div data-plan-panel className="divide-y divide-border px-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
             {shown === "month" && paying && (
               <div className="py-1">
                 {selected.payments.map((item) => {
@@ -271,7 +271,7 @@ function Year({ scope }: { scope: string }) {
                   const due = paymentDate(item);
                   const { saved, needed } = funding(item);
                   return (
-                    <button key={(source ?? year) + item.id} onClick={() => source ? visit(item) : router.push(itemHref(item))}
+                    <button key={(source ?? year) + item.id} onClick={() => visit(item)}
                       className="flex min-h-11 w-full items-center gap-2 py-2 text-left text-[13px] hover:text-primary">
                       <span className="min-w-0 flex-1 break-words">{item.title}{source && " / " + source}
                         <span className={cn("block text-xs", due < today ? "text-destructive" : "text-muted-foreground")}>
@@ -314,7 +314,7 @@ function Year({ scope }: { scope: string }) {
               const status = itemStatus(item);
               return (
                 <article key={item.id} className="py-3">
-                  <Link href={itemHref(item)} className="group block py-1">
+                  <PlanLink href={itemHref(item)} className="group block py-1">
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                       <span className="size-2 rounded-full" style={{ backgroundColor: KIND_COLOR[item.kind] }} />
                       {whenLabel(item)}
@@ -326,7 +326,7 @@ function Year({ scope }: { scope: string }) {
                       {!!item.budget && <span className="text-sm tabular-nums">{money(item.budget)}</span>}
                       <ChevronRight size={14} className="shrink-0 text-muted-foreground" />
                     </div>
-                  </Link>
+                  </PlanLink>
                   {next && taskRow(next)}
                 </article>
               );

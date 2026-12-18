@@ -26,6 +26,7 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
+import { useViewState } from "@/components/layout/PlanNavigation";
 import { usePlan } from "@/lib/plan-store";
 import { planCosts } from "@/lib/year-view";
 import {
@@ -84,21 +85,21 @@ export default function EverythingPageOuter() {
 function EverythingPage() {
   const { plan, year } = usePlan();
   const params = useSearchParams();
-  const [tab, setTab] = useState("all");
+  const [tab, setTab] = useViewState("tab", "all");
   /*
    * A month arrives in the URL because the year grid links here rather than
    * previewing in a side panel. It is only a starting value: changing the
    * filter afterwards should not fight with the address bar.
    */
-  const [month, setMonth] = useState(() => {
+  const [month, setMonth] = useViewState("month", () => {
     const asked = params.get("month");
     return asked && /^(1[01]|[0-9])$/.test(asked) ? asked : "all";
   });
-  const [query, setQuery] = useState("");
-  const [kind, setKind] = useState("all");
-  const [category, setCategory] = useState("all");
-  const [weight, setWeight] = useState("all");
-  const [page, setPage] = useState(0);
+  const [query, setQuery] = useViewState("query", "");
+  const [kind, setKind] = useViewState("kind", "all");
+  const [category, setCategory] = useViewState("category", "all");
+  const [weight, setWeight] = useViewState("weight", "all");
+  const [page, setPage] = useViewState("page", 0);
   const [adding, setAdding] = useState(false);
   const [json, setJson] = useState(false);
   const options = useRef<HTMLDialogElement>(null);
@@ -127,7 +128,12 @@ function EverythingPage() {
     [inTab, monthKey, kind, category, weight, query],
   );
 
-  useEffect(() => setPage(0), [tab, query, month, kind, category, weight]);
+  const filter = JSON.stringify([tab, query, month, kind, category, weight]);
+  const previous = useRef(filter);
+  useEffect(() => {
+    if (previous.current !== filter) setPage(0);
+    previous.current = filter;
+  }, [filter]);
 
   const totals = useMemo(() => {
     const { budget, spent } = planCosts(shown, monthKey);
@@ -151,7 +157,8 @@ function EverythingPage() {
     (category !== "all" ? 1 : 0) +
     (weight !== "all" ? 1 : 0) +
     (query ? 1 : 0);
-  const paged = shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  const offset = Math.min(page, Math.max(0, Math.ceil(shown.length / PAGE_SIZE) - 1));
+  const paged = shown.slice(offset * PAGE_SIZE, (offset + 1) * PAGE_SIZE);
 
   function download() {
     const blob = new Blob([toCsv(shown)], { type: "text/csv;charset=utf-8" });
@@ -338,7 +345,7 @@ function EverythingPage() {
             }
           />
         )}
-        <Pager page={page} total={shown.length} onPage={setPage} noun="items" />
+        <Pager page={offset} total={shown.length} onPage={setPage} noun="items" />
       </Card>
 
       <ItemDialog open={adding} editing={null} onClose={() => setAdding(false)} />

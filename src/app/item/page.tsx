@@ -13,6 +13,7 @@
 import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useReturnView } from "@/components/layout/PlanNavigation";
 import { differenceInCalendarDays, format, subWeeks } from "date-fns";
 import {
   ArrowLeft,
@@ -85,7 +86,16 @@ function ItemPage() {
   const [more, setMore] = useState(false);
   const from = params.get("from");
   const returnYear = Number(params.get("returnYear"));
-  const back = from === "forecast" ? "/money?view=forecast" : from === "all" ? "/all" : from === "money" ? "/money" : "/";
+  const origin = useReturnView(params.get("via"));
+  const back = from === "forecast" ? "/money?view=forecast" : from === "all" ? "/all" : from === "money" ? "/money" : from === "review" ? "/review" : "/";
+  const backLabel = from === "forecast" ? "Forecast" : from === "all" ? "Everything" : from === "money" ? "Money" : from === "review" ? "Review" : returnYear || year;
+  async function goBack() {
+    if (returnYear >= 1000 && returnYear <= 9999 && Number.isInteger(returnYear) && returnYear !== year) {
+      if (!await visitYear(returnYear)) return;
+    }
+    if (origin) router.back();
+    else router.replace(back);
+  }
   const [json, setJson] = useState(false);
   const [asking, setAsking] = useState(false);
   const [relating, setRelating] = useState(false);
@@ -102,9 +112,7 @@ function ItemPage() {
             It may have been deleted, or it belongs to another year.
           </p>
           <div className="mt-5 flex justify-center">
-            <Link href="/year">
-              <Button variant="primary">Back to {year}</Button>
-            </Link>
+            <Button variant="primary" onClick={goBack}>Back to {backLabel}</Button>
           </div>
         </div>
       </Card>
@@ -178,12 +186,10 @@ function ItemPage() {
 
       <div className="flex items-center justify-between">
         <Link href={back} onNavigate={(e) => {
-          if (returnYear >= 1000 && returnYear <= 9999 && Number.isInteger(returnYear) && returnYear !== year) {
-            e.preventDefault();
-            void visitYear(returnYear).then((ok) => { if (ok) router.push(back); });
-          }
+          e.preventDefault();
+          void goBack();
         }} className="inline-flex h-8 items-center gap-1 text-[13px] font-medium text-muted-foreground hover:text-primary">
-          <ArrowLeft size={17} /> Back to {from === "forecast" ? "Forecast" : from === "all" ? "Everything" : from === "money" ? "Money" : returnYear || year}
+          <ArrowLeft size={17} /> Back to {backLabel}
         </Link>
         {(item.date || item.completedAt) && <StatusPill status={itemStatus(item)} />}
       </div>
@@ -632,7 +638,7 @@ function ItemPage() {
                   setDeleting(true);
                   try {
                     await removeItem(item.id);
-                    router.push(back);
+                    await goBack();
                   } catch (error) {
                     setFailure(error instanceof Error ? error.message : "Could not delete the plan.");
                     setDeleting(false);
