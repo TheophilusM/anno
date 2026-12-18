@@ -28,10 +28,12 @@ import { SlidersHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function PageActions({
+  filterLabel = "Filters",
   search,
   children,
   className,
 }: {
+  filterLabel?: string;
   search?: React.ReactNode;
   children?: React.ReactNode;
   className?: string;
@@ -65,7 +67,7 @@ export function PageActions({
           className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-border bg-background text-[13px] font-semibold text-foreground sm:hidden"
         >
           <SlidersHorizontal size={15} />
-          {open ? "Hide filters" : "Filters"}
+          {open ? "Hide " + filterLabel.toLowerCase() : filterLabel}
           {on > 0 && (
             <span className="rounded-full bg-primary px-1.5 text-[11px] font-bold text-white">
               {on}

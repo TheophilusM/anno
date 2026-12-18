@@ -39,13 +39,13 @@ export const FAQ: Section[] = [
         q: "Where does Anno save my year if I sign in with Google?",
         a: [
           "Where Continue with Google is available, signing in opens a planner in your own Google Drive. Look for the Anno folder. Each year has a readable file, such as anno-2027.json.",
-          "Your browser keeps a draft while a save is pending. Device plans and the demo are separate. To copy a device year, connect Google Drive, then choose Review device copy in Settings. Check the account and confirm each year separately. Existing Drive entries take priority. Your original stays in this browser, and later edits to the two copies are independent.",
+          "Your browser keeps a draft while a save is pending. Device plans and the demo are separate. To copy a device year, connect Google Drive, then choose Review device copy under Storage and recovery in Settings. Check the account and confirm each year separately. Existing Drive entries take priority. Your original stays in this browser, and later edits to the two copies are independent.",
         ],
       },
       {
         q: "How do I recover an older year file?",
         a: [
-          "Open the year and choose Version history in Settings. Only earlier versions still available in your Drive appear. Google can remove older versions automatically.",
+          "Open the year and choose Version history under Storage and recovery in Settings. Only earlier versions still available in your Drive appear. Google can remove older versions automatically.",
           "Keep and preview tells Drive to keep that version until you delete it. It uses Drive storage even if you cancel. Check the preview before replacing the year. Anno downloads a backup first and saves the restored year as a new version. Calendar events stay as they are.",
         ],
       },
@@ -93,8 +93,8 @@ export const FAQ: Section[] = [
       {
         q: "How do I get my data out?",
         a: [
-          "For a full backup, open Settings and download the year. It includes the plans and budgets. Repeat for each year you want to keep. You can also download the file from Drive if you use Google.",
-          "Open the same year in Settings and choose Restore backup. Check the plan and budget counts. Anno downloads your current year before replacing it. Google Calendar and sharing links are never taken from another file.",
+          "For a full backup, open Storage and recovery in Settings and download the year. It includes the plans and budgets. Repeat for each year you want to keep. You can also download the file from Drive if you use Google.",
+          "Open Storage and recovery in Settings for the same year and choose Restore backup. Check the plan and budget counts. Anno downloads your current year before replacing it. Google Calendar and sharing links are never taken from another file.",
           "For a spreadsheet, filter Everything and choose CSV. It includes all matching plans across every page. Use the JSON tool to exchange individual plans.",
         ],
       },
@@ -162,7 +162,7 @@ export const FAQ: Section[] = [
         q: "How do budgets work?",
         a: [
           "Money shows what you planned to spend and how much you have spent. Choose a month or the whole year. You can see those totals before creating a budget.",
-          "In Money, open Forecast and choose your next payday and pay frequency. This browser remembers the schedule for this planner and your Through selection for each year. The next payday advances automatically. Unpaid balances, including completed activities, are divided over available paydays through the payment due date or plan start. Costs due sooner appear under Needed now. It deducts money set aside on each plan and leaves out other currencies and standalone budget expenses.",
+          "Choose your next payday and pay frequency under My planner in Settings or in Money under Forecast. On a phone, tap Pay schedule to see these controls. This browser remembers the schedule for this planner and your Through selection for each year. The next payday advances automatically. Unpaid balances, including completed activities, are divided over available paydays through the payment due date or plan start. Costs due sooner appear under Needed now. It deducts money set aside on each plan and leaves out other currencies and standalone budget expenses.",
           "Under Expenses, enter the total you have set aside for that plan. Use savings when recording a payment to reduce the amount reserved. Removing that expense puts the money back. A fully funded plan still needs paying. Savings and payment dates stay off the shared calendar.",
           "Mark done finishes an activity. Under Expenses you can set a separate payment date, record payments or mark the balance settled if the final cost was lower. Settling a linked budget line settles the plan in every budget. Reopen payment to bring the balance back.",
           "Create a budget to add income and everyday expenses. Include the plans for that period or use From the year to bring them in later. A linked expense follows the plan, so entering the hotel deposit on a trip also updates the budget.",
@@ -186,7 +186,7 @@ export const FAQ: Section[] = [
       {
         q: "What does the assistant see and what can it change?",
         a: [
-          "The assistant is optional. Connect your own Gemini API key in Settings. Usage counts against your Google quota and may cost money depending on your account.",
+          "The assistant is optional. Connect your own Gemini API key under Assistant in Settings. Usage counts against your Google quota and may cost money depending on your account.",
           "When you send a message, Gemini receives the conversation and a list of up to 60 plans in date order, including their titles, dates, kinds and IDs. A plan marked private in Sharing can still appear in that list.",
           "You can attach a picture to a message, up to three at a time. The picture is sent to Google with that message so Gemini can read it, and it is not kept afterwards or sent anywhere else.",
           "You can also pick which Gemini model answers. The list is whatever your own key can reach, and the default is chosen for you if you do not pick one.",
@@ -279,7 +279,7 @@ export const FAQ: Section[] = [
         q: "Will it notify me?",
         a: [
           "With device reminders enabled, Anno checks all loaded years while the app is running. If the tab was asleep, a reminder can still appear later that day.",
-          "With Google Drive, enable reminder sync in Settings. Anno checks Drive before changing Calendar. If another device changed a year, refresh to load the latest plans. Settings shows the last successful sync on this device. Anno updates dates, titles and popups on linked events and keeps selected extra reminders in your personal Anno calendar. Updates run after saves while connected. Use Sync now to reconnect. Pause leaves existing events in place. To remove future extra alerts, clear their choices on the device that enabled them while sync is on and wait for the update.",
+          "With Google Drive, enable sync under Calendar and reminders in Settings. Anno checks Drive before changing Calendar. If another device changed a year, refresh to load the latest plans. Settings shows the last successful sync on this device. Anno updates dates, titles and popups on linked events and keeps selected extra reminders in your personal Anno calendar. Updates run after saves while connected. Use Sync now to reconnect. Pause leaves existing events in place. To remove future extra alerts, clear their choices on the device that enabled them while sync is on and wait for the update.",
           "Settings also offers preparation and payment alerts a day ahead, plus Monday summaries. Download the reminders for a year and import them into a private calendar. This is a snapshot. Replace it after edits or payments.",
           "For alerts when Anno is closed, publish the plan to Calendar and enable notifications there.",
         ],

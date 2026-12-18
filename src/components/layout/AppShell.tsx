@@ -44,7 +44,7 @@ import { applyTheme, storedTheme, systemIsDark, type Theme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { Select } from "@/components/ui/Select";
 import { AnnoMark } from "@/components/AnnoMark";
-import { Assistant } from "@/components/Assistant";
+import { Assistant, Voice } from "@/components/Assistant";
 import { Reminders } from "@/components/patterns/NotifyCard";
 import { InstallPrompt } from "@/components/patterns/InstallPrompt";
 import { ConnectDrivePrompt } from "@/components/patterns/ConnectDrivePrompt";
@@ -66,16 +66,27 @@ function ThemeToggle({ tight }: { tight?: boolean }) {
   const [dark, setDark] = useState(false);
 
   useEffect(() => {
-    const t = storedTheme();
-    setTheme(t);
-    setDark(t === "dark" || (t === "system" && systemIsDark()));
+    function refresh() {
+      const t = storedTheme();
+      setTheme(t);
+      setDark(t === "dark" || (t === "system" && systemIsDark()));
+    }
+    refresh();
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    function followSystem() {
+      if (storedTheme() === "system") applyTheme("system");
+    }
+    media.addEventListener("change", followSystem);
+    window.addEventListener("anno-theme", refresh);
+    return () => {
+      media.removeEventListener("change", followSystem);
+      window.removeEventListener("anno-theme", refresh);
+    };
   }, []);
 
   function flip() {
     const next: Theme = dark ? "light" : "dark";
     applyTheme(next);
-    setTheme(next);
-    setDark(!dark);
   }
 
   return (
@@ -123,6 +134,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const { account, year, years, openYear, signOut, refresh, deferred, sync, error, saveNow, recoverDrive, mode } = usePlan();
   const { undoLabel, undoChange, undoBusy, dismissUndo, calendarBusy, shareBusy, reminderSync } = usePlan();
+  const [aloud, setAloud] = useState(false);
   const [wide, setWide] = useState(true);
   const [addYear, setAddYear] = useState(false);
 
@@ -138,6 +150,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const active = (href: string) => (href === "/" ? path === "/" || path === "/year" : path.startsWith(href));
 
   return (
+    <Voice.Provider value={{ aloud, setAloud }}>
     <div inert={undoBusy} className="flex h-dvh overflow-hidden bg-background">
       <aside
         className={cn(
@@ -283,11 +296,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 Download edits and open latest
               </button>
             )}
-            {sync === "error" && <Link href="/storage" className="underline">Export a backup</Link>}
+            {sync === "error" && <Link href="/storage?section=storage" className="underline">Export a backup</Link>}
           </div>
         )}
         {reminderSync.enabled && reminderSync.warning && path !== "/storage" && (
-          <Link href="/storage" className="border-b border-border bg-card px-4 py-2 text-sm text-primary underline">
+          <Link href="/storage?section=calendar" className="border-b border-border bg-card px-4 py-2 text-sm text-primary underline">
             Reminder sync needs attention. Open Settings
           </Link>
         )}
@@ -345,5 +358,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         }}
       />
     </div>
+    </Voice.Provider>
   );
 }

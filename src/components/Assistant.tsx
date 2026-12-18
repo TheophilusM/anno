@@ -16,7 +16,7 @@
  * that is a thing a person could have done, and only then does it happen.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowUp,
@@ -90,6 +90,8 @@ function elapsed(ms: number): string {
   return mins ? `${mins}m ${total % 60}s` : `${total}s`;
 }
 
+export const Voice = createContext({ aloud: false, setAloud: (_value: boolean) => {} });
+
 export function Assistant() {
   const { plan, year, account, addItem, addItemForDate, patchItem, removeItem } = usePlan();
   const [open, setOpen] = useState(false);
@@ -102,7 +104,7 @@ export function Assistant() {
   const [needsPass, setNeedsPass] = useState(false);
   const [passError, setPassError] = useState<string | null>(null);
   const confirm = useConfirm();
-  const [aloud, setAloud] = useState(false);
+  const { aloud, setAloud } = useContext(Voice);
   const dictation = useRef<Dictation | null>(null);
   const gauge = useRef<Meter | null>(null);
   /*
@@ -519,7 +521,7 @@ export function Assistant() {
               <p className="mx-auto mt-1.5 max-w-[34ch] text-[12.5px] leading-relaxed text-muted-foreground">
                 Connect your Gemini key in Settings. Messages go to Google and count against your account's quota.
               </p>
-              <Link href="/storage" onClick={() => setOpen(false)}>
+              <Link href="/storage?section=assistant" onClick={() => setOpen(false)}>
                 <Button variant="primary" className="mt-4">
                   <Settings2 size={15} /> Connect Gemini
                 </Button>

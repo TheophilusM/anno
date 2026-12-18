@@ -24,6 +24,7 @@ export function applyTheme(theme: Theme): void {
   document.documentElement.classList.toggle("dark", dark);
   if (theme === "system") localStorage.removeItem(KEY);
   else localStorage.setItem(KEY, theme);
+  window.dispatchEvent(new Event("anno-theme"));
 }
 
 /*

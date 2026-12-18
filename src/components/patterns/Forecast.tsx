@@ -16,9 +16,8 @@ import { KPICard, KPIRow } from "./KPICard";
 const label = (date: string) => format(parseISO(date), "d MMM yyyy");
 const amount = (cents: number) => money(cents / 100, true);
 
-export function Forecast({ tabs }: { tabs: React.ReactNode }) {
-  const { plan, year, otherYears, visitYear, incomplete, mode, account } = usePlan();
-  const router = useRouter();
+export function usePaySchedule(onChange?: () => void) {
+  const { plan, year, otherYears, mode, account } = usePlan();
   const today = format(new Date(), "yyyy-MM-dd");
   const scope = "anno.pay." + (account?.sub ?? mode);
   const [saved] = useState(() => paySchedule(scope, today));
@@ -29,10 +28,47 @@ export function Forecast({ tabs }: { tabs: React.ReactNode }) {
   const horizons = forecastHorizons(years, year);
   const [until, setThrough] = useState(() => forecastThrough(scope, year, horizons));
   const through = horizons.includes(until) ? until : year;
+  const valid = first.length === 10 && first >= today;
+  const fields = [
+    <Filter key="Next payday" label="Next payday" htmlFor="pay-start">
+      <Input id="pay-start" type="date" value={first} min={today} max="9999-12-31"
+        onChange={(e) => {
+          setFirst(e.target.value);
+          if (e.target.value.length === 10 && e.target.validity.valid) {
+            setAnchor(e.target.value);
+            saveSchedule(scope, e.target.value, frequency);
+          }
+          onChange?.();
+        }} />
+    </Filter>,
+    <Filter key="Paid" label="Pay frequency" htmlFor="pay-frequency">
+      <Select id="pay-frequency" value={frequency} className="w-full sm:w-44"
+        options={[{ value: "monthly", label: "Monthly" }, { value: "fortnightly", label: "Every two weeks" }, { value: "weekly", label: "Weekly" }]}
+        onChange={(v) => {
+          setFrequency(v as Frequency);
+          const next = valid ? first : saved.first;
+          setAnchor(next);
+          saveSchedule(scope, next, v as Frequency);
+          onChange?.();
+        }} />
+    </Filter>,
+    <Filter key="Through" label="Forecast through" htmlFor="pay-year">
+      <Select id="pay-year" value={String(through)} className="w-full sm:w-32"
+        options={horizons.map((y) => ({ value: String(y), label: String(y) }))}
+        onChange={(v) => { setThrough(Number(v)); localStorage.setItem(scope + ".through." + year, v); onChange?.(); }} />
+    </Filter>,
+  ];
+  return { fields, today, first, frequency, anchor, through, valid };
+}
+
+export function Forecast({ tabs }: { tabs: React.ReactNode }) {
+  const { plan, year, otherYears, visitYear, incomplete } = usePlan();
+  const router = useRouter();
+  const years = [plan, ...otherYears];
   const [page, setPage] = useState(0);
   const [period, setPeriod] = useState(0);
   const currency = plan.currency ?? "USD";
-  const valid = first.length === 10 && first >= today;
+  const { fields, today, first, frequency, anchor, through, valid } = usePaySchedule(() => { setPeriod(0); setPage(0); });
   const result = forecast(years, currency, today, first, frequency, through, anchor);
   const { lines, paydays, total, now } = result;
   const next = paydays[0]?.cents ?? 0;
@@ -46,35 +82,7 @@ export function Forecast({ tabs }: { tabs: React.ReactNode }) {
         <KPICard index={2} icon={Wallet} title="Still to fund" value={amount(total)} subtitle={amount(lines.reduce((n, row) => n + row.unpaid, 0)) + " unpaid in " + currency} />
         <KPICard index={3} icon={CalendarDays} title="Paydays" value={valid ? paydays.length : "-"} subtitle="Through the last deadline" />
       </KPIRow>
-      <PageActions>
-        <Filter label="Next payday" htmlFor="pay-start">
-          <Input id="pay-start" type="date" value={first} min={today} max="9999-12-31"
-            onChange={(e) => {
-              setFirst(e.target.value);
-              if (e.target.value.length === 10 && e.target.validity.valid) {
-                setAnchor(e.target.value);
-                saveSchedule(scope, e.target.value, frequency);
-              }
-              setPeriod(0);
-            }} />
-        </Filter>
-        <Filter label="Paid" htmlFor="pay-frequency">
-          <Select id="pay-frequency" value={frequency} className="w-full sm:w-44"
-            options={[{ value: "monthly", label: "Monthly" }, { value: "fortnightly", label: "Every two weeks" }, { value: "weekly", label: "Weekly" }]}
-            onChange={(v) => {
-              setFrequency(v as Frequency);
-              const next = valid ? first : saved.first;
-              setAnchor(next);
-              saveSchedule(scope, next, v as Frequency);
-              setPeriod(0);
-            }} />
-        </Filter>
-        <Filter label="Through" htmlFor="pay-year">
-          <Select id="pay-year" value={String(through)} className="w-full sm:w-32"
-            options={horizons.map((y) => ({ value: String(y), label: String(y) }))}
-            onChange={(v) => { setThrough(Number(v)); localStorage.setItem(scope + ".through." + year, v); setPage(0); setPeriod(0); }} />
-        </Filter>
-      </PageActions>
+      <PageActions filterLabel="Pay schedule">{fields}</PageActions>
       {tabs}
       <div className="space-y-1 text-[13px] text-muted-foreground">
         <p>Changes are saved in this browser. The next payday advances with your pay schedule.</p>

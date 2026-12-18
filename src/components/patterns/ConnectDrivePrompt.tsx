@@ -35,7 +35,7 @@ function useConnect() {
     setError("");
     try {
       await signIn();
-      router.push("/storage");
+      router.push("/storage?section=storage");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not connect to Drive.");
     } finally {
