@@ -87,6 +87,30 @@ export function clearDraft(file: YearFile) {
   if (draft?.plan.updatedAt === plan.updatedAt) localStorage.removeItem(draftKey(home, plan.year));
 }
 
+/*
+ * The year as this device last saw it, in the shape openFile returns, so it
+ * can go on screen while the real one is still being fetched. Marked
+ * incomplete, because it is: no repeat reconciliation has run over it and
+ * Drive has not confirmed it, and every panel that reports on incomplete
+ * data already knows what to do with that.
+ */
+export async function openCached(home: Home, y: number) {
+  if (home.mode !== "drive") return null;
+  const p = prefix(home);
+  const copy = await cachedYear(p, y);
+  if (!copy?.plan) return null;
+  const years = [...new Set([...cachedYears(p), y])].sort((a, b) => a - b);
+  const others: YearPlan[] = [];
+  for (const other of years) {
+    if (other === y) continue;
+    const found = await cachedYear(p, other);
+    if (found?.plan) others.push(hydrate(found.plan));
+  }
+  const plan = hydrate(copy.plan);
+  const file: YearFile = { home, plan, base: plan, version: copy.version, dirty: false, snapshots: new Map() };
+  return { file, years, others, incomplete: true, deferred: false };
+}
+
 export async function openFile(home: Home, y: number, ignoreDraft = false, previous?: YearFile, ask?: AskAmounts) {
   const years = storedYears(home);
   const draft = !ignoreDraft && readDraft(home, y);

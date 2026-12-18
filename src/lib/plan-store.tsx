@@ -35,7 +35,7 @@ import {
   updateOccurrence, updateSeries, endSeries as stopRepeating, skipOccurrence, skipKey, expandMonthly,
 } from "./repeat";
 import {
-  clearDraft, defaultYear, keepDraft, lastYear, openFile, prefix, rememberYear, restoreMove,
+  clearDraft, defaultYear, keepDraft, lastYear, openCached, openFile, prefix, rememberYear, restoreMove,
   saveFile, thisYear, writeLocal, type Home, type YearFile,
 } from "./year-storage";
 import { cachedYears, forgetCache, offline } from "./offline";
@@ -137,7 +137,7 @@ type Store = {
   unrelate: (a: string, b: string) => void;
 
   loadSharing: () => Promise<boolean>;
-  addPerson: (email: string) => Promise<boolean>;
+  addPerson: (email: string, reviewed: share.Invitation) => Promise<boolean>;
   removePerson: (ruleId: string) => Promise<void>;
   setShared: (ids: string[], shared: boolean, hides?: ("money" | "note")[]) => Promise<void>;
   copyShared: (shared: share.SharedIn) => Promise<void>;
@@ -533,10 +533,31 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     }
   }, [show, currentFile, askAmounts]);
 
-  const enter = useCallback(async (home: Home, profile: Account | null = null, selected = lastYear(home)) => {
+  const enter = useCallback(async (home: Home, profile: Account | null = null, selected = lastYear(home), fast = false) => {
     const request = ++opening.current;
+    /*
+     * Put the device copy up while Drive is still answering, so a year that
+     * is already on this machine does not wait on a round trip to appear.
+     * It goes up as incomplete, which is what it is, and the real copy
+     * replaces it below.
+     */
+    if (fast) {
+      const quick = await openCached(home, selected).catch(() => null);
+      if (quick && request === opening.current) {
+        show(quick);
+        setAccount(profile);
+        setMode(home.mode);
+        setStatus("ready");
+      }
+    }
     const target = await openFile(home, selected, false, undefined, askAmounts);
     if (request !== opening.current) return;
+    /*
+     * Someone can type into the copy while Drive is still answering. Their
+     * edit is the newer thing, so it stays, and the save that follows
+     * reconciles it the same way a second tab's would.
+     */
+    if (fast && active.current?.dirty) return;
     if (home.mode === "drive") localStorage.removeItem(LOCAL_MODE);
     else localStorage.setItem(LOCAL_MODE, home.mode === "local" ? "1" : "device");
     show(target);
@@ -571,7 +592,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       const kept = await auth.resumeKept();
       if (cancelled) return;
       if (kept) {
-        await enter({ mode: "drive", owner: kept.sub }, kept);
+        await enter({ mode: "drive", owner: kept.sub }, kept, undefined, true);
         return;
       }
       /*
@@ -603,7 +624,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     if (device?.dirty) throw new Error("Save this device year before connecting.");
     const profile = await auth.signIn();
     if (request !== opening.current) return;
-    await enter({ mode: "drive", owner: profile.sub }, profile, device?.plan.year);
+    await enter({ mode: "drive", owner: profile.sub }, profile, device?.plan.year, !device);
   }, [enter]);
 
   const resume = useCallback(async () => {
@@ -613,7 +634,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     if (request !== opening.current) return;
     // The grant can be gone from the Google side; the full sign-in still works.
     if (!profile) throw new Error("Could not pick that session back up. Use Continue with Google.");
-    await enter({ mode: "drive", owner: profile.sub }, profile);
+    await enter({ mode: "drive", owner: profile.sub }, profile, undefined, true);
   }, [enter]);
 
   const startDemo = useCallback(() => {
@@ -1057,11 +1078,11 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     }
   }, [mode, year]);
 
-  const addPerson = useCallback(async (email: string) => {
+  const addPerson = useCallback(async (email: string, reviewed: share.Invitation) => {
     setShareBusy(true);
     setShareNote(null);
     try {
-      const made = await share.addPerson(email);
+      const made = await share.addPerson(email, reviewed);
       setPeople((p) => [...p.filter((x) => x.email !== made.email), made]);
       setShareNote(`${made.email} can now see the shared calendar.`);
       return true;
