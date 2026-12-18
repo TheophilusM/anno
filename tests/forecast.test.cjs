@@ -31,10 +31,26 @@ test("a saved schedule stays in its planner and cannot start in the past", () =>
   const disk = new Map();
   global.localStorage = { getItem: (k) => disk.get(k), setItem: (k, v) => disk.set(k, v) };
   global.sessionStorage = { getItem: (k) => store.get(k) };
-  assert.deepEqual(paySchedule("demo", "2026-12-17"), { first: "2026-12-25", anchor: "2026-12-25", frequency: "weekly" });
-  assert.deepEqual(paySchedule("device", "2026-12-17"), { first: "2026-12-17", anchor: "2026-12-17", frequency: "monthly" });
+  assert.deepEqual(paySchedule("demo", "2026-12-17"), { first: "2026-12-25", anchor: "2026-12-25", frequency: "weekly", confirmed: true });
+  assert.deepEqual(paySchedule("device", "2026-12-17"), { first: "2026-12-17", anchor: "2026-12-17", frequency: "monthly", confirmed: false });
   store.clear();
   assert.equal(paySchedule("demo", "2026-12-26").first, "2027-01-01");
+});
+
+test("assumptions and invalid dates stay unconfirmed until a schedule is saved", () => {
+  const { paySchedule, saveSchedule } = require("./load.cjs")("lib/forecast");
+  const disk = new Map();
+  global.localStorage = { getItem: k => disk.get(k), setItem: (k, v) => disk.set(k, v) };
+  global.sessionStorage = { getItem: () => null };
+  const read = () => paySchedule("one", "2027-01-02");
+  assert.equal(read().confirmed, false);
+  assert.equal(disk.size, 0);
+  disk.set("one.first", "2027-02-30");
+  disk.set("one.frequency", "monthly");
+  assert.equal(read().confirmed, false);
+  saveSchedule("one", "2027-01-02", "monthly");
+  assert.equal(read().confirmed, true);
+  assert.equal(paySchedule("two", "2027-01-02").confirmed, false);
 });
 
 test("the monthly anchor survives February and the forecast end belongs to one year", () => {

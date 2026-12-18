@@ -392,11 +392,12 @@ function Settings() {
 }
 
 function Schedule() {
-  const { fields, valid } = usePaySchedule();
+  const { fields, valid, confirmation, confirmed } = usePaySchedule();
   return (
     <Card>
       <CardHead title="Pay schedule" subtitle="Forecast and What if share this schedule in this browser." />
-      <div className="flex flex-wrap items-end gap-3 px-5 py-4">{fields}</div>
+      <div className="flex flex-wrap items-end gap-3 px-5 py-4">{fields}{confirmation}</div>
+      <p role="status" className="px-5 pb-3 text-sm">{confirmed ? "Schedule saved in this browser." : "Check the date and frequency and confirm to save your schedule."}</p>
       {!valid && <p role="alert" className="px-5 pb-3 text-sm text-destructive">Choose today or a future payday.</p>}
       <Link href="/money?view=forecast" className="inline-flex min-h-11 items-center px-5 pb-3 text-sm font-semibold text-primary hover:underline">View forecast</Link>
     </Card>

@@ -249,6 +249,7 @@ function FundingPreview({ plan, item, date, budget }: { plan: YearPlan; item: It
   ];
   return (
     <section aria-label="Savings comparison" className="space-y-2 text-[13px]" aria-live="polite">
+      {!schedule.confirmed && <p>Estimate only. Confirm your pay schedule in Money under Forecast.</p>}
       <p className="font-semibold">Next payday on {label(schedule.first)} ({schedule.frequency})</p>
       <table className="w-full text-right text-xs tabular-nums sm:text-[13px]">
         <thead><tr><th className="text-left">Forecast</th><th>Current</th><th>Proposed</th></tr></thead>

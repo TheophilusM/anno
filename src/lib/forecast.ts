@@ -17,9 +17,10 @@ export function paySchedule(scope: string, today: string) {
   const saved = preference(scope + ".first");
   const cadence = preference(scope + ".frequency");
   const frequency: Frequency = cadence === "weekly" || cadence === "fortnightly" ? cadence : "monthly";
-  const anchor = saved && /^\d{4}-\d{2}-\d{2}$/.test(saved) && Number.isFinite(parseISO(saved).getTime()) ? saved : today;
-  if (saved && !localStorage.getItem(scope + ".first")) saveSchedule(scope, anchor, frequency);
-  if (anchor >= today) return { first: anchor, frequency, anchor };
+  const confirmed = !!saved && /^\d{4}-\d{2}-\d{2}$/.test(saved) && Number.isFinite(parseISO(saved).getTime()) && cadence === frequency;
+  const anchor = confirmed ? saved : today;
+  if (confirmed && !localStorage.getItem(scope + ".first")) saveSchedule(scope, anchor, frequency);
+  if (anchor >= today) return { first: anchor, frequency, anchor, confirmed };
   const start = parseISO(anchor);
   const now = parseISO(today);
   const step = frequency === "weekly" ? 7 : 14;
@@ -31,7 +32,7 @@ export function paySchedule(scope: string, today: string) {
   } else {
     next = addDays(start, Math.ceil(differenceInCalendarDays(now, start) / step) * step);
   }
-  return { first: format(next, "yyyy-MM-dd"), frequency, anchor };
+  return { first: format(next, "yyyy-MM-dd"), frequency, anchor, confirmed };
 }
 
 export function forecastHorizons(years: YearPlan[], year: number) {

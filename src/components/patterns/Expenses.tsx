@@ -31,7 +31,7 @@ export function Expenses({ item }: { item: Item }) {
   // A year file can already have a total before its first named expense.
   const other = Math.round((item.spent - entries.reduce((sum, e) => sum + e.amount, 0)) * 100) / 100;
   const today = format(new Date(), "yyyy-MM-dd");
-  const { first, frequency, anchor } = paySchedule("anno.pay." + (account?.sub ?? mode), today);
+  const { first, frequency, anchor, confirmed } = paySchedule("anno.pay." + (account?.sub ?? mode), today);
   const [line] = forecast([{ ...plan, items: [item] }], plan.currency ?? "USD", today, first, frequency, undefined, anchor).lines;
 
   return (
@@ -165,6 +165,7 @@ export function Expenses({ item }: { item: Item }) {
         </form>
         {line && needed > 0 && (
           <p className="text-muted-foreground">
+            {!confirmed && "Estimate using an assumed schedule. "}
             {line.count ? `Set aside ${money(line.next / 100)} on ${format(day(first), "d MMM yyyy")} (${frequency} pay).`
               : `${money(line.cents / 100)} needed before the next payday.`} Change pay dates in Money under Forecast.
           </p>

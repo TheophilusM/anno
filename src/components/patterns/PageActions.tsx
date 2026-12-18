@@ -29,16 +29,18 @@ import { cn } from "@/lib/utils";
 
 export function PageActions({
   filterLabel = "Filters",
+  initiallyOpen = false,
   search,
   children,
   className,
 }: {
   filterLabel?: string;
+  initiallyOpen?: boolean;
   search?: React.ReactNode;
   children?: React.ReactNode;
   className?: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
 
   const kids = Children.toArray(children);
   const filters = kids.filter((c) => isValidElement(c) && c.type === Filter);
