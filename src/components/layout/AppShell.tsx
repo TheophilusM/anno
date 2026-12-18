@@ -322,7 +322,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
         <PlanNavigation>
-          <main className="min-w-0 flex-1 overflow-y-auto pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0">
+          {/*
+            Room to scroll past the last card. The assistant button floats over
+            this corner, and with nothing under the final row it sat on top of
+            whatever was there - the pager's next arrow, usually, which is the
+            one control somebody at the end of a list actually wants.
+          */}
+          <main className="min-w-0 flex-1 overflow-y-auto pb-[calc(10rem+env(safe-area-inset-bottom))] lg:pb-32">
             <div className="mx-auto max-w-[1550px] space-y-3 px-3 py-4 sm:space-y-5 sm:p-6 xl:p-8">{children}</div>
           </main>
         </PlanNavigation>
