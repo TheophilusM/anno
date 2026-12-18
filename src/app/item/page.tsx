@@ -87,8 +87,8 @@ function ItemPage() {
   const from = params.get("from");
   const returnYear = Number(params.get("returnYear"));
   const origin = useReturnView(params.get("via"));
-  const back = from === "forecast" ? "/money?view=forecast" : from === "all" ? "/all" : from === "money" ? "/money" : from === "review" ? "/review" : "/";
-  const backLabel = from === "forecast" ? "Forecast" : from === "all" ? "Everything" : from === "money" ? "Money" : from === "review" ? "Review" : returnYear || year;
+  const back = from === "forecast" ? "/money?view=forecast" : from === "all" ? "/all" : from === "money" ? "/money" : from === "review" ? "/review" : from === "shared" ? "/shared" : "/";
+  const backLabel = from === "forecast" ? "Forecast" : from === "all" ? "Everything" : from === "money" ? "Money" : from === "review" ? "Review" : from === "shared" ? "Sharing" : returnYear || year;
   async function goBack() {
     if (returnYear >= 1000 && returnYear <= 9999 && Number.isInteger(returnYear) && returnYear !== year) {
       if (!await visitYear(returnYear)) return;

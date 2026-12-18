@@ -176,8 +176,62 @@ export async function listPeople(): Promise<Person[]> {
   return people;
 }
 
-export async function addPerson(email: string): Promise<Person> {
-  const cal = await ensureShareCalendar();
+type PublishedEvent = RemoteEvent & {
+  summary?: string;
+  description?: string;
+  start?: { date?: string; dateTime?: string };
+  htmlLink?: string;
+  etag: string;
+};
+
+function invitationEntry(event: PublishedEvent) {
+  const props = event.extendedProperties?.shared;
+  const copy = unpack(props)?.item;
+  const date = event.start?.date ?? event.start?.dateTime?.slice(0, 10) ?? copy?.date;
+  const year = date?.slice(0, 4);
+  return {
+    id: event.id, etag: event.etag,
+    title: event.summary || copy?.title || "Untitled event",
+    date, year: year && /^\d{4}$/.test(year) ? year : "Unknown year",
+    money: copy ? !!(copy.budget || copy.spent) : null,
+    notes: !!(event.description || copy?.note),
+    link: event.htmlLink && /^https:\/\/(calendar|www)\.google\.com\//.test(event.htmlLink)
+      ? event.htmlLink : "https://calendar.google.com/",
+  };
+}
+
+export type Invitation = { calendar: string; entries: ReturnType<typeof invitationEntry>[] };
+
+// An invitation covers the calendar itself, including copies missing from Drive.
+export async function readInvitation(): Promise<Invitation> {
+  const calendar = await ensureShareCalendar();
+  const url = new URL(`${API}/calendars/${encodeURIComponent(calendar)}/events`);
+  url.searchParams.set("showDeleted", "false");
+  url.searchParams.set("maxResults", "250");
+  url.searchParams.set("fields", "nextPageToken,items(id,etag,summary,description,start,htmlLink,extendedProperties/shared)");
+  const entries: Invitation["entries"] = [];
+  let page: string | undefined;
+  do {
+    if (page) url.searchParams.set("pageToken", page);
+    const body = await (await call(url.toString(), { cache: "no-store" })).json();
+    if (!Array.isArray(body.items)) throw new Error("Could not verify the shared calendar.");
+    for (const event of body.items as PublishedEvent[]) {
+      if (!event.id || !event.etag) throw new Error("Could not verify a shared event.");
+      entries.push(invitationEntry(event));
+    }
+    page = body.nextPageToken;
+  } while (page);
+  entries.sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "") || a.id.localeCompare(b.id));
+  return { calendar, entries };
+}
+
+export async function addPerson(email: string, reviewed: Invitation): Promise<Person> {
+  const current = await readInvitation();
+  if (current.calendar !== reviewed.calendar || current.entries.length !== reviewed.entries.length ||
+      current.entries.some((e, i) => e.id !== reviewed.entries[i]!.id || e.etag !== reviewed.entries[i]!.etag)) {
+    throw new Error("The shared calendar changed. Review it again before inviting anyone.");
+  }
+  const cal = current.calendar;
   const made = await (
     await call(`${API}/calendars/${encodeURIComponent(cal)}/acl?sendNotifications=true`, {
       method: "POST",

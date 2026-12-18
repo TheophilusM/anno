@@ -25,7 +25,8 @@ import {
   Users,
 } from "lucide-react";
 import { usePlan } from "@/lib/plan-store";
-import { heldBack } from "@/lib/share";
+import { heldBack, readInvitation, type Invitation } from "@/lib/share";
+import { PlanLink } from "@/components/layout/PlanNavigation";
 import { calendarConnected } from "@/lib/google-auth";
 import { CATEGORIES } from "@/lib/types";
 import { day, initials, money } from "@/lib/format";
@@ -42,6 +43,7 @@ import { PAGE_SIZE, Pager } from "@/components/ui/Pager";
 export default function SharingPage() {
   const {
     plan,
+    otherYears,
     year,
     mode,
     people,
@@ -66,6 +68,9 @@ export default function SharingPage() {
   const [email, setEmail] = useState("");
   const [ready, setReady] = useState(false);
   const [review, setReview] = useState<"invite" | "share" | null>(null);
+  const [invitation, setInvitation] = useState<Invitation | null>(null);
+  const [readError, setReadError] = useState("");
+  const [refresh, setRefresh] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
 
   const live = mode === "drive";
@@ -82,6 +87,24 @@ export default function SharingPage() {
   useEffect(() => {
     if (review) dialog.current?.showModal();
   }, [review]);
+
+  useEffect(() => {
+    if (review !== "invite") return;
+    let active = true;
+    readInvitation().then(result => {
+      if (active) setInvitation(result);
+    }, error => {
+      if (active) setReadError(error instanceof Error ? error.message : "Could not check the shared calendar.");
+    });
+    return () => { active = false; };
+  }, [review, refresh]);
+
+  function reviewInvitation() {
+    setInvitation(null);
+    setReadError("");
+    setRefresh(value => value + 1);
+    setReview("invite");
+  }
 
   const mine = useMemo(
     () =>
@@ -107,7 +130,8 @@ export default function SharingPage() {
   const sharedCount = plan.items.filter((i) => i.sharedEventId).length;
   const selected = plan.items.filter((i) => picked.includes(i.id));
   const sharedSelection = selected.filter((i) => i.sharedEventId);
-  const preview = review === "invite" ? plan.items.filter((i) => i.sharedEventId) : selected;
+  const originals = new Map([plan, ...otherYears].flatMap(p => p.items.flatMap(i =>
+    i.sharedEventId ? [[i.sharedEventId, { year: p.year, id: i.id }] as const] : [])));
   const owners = new Set(sharedWithMe.map((s) => s.owner)).size;
 
   const tabs: Tab[] = [
@@ -333,7 +357,7 @@ export default function SharingPage() {
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (!email.includes("@")) return;
-                  setReview("invite");
+                  reviewInvitation();
                 }}
               >
                 <div className="relative flex-1">
@@ -517,11 +541,44 @@ export default function SharingPage() {
               </p>
             </fieldset>
           )}
-          <p className="mt-4 font-semibold">
-            {review === "invite" ? `Already shared in ${year}` : `Selected in ${year}`} ({preview.length})
-          </p>
+          {review === "invite" ? (
+            <div className="mt-4 space-y-2">
+              {readError ? <p role="alert">{readError} No invitation sent.</p> : !invitation ?
+                <p role="status">Checking all years on Google Calendar...</p> : (
+                <>
+                  <p className="font-semibold">{invitation.entries.length} shared {invitation.entries.length === 1 ? "entry" : "entries"} across all years</p>
+                  <div className="max-h-[38dvh] overflow-y-auto rounded-lg bg-muted px-3">
+                    {invitation.entries.map((entry, index) => {
+                      const original = originals.get(entry.id);
+                      const past = Number(entry.year) < new Date().getFullYear();
+                      return (
+                        <div key={entry.id} className="border-b border-border py-2 last:border-0">
+                          {invitation.entries[index - 1]?.year !== entry.year &&
+                            <h3 className="mb-1 font-bold">{entry.year}{past && " / Earlier year"}</h3>}
+                          <p className="break-words font-semibold">{entry.title}</p>
+                          <p className="text-xs text-muted-foreground">{entry.date ?? "Date unknown"}
+                            {entry.money === null ? " / Check details in Calendar" : entry.money ? " / Costs visible" : " / No cost figures"}
+                            {entry.notes ? " / Notes visible" : entry.money !== null && " / No notes"}
+                          </p>
+                          <div className="mt-1 flex flex-wrap gap-x-4 text-xs font-semibold text-primary underline">
+                            <a href={entry.link} target="_blank" rel="noreferrer">View in Calendar</a>
+                            {original && <PlanLink href={`/item?id=${encodeURIComponent(original.id)}&from=shared`} sourceYear={original.year}>
+                              Review or stop sharing
+                            </PlanLink>}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <p className="text-xs text-muted-foreground">Check older entries and text such as task names and links. To withdraw a plan, open it and choose More, then Stop sharing. Manage unlinked events in Calendar.</p>
+                </>
+              )}
+              {(invitation || readError) && <Button size="sm" onClick={reviewInvitation}>Refresh preview</Button>}
+            </div>
+          ) : <>
+          <p className="mt-4 font-semibold">Selected in {year} ({selected.length})</p>
           <ul className="mt-2 max-h-[28dvh] divide-y divide-border overflow-y-auto rounded-lg bg-muted px-3">
-            {preview.map((item) => (
+            {selected.map((item) => (
               <li key={item.id} className="flex justify-between gap-3 py-2">
                 <span className="break-words">{item.title}</span>
                 <span className="shrink-0 text-muted-foreground">{item.date ? format(day(item.date), "d MMM") : "Someday"}</span>
@@ -531,21 +588,22 @@ export default function SharingPage() {
           <p className="mt-3 text-xs text-muted-foreground">
             To send later edits, share the updated items again.
           </p>
+          </>}
           <div className="mt-5 flex justify-end gap-2">
             <Button variant="ghost" onClick={() => dialog.current?.close()}>Cancel</Button>
             <Button
               variant="primary"
-              disabled={shareBusy}
+              disabled={shareBusy || (review === "invite" && !invitation)}
               onClick={async () => {
                 dialog.current?.close();
                 if (review === "invite") {
-                  if (await addPerson(email.trim())) setEmail("");
+                  if (invitation && await addPerson(email.trim(), invitation)) setEmail("");
                 } else {
                   await apply(true);
                 }
               }}
             >
-              {review === "invite" ? "Send invitation" : `Share ${preview.length}`}
+              {review === "invite" ? "Send invitation" : `Share ${selected.length}`}
             </Button>
           </div>
         </dialog>

@@ -144,6 +144,7 @@ test("a reader sees the selected fields, keeps a copy and loses access when remo
       return Response.json({ items: [event] });
     }
     if (path.endsWith("/calendarList/shared")) return Response.json({ accessRole: "owner" });
+    if (path.endsWith("/shared/events") && !init.method) return Response.json({ items: [] });
     if (path.endsWith("/shared/acl") && init.method === "POST") {
       grant = { ...JSON.parse(init.body), id: "person" };
       return Response.json(grant);
@@ -158,7 +159,7 @@ test("a reader sees the selected fields, keeps a copy and loses access when remo
     return new Response(null, { status: 204 });
   });
   const trip = seedYear(2027).items.find(i => i.kind === "trip");
-  const viewer = await owner.addPerson("reader@example.invalid");
+  const viewer = await owner.addPerson("reader@example.invalid", await owner.readInvitation());
   assert.equal(grant.role, "reader");
   assert.equal(grant.scope.value, viewer.email);
   await owner.shareItem({ ...trip, shareHides: ["money", "note"] }, 2027, null, "ZAR");

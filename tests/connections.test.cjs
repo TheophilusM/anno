@@ -44,6 +44,44 @@ function google(...responses) {
   };
 }
 
+test("invitation reads every year, unlinked events and the fields on the actual published copies", async () => {
+  const trip = load("lib/seed").seedYear(2027).items.find(i => i.kind === "trip");
+  google({ id: "full" }, { id: "hidden" });
+  await share.shareItem(trip, 2027, null);
+  await share.shareItem({ ...trip, shareHides: ["money", "note"] }, 2027, null);
+  const [full, hidden] = requests.map(r => r.body);
+  google({ items: [{ ...full, id: "full", etag: "a" }], nextPageToken: "page two" },
+    { items: [
+      { ...hidden, id: "hidden", etag: "b" },
+      { id: "old", etag: "c", start: { dateTime: "2024-12-31T20:00:00Z" }, summary: "Earlier event",
+        description: "Check this note", htmlLink: "https://example.invalid/", extendedProperties: { shared: { annoParts: "2" } } },
+    ] });
+  const { entries } = await share.readInvitation();
+  assert.equal(entries.length, 3);
+  assert.equal(entries[0].year, "2024");
+  assert.equal(entries[0].link, "https://calendar.google.com/");
+  assert.equal(entries[0].money, null);
+  assert.equal(entries[0].notes, true);
+  assert.equal(entries[1].money, true);
+  assert.equal(entries[1].notes, true);
+  assert.equal(entries[2].money, false);
+  assert.equal(entries[2].notes, false);
+  assert.equal(new URL(requests.at(-1).url).searchParams.get("pageToken"), "page two");
+});
+
+test("a changed event, different calendar or unreadable page prevents the invitation", async () => {
+  const original = { id: "plan", etag: "version-one" };
+  google({ items: [original] }, { items: [{ ...original, etag: "version-two" }] },
+    { items: [original] }, { items: [original], nextPageToken: "more" }, 503, {});
+  const reviewed = await share.readInvitation();
+  const email = "test@example.invalid";
+  await assert.rejects(share.addPerson(email, reviewed), /calendar changed/);
+  await assert.rejects(share.addPerson(email, { ...reviewed, calendar: "elsewhere" }), /calendar changed/);
+  await assert.rejects(share.addPerson(email, reviewed), /503/);
+  await assert.rejects(share.readInvitation(), /verify/);
+  assert.ok(requests.every(r => !r.method));
+});
+
 test("the two sharing reads wait on one Calendar prompt", { timeout: 2000 }, async () => {
   let prompts = 0;
   global.window = { google: { accounts: { oauth2: {

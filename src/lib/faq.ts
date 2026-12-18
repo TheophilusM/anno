@@ -237,7 +237,8 @@ export const FAQ: Section[] = [
       {
         q: "How does sharing work?",
         a: [
-          "You add a person once, by their Google address. After that each item has a share toggle - share everything and keep a few private, or share nothing and tick the few you want them to see.",
+          "An invitation gives someone read access to the whole Anno shared calendar, including past years and future additions. Review invitation checks the calendar across all years and flags costs and notes on published copies. Check task names, links and other text too.",
+          "To withdraw a plan first, choose Review or stop sharing, then More and Stop sharing. Manage unlinked entries in Calendar. Review again after changes. Anno checks the calendar once more before sending.",
           "They see your shared items inside their own Anno, alongside their own year. They are not looking at your file.",
         ],
       },
