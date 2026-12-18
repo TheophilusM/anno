@@ -16,6 +16,7 @@ import { endOfMonth, format } from "date-fns";
 import { Check, TriangleAlert, X } from "lucide-react";
 import type { Item, YearPlan } from "@/lib/types";
 import { usePlan } from "@/lib/plan-store";
+import { acrossYears } from "@/lib/year-view";
 import { forecastHorizons, forecastThrough, paySchedule } from "@/lib/forecast";
 import { compareFunding, movedTasks, whatIf, type MonthView } from "@/lib/whatif";
 import { currencySymbol, day, money, MONTHS_LONG } from "@/lib/format";
@@ -59,6 +60,7 @@ export function WhatIfDialog({
   onClose: () => void;
   onApply: (patch: Pick<Item, "date" | "end" | "budget" | "checklist">) => Promise<void>;
 }) {
+  const { otherYears: around } = usePlan();
   const dialog = useRef<HTMLDialogElement>(null);
   const [shift, setShift] = useState(false);
   const [error, setError] = useState("");
@@ -84,9 +86,12 @@ export function WhatIfDialog({
   const inYear = date >= first && date <= last;
   const amount = Number(budget) || 0;
 
+  // Plans from the years either side that run through this one, so the
+  // month counts here match the year grid's.
+  const visiting = useMemo(() => [...acrossYears(plan.year, around).keys()], [plan.year, around]);
   const result = useMemo(
-    () => (inYear ? whatIf(plan, item, date, amount) : null),
-    [plan, item, date, amount, inYear],
+    () => (inYear ? whatIf(plan, item, date, amount, visiting) : null),
+    [plan, item, date, amount, inYear, visiting],
   );
 
   const changed = !!result && (result.moved || result.costChanged);

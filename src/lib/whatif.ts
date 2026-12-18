@@ -78,12 +78,25 @@ function view(months: ReturnType<typeof monthsOf>, index: number): MonthView {
   return { month: index, count: m.active.length, planned: m.budget };
 }
 
-export function whatIf(plan: YearPlan, item: Item, date: string, budget: number): WhatIf {
+export function whatIf(
+  plan: YearPlan,
+  item: Item,
+  date: string,
+  budget: number,
+  /*
+   * Plans from the neighbouring years that run through this one. A trip
+   * starting on 31 December is in January as well, which is the rule the
+   * year grid counts by - leaving these out made What if disagree with the
+   * grid about how busy a month was, and miss a clash across New Year.
+   * They are never edited here, and their budgets stay in their own year.
+   */
+  visiting: Item[] = [],
+): WhatIf {
   const next = proposed(item, date, budget);
   const after = plan.items.map((i) => (i.id === item.id ? next : i));
 
-  const monthsBefore = monthsOf(plan.year, plan.items);
-  const monthsAfter = monthsOf(plan.year, after);
+  const monthsBefore = monthsOf(plan.year, [...plan.items, ...visiting]);
+  const monthsAfter = monthsOf(plan.year, [...after, ...visiting]);
 
   const wasIn = Number(item.date.slice(5, 7)) - 1;
   const goesTo = Number(date.slice(5, 7)) - 1;
@@ -118,7 +131,7 @@ export function whatIf(plan: YearPlan, item: Item, date: string, budget: number)
       before: plan.items.reduce((sum, i) => sum + i.budget, 0),
       after: after.reduce((sum, i) => sum + i.budget, 0),
     },
-    clashes: overlaps(next, after.filter((i) => i.id !== item.id)),
+    clashes: overlaps(next, [...after.filter((i) => i.id !== item.id), ...visiting]),
     majors: monthsAfter[goesTo]!.active.filter((i) => i.id !== item.id && i.weight === "major"),
     budgets,
   };
