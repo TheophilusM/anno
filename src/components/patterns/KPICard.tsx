@@ -16,7 +16,8 @@
  * no icon at that size are what make two fit at 375px.
  */
 
-import type { LucideIcon } from "lucide-react";
+import { useId, useState } from "react";
+import { ChevronDown, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type Variant = "primary" | "indigo" | "emerald" | "amber" | "rose" | "fuchsia";
@@ -108,8 +109,25 @@ export function KPICard({
   );
 }
 
-export function KPIRow({ children }: { children: React.ReactNode }) {
+export function KPIRow({ children, mobileSummary }: {
+  children: React.ReactNode;
+  mobileSummary?: [string, string];
+}) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  if (!mobileSummary) return <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">{children}</div>;
   return (
-    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">{children}</div>
+    <div>
+      <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}
+        className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-primary/20 bg-card px-3 py-2 text-left text-[13px] font-semibold tabular-nums sm:hidden">
+        <span className="sr-only">{open ? "Hide summary" : "Show summary"}</span>
+        <span className="min-w-0 break-words">{mobileSummary[0]}</span>
+        <span className="ml-auto min-w-0 break-words text-right text-muted-foreground">{mobileSummary[1]}</span>
+        <ChevronDown aria-hidden size={16} className={cn("shrink-0 text-primary", open && "rotate-180")} />
+      </button>
+      <div id={id} className={cn("grid-cols-2 gap-2 max-sm:mt-2 max-sm:[&>*]:py-1.5 sm:grid sm:gap-4 lg:grid-cols-4", open ? "grid" : "hidden")}>
+        {children}
+      </div>
+    </div>
   );
 }

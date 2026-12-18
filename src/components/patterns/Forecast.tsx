@@ -76,7 +76,7 @@ export function Forecast({ tabs }: { tabs: React.ReactNode }) {
   const index = Math.min(period, Math.max(0, Math.ceil(paydays.length / PAGE_SIZE) - 1));
   return (
     <>
-      <KPIRow>
+      <KPIRow mobileSummary={valid ? [`${amount(next)} next payday`, `${amount(now)} needed now`] : ["Choose a payday", `${amount(total)} to fund`]}>
         <KPICard index={0} icon={PiggyBank} title="Next payday" value={valid ? amount(next) : "-"} subtitle={valid ? label(first) : "Choose a payday"} />
         <KPICard index={1} icon={Banknote} title="Needed now" value={valid ? amount(now) : "-"} subtitle="Due before payday" />
         <KPICard index={2} icon={Wallet} title="Still to fund" value={amount(total)} subtitle={amount(lines.reduce((n, row) => n + row.unpaid, 0)) + " unpaid in " + currency} />

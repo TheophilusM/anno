@@ -204,7 +204,7 @@ function Money() {
       />
 
       {showPlans ? (
-        <KPIRow>
+        <KPIRow mobileSummary={[`${money(planned, true)} planned`, `${money(needed / 100, true)} to fund`]}>
           <KPICard index={0} title="Plans with costs" value={plans.length} subtitle={period} icon={CalendarDays} />
           <KPICard index={1} title="Planned" value={money(planned, true)} subtitle="Across these plans" icon={Wallet} />
           <KPICard index={2} title="Spent" value={money(spent, true)} subtitle="Recorded on plans" icon={Banknote} />
@@ -217,7 +217,7 @@ function Money() {
           />
         </KPIRow>
       ) : (
-        <KPIRow>
+        <KPIRow mobileSummary={[`${money(sums?.inHand, true)} left`, `${sums?.outstanding ?? 0} to settle`]}>
           <KPICard
             index={0}
             title="Coming in"
@@ -251,7 +251,9 @@ function Money() {
         </KPIRow>
       )}
 
-      <PageActions>
+      <PageActions className={showPlans
+        ? "max-sm:p-2 max-sm:[&>div:last-child]:grid max-sm:[&>div:last-child]:grid-cols-[minmax(0,1fr)_auto] max-sm:[&>div:last-child]:gap-2 max-sm:[&_label]:sr-only max-sm:[&_button]:px-2"
+        : "max-sm:p-2 max-sm:[&>div:last-child]:grid max-sm:[&>div:last-child]:grid-cols-2 max-sm:[&>div:last-child]:gap-2 max-sm:[&>div:last-child>div]:col-span-full max-sm:[&_button]:px-2"}>
         {showPlans ? (
           <>
             <Filter label="Showing" htmlFor="m-new" active={newMonth !== "year"}>
@@ -294,7 +296,7 @@ function Money() {
                 </Button>
               </>
             ) : (
-              <Button variant="primary" onClick={() => {
+              <Button variant="primary" className="max-sm:col-span-full" onClick={() => {
                 setIncomePage(Math.floor(budget!.income.length / PAGE_SIZE));
                 addIncome(budget!.id, newIncome());
               }}>

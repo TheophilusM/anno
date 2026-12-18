@@ -11,12 +11,13 @@
  * everything fits.
  */
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   Braces,
   CalendarDays,
   Download,
+  Ellipsis,
   ListChecks,
   ListTree,
   Plane,
@@ -99,6 +100,7 @@ function EverythingPage() {
   const [page, setPage] = useState(0);
   const [adding, setAdding] = useState(false);
   const [json, setJson] = useState(false);
+  const options = useRef<HTMLDialogElement>(null);
 
   const inTab = useMemo(
     () =>
@@ -175,7 +177,7 @@ function EverythingPage() {
         icon={ListTree}
       />
 
-      <KPIRow>
+      <KPIRow mobileSummary={[`${shown.length} ${shown.length === 1 ? "plan" : "plans"}`, `${money(totals.budget, true)} planned`]}>
         <KPICard index={0} title="Items" value={shown.length} subtitle={`of ${plan.items.length} in ${year}`} icon={CalendarDays} />
         <KPICard index={1} title="Planned" value={money(totals.budget, true)} subtitle={`${money(totals.spent, true)} spent`} icon={Wallet} />
         <KPICard index={2} title="Open tasks" value={totals.open} subtitle="across these items" icon={ListChecks} />
@@ -189,7 +191,7 @@ function EverythingPage() {
       </KPIRow>
 
       <PageActions
-        className="max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-2 max-sm:[&>button]:px-3 max-sm:[&>div:nth-child(n+3)]:col-span-full"
+        className="max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-2 max-sm:p-2 max-sm:[&>button]:px-3 max-sm:[&>div:first-child]:min-w-0 max-sm:[&>div:nth-child(n+3)]:col-span-full max-sm:[&>div:last-child]:flex-row max-sm:[&>div:last-child]:gap-2"
         search={
           <div className="space-y-1.5">
             <label
@@ -276,18 +278,38 @@ function EverythingPage() {
             Clear {filtersOn}
           </Button>
         )}
-        <div className="grid grid-cols-[auto_auto_1fr] gap-2 sm:flex">
-          <Button className="max-sm:px-2" onClick={download} disabled={shown.length === 0}>
+        <div className="flex gap-2 max-sm:flex-1">
+          <Button className="max-sm:hidden" onClick={download} disabled={shown.length === 0}>
             <Download size={15} /> CSV
           </Button>
-          <Button className="max-sm:px-2" onClick={() => setJson(true)}>
+          <Button className="max-sm:hidden" onClick={() => setJson(true)}>
             <Braces size={15} /> JSON
           </Button>
-          <Button className="max-sm:px-2" variant="primary" onClick={() => setAdding(true)}>
+          <Button className="max-sm:flex-1 max-sm:px-2" variant="primary" onClick={() => setAdding(true)}>
             <Plus size={15} /> Add plan
+          </Button>
+          <Button className="w-11 sm:hidden" aria-label="More options" aria-haspopup="dialog" onClick={() => {
+            options.current?.setAttribute("data-modal-open", "");
+            options.current?.showModal();
+          }}>
+            <Ellipsis size={18} />
           </Button>
         </div>
       </PageActions>
+
+      <dialog ref={options} aria-labelledby="plan-options" onClose={e => e.currentTarget.removeAttribute("data-modal-open")}
+        className="m-auto w-[min(340px,92vw)] rounded-2xl border border-border bg-card p-4 text-foreground backdrop:bg-black/50">
+        <div className="grid gap-2">
+          <h2 id="plan-options" className="mb-1 font-semibold">Plan options</h2>
+          <Button disabled={!shown.length} onClick={() => { options.current?.close(); download(); }}>
+            <Download size={16} /> Export CSV
+          </Button>
+          <Button onClick={() => { options.current?.close(); setJson(true); }}>
+            <Braces size={16} /> Import or export JSON
+          </Button>
+          <Button variant="ghost" onClick={() => options.current?.close()}>Cancel</Button>
+        </div>
+      </dialog>
 
       <TabNavigation tabs={tabs} activeTab={tab} onTabChange={setTab} />
 
