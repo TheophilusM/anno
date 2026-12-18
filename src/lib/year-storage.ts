@@ -8,6 +8,7 @@
 import * as drive from "./drive";
 import { destinationCosts, type AskAmounts } from "./currency";
 import { mergePlans, type ResolveConflict } from "./merge";
+import { cacheYear, cachedYear, cachedYears } from "./offline";
 import { expandMonthly, latest, missingIn, reconcileSeries, seriesOf } from "./repeat";
 import { seedYear } from "./seed";
 import { emptyYear, hydrate, type Item, type YearPlan } from "./types";
@@ -22,7 +23,7 @@ export type YearFile = Snapshot & { home: Home; dirty: boolean; snapshots?: Map<
 export const thisYear = new Date().getFullYear();
 export const defaultYear = thisYear + 1;
 
-function prefix(home: Home) {
+export function prefix(home: Home) {
   if (home.mode === "drive") return `anno.drive.${home.owner}`;
   return home.mode === "device" ? "anno.device" : "anno.demo";
 }
@@ -91,13 +92,21 @@ export async function openFile(home: Home, y: number, ignoreDraft = false, previ
   const draft = !ignoreDraft && readDraft(home, y);
   const snapshots = new Map<number, Snapshot>();
   let index: drive.YearIndex = new Map();
+  let offlineCopy: Snapshot | null = null;
   let incomplete = false;
   if (home.mode === "drive") {
     try {
       index = await drive.listYears(home.owner);
       years.push(...index.keys());
     } catch (error) {
-      if (!draft) throw error;
+      /*
+       * No Drive. Unsaved work still opens from its draft, and a year nobody
+       * has touched opens from the copy Drive last confirmed, which is the
+       * only thing that lets the installed app start on a train.
+       */
+      offlineCopy = draft ? null : await cachedYear(prefix(home), y);
+      if (!draft && !offlineCopy) throw error;
+      if (offlineCopy) years.push(...cachedYears(prefix(home)));
       incomplete = true;
     }
   }
@@ -108,9 +117,12 @@ export async function openFile(home: Home, y: number, ignoreDraft = false, previ
     previous.plan.year !== y && !ignoreDraft ? previous : undefined;
   async function read(year: number) {
     if (home.mode !== "drive") return readLocal(home, year);
+    // Offline the cache is the only source, and a year it does not hold is simply absent.
+    if (offlineCopy) return (await cachedYear(prefix(home), year)) ?? { plan: null, version: null };
     const cached = reuse?.plan.year === year && !reuse.dirty ? reuse : reuse?.snapshots?.get(year);
     const result = await drive.readYear(home.owner, year, index, year === y ? undefined : cached);
     if (year !== y && result.plan) snapshots.set(year, { plan: result.plan, version: result.version });
+    if (result.plan) void cacheYear(prefix(home), result.plan, result.version);
     return result;
   }
 
@@ -281,6 +293,8 @@ export async function saveFile(file: YearFile, onMerged?: (plan: YearPlan) => vo
       onMerged?.(pending);
     }
     file.base = written;
+    // What Drive now holds, kept for the next start with no network.
+    void cacheYear(prefix(file.home), written, file.version);
     if (file.plan === written) {
       file.dirty = false;
       // The draft belongs to the submitted edit, even if the remote timestamp won.
