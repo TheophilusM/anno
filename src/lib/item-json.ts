@@ -101,8 +101,8 @@ export function toExport(item: Item): ItemExport {
   };
 }
 
-export function exportText(items: Item[], currency = "USD"): string {
-  const rows = items.map(item => ({ ...toExport(item), currency }));
+export function exportText(items: Item[], currency = "USD", sources?: ReadonlyMap<Item, { currency: string }>): string {
+  const rows = items.map(item => ({ ...toExport(item), currency: sources?.get(item)?.currency ?? currency }));
   const payload = rows.length === 1 ? rows[0] : rows;
   return JSON.stringify(payload, null, 2);
 }

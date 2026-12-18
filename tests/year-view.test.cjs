@@ -7,8 +7,60 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const load = require("./load.cjs");
-const { acrossYears, monthsOf, planCosts, upcoming, nextTasks, someday } = load("lib/year-view");
+const { acrossYears, monthEntries, monthsOf, planCosts, upcoming, nextTasks, someday } = load("lib/year-view");
 const { seedYear } = load("lib/seed");
+
+test("January shows February's preparation without pulling in its spending or payment", () => {
+  const year = seedYear(2027);
+  const trip = year.items.find(i => i.kind === "trip");
+  const january = monthEntries(year, [], 0);
+  assert.equal(january.items.length, 4);
+  const row = january.entries.get(trip);
+  assert.equal(row.activity, null);
+  assert.equal(row.payment, null);
+  assert.deepEqual(row.tasks, [{ due: "2027-01-25", text: "Choose accommodation" }]);
+  assert.equal(planCosts(january.items, january.key).budget, 1900);
+  const february = monthEntries(year, [], 1);
+  assert.equal(february.items.filter(i => i === trip).length, 1);
+  assert.equal(february.entries.get(trip).activity, "Starts");
+  assert.equal(february.entries.get(trip).payment, "2027-02-27");
+  assert.equal(february.entries.get(trip).tasks.length, 1);
+  assert.equal(monthEntries(year, [], 2).entries.get(trip).activity, "Ongoing");
+});
+
+test("a month keeps each original year and currency even when plan ids match", () => {
+  const { exportText } = load("lib/item-json");
+  const sample = seedYear(2027).items[0];
+  const local = { ...sample, date: "2027-01-05", checklist: [] };
+  const prior = { ...local, date: "2026-12-28", end: "2027-01-03", settled: true };
+  const next = { ...local, date: "2028-01-04", paymentDue: "2027-01-29", checklist: [
+    { text: "Book", due: "2027-01-08", done: false },
+    { text: "Call", due: "2027-01-04", done: false },
+    { text: "Paid", due: "2027-01-01", done: true },
+  ] };
+  const plan = { year: 2027, items: [local] };
+  const others = [{ year: 2026, items: [prior], currency: "EUR" }, { year: 2028, items: [next], currency: "ZAR" }];
+  const { items, entries, key } = monthEntries(plan, others, 0);
+  assert.deepEqual(items, [prior, next, local]);
+  assert.equal(entries.get(prior).source, 2026);
+  assert.equal(entries.get(next).source, 2028);
+  assert.deepEqual(entries.get(next).tasks.map(t => t.text), ["Call", "Book"]);
+  assert.equal(entries.get(next).payment, "2027-01-29");
+  assert.deepEqual(planCosts(items, key), planCosts([local]));
+  assert.deepEqual(JSON.parse(exportText(items, "USD", entries)).map(i => i.currency), ["EUR", "ZAR", "USD"]);
+  next.completedAt = "2027-01-13";
+  assert.equal(monthEntries(plan, others, 0).entries.get(next).tasks.length, 0);
+  next.settled = true;
+  assert.equal(monthEntries(plan, others, 0).entries.has(next), false);
+});
+
+test("deadlines are visible in a month with no active plans", () => {
+  const bill = { date: "", paymentDue: "2027-06-04", budget: 40, spent: 0, checklist: [] };
+  const june = monthEntries({ year: 2027, items: [bill] }, [], 5);
+  assert.deepEqual(june.items, [bill]);
+  assert.equal(june.entries.get(bill).payment, bill.paymentDue);
+  assert.equal(planCosts(june.items, june.key).budget, 0);
+});
 
 test("filtered monthly costs agree with Money and the year, including spending", () => {
   const { items } = seedYear(2027);

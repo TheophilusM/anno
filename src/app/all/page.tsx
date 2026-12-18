@@ -28,7 +28,7 @@ import {
 } from "lucide-react";
 import { useViewState } from "@/components/layout/PlanNavigation";
 import { usePlan } from "@/lib/plan-store";
-import { planCosts } from "@/lib/year-view";
+import { monthEntries, planCosts, type MonthEntry } from "@/lib/year-view";
 import {
   CATEGORIES,
   CATEGORY_KEYS,
@@ -58,15 +58,19 @@ const TAB_FILTER: Record<string, (i: Item) => boolean> = {
   open: (i) => !i.completedAt && i.checklist.some((c) => !c.done),
 };
 
-function toCsv(items: Item[]): string {
+function toCsv(items: Item[], entries?: Map<Item, MonthEntry>): string {
   const head = ["Date", "Ends", "Kind", "Category", "Size", "Title", "Where", "Budget", "Spent", "People", "Done", "Total", "Notes"];
+  if (entries) head.push("Source year", "Currency", "Activity", "Tasks due", "Payment due");
   const rows = items.map((i) => {
     const p = progress(i);
+    const entry = entries?.get(i);
     return [
       i.date, i.end ?? "", KINDS[i.kind].label, CATEGORIES[i.category].label,
       WEIGHTS[i.weight].label, i.title, i.where ?? "",
       String(i.budget), String(i.spent), i.people.join("; "),
       String(p?.done ?? 0), String(p?.total ?? 0), i.note.replace(/\s+/g, " "),
+      ...(entry ? [String(entry.source), entry.currency, entry.activity ?? "",
+        entry.tasks.map(t => t.due + " " + t.text).join("; "), entry.payment ?? ""] : []),
     ];
   });
   return [head, ...rows]
@@ -83,7 +87,7 @@ export default function EverythingPageOuter() {
 }
 
 function EverythingPage() {
-  const { plan, year } = usePlan();
+  const { plan, year, otherYears, incomplete } = usePlan();
   const params = useSearchParams();
   const [tab, setTab] = useViewState("tab", "all");
   /*
@@ -104,20 +108,15 @@ function EverythingPage() {
   const [json, setJson] = useState(false);
   const options = useRef<HTMLDialogElement>(null);
 
-  const inTab = useMemo(
-    () =>
-      [...plan.items]
-        .filter(TAB_FILTER[tab] ?? TAB_FILTER.all!)
-        // Undated last: someday is not the first thing in January.
-        .sort((a, b) => Number(!a.date) - Number(!b.date) || a.date.localeCompare(b.date)),
-    [plan.items, tab],
-  );
-
-  const monthKey = month === "all" ? undefined : `${year}-${String(Number(month) + 1).padStart(2, "0")}`;
+  const selected = useMemo(() => month === "all" ? null : monthEntries(plan, otherYears, Number(month)),
+    [plan, otherYears, month]);
+  const monthKey = selected?.key;
+  const items = useMemo(() => selected?.items ?? [...plan.items]
+    .sort((a, b) => Number(!a.date) - Number(!b.date) || a.date.localeCompare(b.date)), [selected, plan.items]);
   const shown = useMemo(
     () =>
-      inTab.filter((i) => {
-        if (monthKey && (!i.date || i.date.slice(0, 7) > monthKey || (i.end ?? i.date).slice(0, 7) < monthKey)) return false;
+      items.filter((i) => {
+        if (!TAB_FILTER[tab]!(i)) return false;
         if (kind !== "all" && i.kind !== kind) return false;
         if (category !== "all" && i.category !== category) return false;
         if (weight !== "all" && i.weight !== weight) return false;
@@ -125,7 +124,7 @@ function EverythingPage() {
         const hay = `${i.title} ${i.where ?? ""} ${i.note} ${i.people.join(" ")} ${i.checklist.map((c) => c.text).join(" ")}`;
         return hay.toLowerCase().includes(query.toLowerCase());
       }),
-    [inTab, monthKey, kind, category, weight, query],
+    [items, tab, kind, category, weight, query],
   );
 
   const filter = JSON.stringify([tab, query, month, kind, category, weight]);
@@ -136,19 +135,22 @@ function EverythingPage() {
   }, [filter]);
 
   const totals = useMemo(() => {
-    const { budget, spent } = planCosts(shown, monthKey);
-    const open = shown.filter((i) => !i.completedAt).reduce((s, i) => s + i.checklist.filter((c) => !c.done).length, 0);
+    const local = selected ? shown.filter(i => selected.entries.get(i)!.source === year) : shown;
+    const { budget, spent } = planCosts(local, monthKey);
+    const open = selected ? shown.reduce((n, i) => n + selected.entries.get(i)!.tasks.length, 0)
+      : shown.filter((i) => !i.completedAt).reduce((s, i) => s + i.checklist.filter((c) => !c.done).length, 0);
+    const payments = shown.filter(i => selected?.entries.get(i)?.payment).length;
     const away = shown.filter((i) => i.kind === "trip").reduce((s, i) => s + nights(i), 0);
     const heads = new Set(shown.flatMap((i) => i.people)).size;
-    return { budget, spent, open, away, heads };
-  }, [shown, monthKey]);
+    return { budget, spent, open, payments, away, heads };
+  }, [shown, monthKey, selected, year]);
 
   const tabs: Tab[] = [
-    { id: "all", label: "Everything", icon: ListTree, count: plan.items.length },
-    { id: "money", label: "Money", icon: Wallet, count: plan.items.filter(TAB_FILTER.money!).length },
-    { id: "travel", label: "Travel", icon: Plane, count: plan.items.filter(TAB_FILTER.travel!).length },
-    { id: "people", label: "With people", icon: Users, count: plan.items.filter(TAB_FILTER.people!).length },
-    { id: "open", label: "Outstanding", icon: ListChecks, count: plan.items.filter(TAB_FILTER.open!).length },
+    { id: "all", label: "Everything", icon: ListTree, count: items.length },
+    { id: "money", label: "Money", icon: Wallet, count: items.filter(TAB_FILTER.money!).length },
+    { id: "travel", label: "Travel", icon: Plane, count: items.filter(TAB_FILTER.travel!).length },
+    { id: "people", label: "With people", icon: Users, count: items.filter(TAB_FILTER.people!).length },
+    { id: "open", label: "Outstanding", icon: ListChecks, count: items.filter(TAB_FILTER.open!).length },
   ];
 
   const filtersOn =
@@ -161,7 +163,7 @@ function EverythingPage() {
   const paged = shown.slice(offset * PAGE_SIZE, (offset + 1) * PAGE_SIZE);
 
   function download() {
-    const blob = new Blob([toCsv(shown)], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob([toCsv(shown, selected?.entries)], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -178,16 +180,16 @@ function EverythingPage() {
       />
 
       <KPIRow mobileSummary={[`${shown.length} ${shown.length === 1 ? "plan" : "plans"}`, `${money(totals.budget, true)} planned`]}>
-        <KPICard index={0} title="Items" value={shown.length} subtitle={`of ${plan.items.length} in ${year}`} icon={CalendarDays} />
+        <KPICard index={0} title="Items" value={shown.length} subtitle={`of ${items.length} in ${selected ? MONTHS_LONG[Number(month)] : year}`} icon={CalendarDays} />
         <KPICard index={1} title="Planned" value={money(totals.budget, true)} subtitle={`${money(totals.spent, true)} spent`} icon={Wallet} />
-        <KPICard index={2} title="Open tasks" value={totals.open} subtitle="across these items" icon={ListChecks} />
-        <KPICard
+        <KPICard index={2} title={selected ? "Tasks due" : "Open tasks"} value={totals.open} subtitle={selected ? "with deadlines this month" : "across these items"} icon={ListChecks} />
+        {selected ? <KPICard index={3} title="Payments due" value={totals.payments} subtitle="unpaid this month" icon={Wallet} /> : <KPICard
           index={3}
           title={tab === "travel" ? "Nights away" : "People"}
           value={tab === "travel" ? totals.away : totals.heads}
           subtitle={tab === "travel" ? "booked in these trips" : "named across these items"}
           icon={tab === "travel" ? Plane : Users}
-        />
+        />}
       </KPIRow>
 
       <PageActions
@@ -313,31 +315,32 @@ function EverythingPage() {
 
       <TabNavigation tabs={tabs} activeTab={tab} onTabChange={setTab} />
 
+      {selected && incomplete && <p role="alert" className="text-sm">Some years could not be loaded. This month may be missing plans or deadlines.</p>}
       {monthKey && (
         <p className="text-[13px] text-muted-foreground">
-          Totals count plans starting in {MONTHS_LONG[Number(month)]}. Each row shows the full plan budget.
+          Costs count once, when a plan starts. Each row shows its full budget.
         </p>
       )}
       <Card>
         {paged.length ? (
           <>
             <div className="lg:hidden">
-              {paged.map((item) => <ItemRow key={item.id} item={item} />)}
+              {paged.map((item) => <ItemRow key={(selected?.entries.get(item)?.source ?? year) + ":" + item.id} item={item} entry={selected?.entries.get(item)} />)}
             </div>
             <div className="hidden lg:block">
-              <ItemTable items={paged} />
+              <ItemTable items={paged} entries={selected?.entries} />
             </div>
           </>
         ) : (
           <EmptyState
             title="Nothing in this view"
             body={
-              plan.items.length
+              items.length
                 ? "Clear the filters, or try another tab."
                 : "Add the first thing you already know is happening."
             }
             action={
-              plan.items.length ? undefined : (
+              items.length ? undefined : (
                 <Button variant="primary" onClick={() => setAdding(true)}>
                   <Plus size={15} /> Add the first thing
                 </Button>
@@ -348,8 +351,8 @@ function EverythingPage() {
         <Pager page={offset} total={shown.length} onPage={setPage} noun="items" />
       </Card>
 
-      <ItemDialog open={adding} editing={null} onClose={() => setAdding(false)} />
-      <JsonDialog open={json} subjects={shown} startOn="export" onClose={() => setJson(false)} />
+      <ItemDialog open={adding} editing={null} initialDate={monthKey && monthKey + "-01"} onClose={() => setAdding(false)} />
+      <JsonDialog open={json} subjects={shown} sources={selected?.entries} startOn="export" onClose={() => setJson(false)} />
     </>
   );
 }

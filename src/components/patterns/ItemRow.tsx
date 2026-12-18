@@ -15,6 +15,9 @@ import { Repeat as RepeatIcon } from "lucide-react";
 import { KIND_COLOR } from "@/lib/colors";
 import { day, money, progress, whenLabel, itemStatus } from "@/lib/format";
 import { StatusPill } from "@/components/ui/StatusPill";
+import { unpaid } from "@/lib/payment";
+import type { MonthEntry } from "@/lib/year-view";
+import { usePlan } from "@/lib/plan-store";
 
 export function KindChip({ kind }: { kind: Item["kind"] }) {
   const hex = KIND_COLOR[kind]!;
@@ -49,13 +52,32 @@ export function WeightMark({ weight }: { weight: Item["weight"] }) {
   );
 }
 
-export function ItemRow({ item }: { item: Item }) {
+function MonthDetails({ item, entry }: { item: Item; entry: MonthEntry }) {
+  const { year } = usePlan();
+  return (
+    <span className="mt-1.5 block space-y-1 break-words text-xs">
+      <span className="block font-semibold text-muted-foreground">
+        {entry.activity === "Starts" ? "Starts this month" : entry.activity ?? "Deadline only"}
+        {entry.source !== year && ` / Open in ${entry.source}`}
+      </span>
+      {entry.tasks.map(({ due, text }, index) => (
+        <span key={index} className="block">{format(day(due), "d MMM")} - {text}</span>
+      ))}
+      {entry.payment && <span className="block font-semibold text-primary">
+        {money(unpaid(item) / 100, true, entry.currency)} {entry.currency} due {format(day(entry.payment), "d MMM")}
+      </span>}
+    </span>
+  );
+}
+
+export function ItemRow({ item, entry }: { item: Item; entry?: MonthEntry }) {
   const start = item.date ? day(item.date) : null;
   const p = progress(item);
   const hex = KIND_COLOR[item.kind]!;
 
   return (
     <PlanLink
+      sourceYear={entry?.source}
       href={`/item?id=${encodeURIComponent(item.id)}&from=all`}
       className="flex items-start gap-3.5 border-b border-primary/5 px-4 py-3.5 transition-colors last:border-b-0 hover:bg-muted sm:px-5"
     >
@@ -72,7 +94,7 @@ export function ItemRow({ item }: { item: Item }) {
       </div>
 
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[14px] font-semibold tracking-tight text-foreground">
+        <div className="break-words text-[14px] font-semibold tracking-tight text-foreground">
           {item.title}
         </div>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[12px] text-muted-foreground">
@@ -97,11 +119,12 @@ export function ItemRow({ item }: { item: Item }) {
           )}
           {item.people.length > 0 && <span className="hidden sm:inline">{item.people.join(", ")}</span>}
         </div>
+        {entry && <MonthDetails item={item} entry={entry} />}
       </div>
 
       <div className="shrink-0 text-right">
         <div className="text-[13px] font-bold tabular-nums text-foreground">
-          {money(item.budget)}
+          {money(item.budget, false, entry?.currency)}
         </div>
         <div className="mt-1.5 hidden sm:block">
           <StatusPill status={itemStatus(item)} />
@@ -138,13 +161,13 @@ export function EmptyState({
  * the width empty and the eye cannot run down a single field to compare.
  * Both render the same list; the page picks one by width.
  */
-export function ItemTable({ items }: { items: Item[] }) {
+export function ItemTable({ items, entries }: { items: Item[]; entries?: Map<Item, MonthEntry> }) {
   const head = "px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground";
   return (
     <table className="w-full border-collapse text-[13px]">
       <thead>
         <tr className="border-b border-border">
-          <th scope="col" className={head}>Date</th>
+          <th scope="col" className={head}>{entries ? "Plan date" : "Date"}</th>
           <th scope="col" className={head}>Plan</th>
           <th scope="col" className={head}>Kind</th>
           <th scope="col" className={head}>Category</th>
@@ -155,10 +178,11 @@ export function ItemTable({ items }: { items: Item[] }) {
       </thead>
       <tbody>
         {items.map((item) => {
+          const entry = entries?.get(item);
           const start = item.date ? day(item.date) : null;
           const p = progress(item);
           return (
-            <tr key={item.id} className="border-b border-primary/5 transition-colors last:border-b-0 hover:bg-muted">
+            <tr key={entry ? entry.source + ":" + item.id : item.id} className="border-b border-primary/5 transition-colors last:border-b-0 hover:bg-muted">
               <td className="whitespace-nowrap px-4 py-3 tabular-nums text-muted-foreground">
                 {start ? format(start, "d MMM") : "TBD"}
                 {(item.end || item.time) && (
@@ -167,10 +191,12 @@ export function ItemTable({ items }: { items: Item[] }) {
               </td>
               <td className="px-4 py-3">
                 <PlanLink
+                  sourceYear={entry?.source}
                   href={`/item?id=${encodeURIComponent(item.id)}&from=all`}
                   className="font-semibold tracking-tight text-foreground hover:text-primary"
                 >
                   {item.title}
+                  {entry && <MonthDetails item={item} entry={entry} />}
                 </PlanLink>
                 <span className="block text-[12px] text-muted-foreground">
                   {[item.where, item.people.join(", "), p ? `${p.done} of ${p.total} done` : ""]
@@ -189,7 +215,7 @@ export function ItemTable({ items }: { items: Item[] }) {
               </td>
               <td className="px-4 py-3 text-muted-foreground">{CATEGORIES[item.category].label}</td>
               <td className="px-4 py-3"><WeightMark weight={item.weight} /></td>
-              <td className="px-4 py-3 text-right font-bold tabular-nums text-foreground">{money(item.budget)}</td>
+              <td className="px-4 py-3 text-right font-bold tabular-nums text-foreground">{money(item.budget, false, entry?.currency)}</td>
               <td className="px-4 py-3 text-right"><StatusPill status={itemStatus(item)} /></td>
             </tr>
           );

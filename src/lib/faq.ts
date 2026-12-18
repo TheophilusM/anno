@@ -117,7 +117,7 @@ export const FAQ: Section[] = [
         a: [
           "The year is your home screen. Pick a month to see what you have planned. A trip from 27 February to 6 March appears in both months. Its cost counts once, in February.",
           "A trip crossing New Year shows in both years. Preparation appears in the month it is due, even for a plan next year. Open the linked original to make changes.",
-          "Everything puts the same plans in a list. Search for a name, place or note, or filter the list to find a trip, a bill or a plan with work left to do.",
+          "Open a month in Everything to see plans starting or continuing, tasks with deadlines and unpaid amounts due. A plan appears once even if it has several deadlines. Costs and spending count in its starting month. Open a linked plan in its original year, then go back to the same filters, page and scroll position in this tab.",
         ],
       },
       {

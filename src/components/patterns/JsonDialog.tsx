@@ -68,12 +68,14 @@ export function JsonDialog({
   open,
   onClose,
   subjects,
+  sources,
   startOn = "export",
 }: {
   open: boolean;
   onClose: () => void;
   /** What the Export tab shows. Empty means import only. */
   subjects: Item[];
+  sources?: ReadonlyMap<Item, { currency: string }>;
   startOn?: Mode;
 }) {
   const { plan, year, importItems } = usePlan();
@@ -108,8 +110,8 @@ export function JsonDialog({
   }, [open, onClose, applying]);
 
   const outgoing = useMemo(
-    () => (subjects.length ? exportText(subjects, plan.currency) : ""),
-    [subjects, plan.currency],
+    () => (subjects.length ? exportText(subjects, plan.currency, sources) : ""),
+    [subjects, plan.currency, sources],
   );
 
   const parsed = useMemo(() => (text.trim() ? parseImport(text, year, plan.items) : null), [text, year, plan.items]);

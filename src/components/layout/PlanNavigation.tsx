@@ -100,10 +100,10 @@ export function useReturnView(via: string | null) {
   return via ? visits.get(via) : undefined;
 }
 
-export function PlanLink({ href, children, ...props }: React.ComponentPropsWithoutRef<"a"> & { href: string }) {
+export function PlanLink({ href, sourceYear, children, ...props }: React.ComponentPropsWithoutRef<"a"> & { href: string; sourceYear?: number }) {
   const open = useOpenPlan();
   return <Link {...props} href={href} onNavigate={event => {
     event.preventDefault();
-    void open(href);
+    void open(href, sourceYear);
   }}>{children}</Link>;
 }

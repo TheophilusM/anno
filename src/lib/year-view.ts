@@ -66,6 +66,48 @@ export function monthsOf(year: number, plans: Item[]) {
   });
 }
 
+export type MonthEntry = {
+  source: number;
+  currency: string;
+  activity: "Starts" | "Ongoing" | null;
+  tasks: { due: string; text: string }[];
+  payment: string | null;
+  first: string;
+};
+
+export function monthEntries(plan: YearPlan, others: YearPlan[], index: number) {
+  const sources = acrossYears(plan.year, others);
+  const currencies = new Map([plan, ...others].map(p => [p.year, p.currency ?? "USD"]));
+  const month = monthsOf(plan.year, [...plan.items, ...sources.keys()])[index]!;
+  // Copies in different year files can have the same id.
+  const entries = new Map<Item, MonthEntry>();
+  function entry(item: Item, date: string) {
+    const existing = entries.get(item);
+    if (existing) {
+      if (date < existing.first) existing.first = date;
+      return existing;
+    }
+    const source = sources.get(item) ?? plan.year;
+    const row: MonthEntry = {
+      source, currency: currencies.get(source)!, activity: null, tasks: [], payment: null, first: date,
+    };
+    entries.set(item, row);
+    return row;
+  }
+  for (const item of month.active) {
+    entry(item, item.date).activity = item.date.startsWith(month.key) ? "Starts" : "Ongoing";
+  }
+  for (const { item, due, task } of month.preparation) {
+    entry(item, due).tasks.push({ due, text: task.text });
+  }
+  for (const item of month.payments) {
+    const date = paymentDate(item);
+    entry(item, date).payment = date;
+  }
+  const items = [...entries.keys()].sort((a, b) => entries.get(a)!.first.localeCompare(entries.get(b)!.first));
+  return { key: month.key, entries, items };
+}
+
 export function upcoming(plans: Item[], today: string) {
   return plans
     .filter((i) => !i.completedAt && !isSomeday(i) && (i.end ?? i.date) >= today)
