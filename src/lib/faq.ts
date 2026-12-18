@@ -211,7 +211,7 @@ export const FAQ: Section[] = [
         q: "Does it work offline?",
         a: [
           "Device plans and the sample year can be edited offline while Anno is open. Reopening the app offline depends on what your browser has cached.",
-          "For an open Drive year, Anno tries to keep unsaved edits in this browser and retry when you reconnect. Opening another Drive file, using Calendar and asking Gemini need a connection.",
+          "Anno can reopen a recent Drive year on this device from an encrypted copy up to seven days old. Unsaved drafts take priority. When you reconnect, Anno retries the save and refreshes incomplete years. If a conflict needs your decision, resolve it before refreshing. Calendar, Gemini and years without a local copy need a connection.",
         ],
       },
       {

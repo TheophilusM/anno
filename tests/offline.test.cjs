@@ -83,6 +83,13 @@ test("a cached year comes back the way it went in", async () => {
   assert.equal(back.plan.items[0].title, "Cape Town");
 });
 
+test("signing out while the device key is busy cannot recreate the cache", async () => {
+  const writing = offline_.cacheYear(PREFIX, year(2027), "file:7");
+  offline_.forgetCache(PREFIX);
+  await writing;
+  assert.deepEqual(offline_.cachedYears(PREFIX), []);
+});
+
 test("what sits in storage is sealed, not the plan in the clear", async () => {
   await offline_.cacheYear(PREFIX, year(2027, [{ id: "a", title: "Cape Town" }]), "file:7");
   const raw = globalThis.localStorage.getItem(`${PREFIX}.2027.cache`);

@@ -335,14 +335,6 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     }, label, group);
   }, [commit, currentFile]);
 
-  useEffect(() => {
-    const retry = () => {
-      if (active.current?.home.mode === "drive") void saveNow();
-    };
-    window.addEventListener("online", retry);
-    return () => window.removeEventListener("online", retry);
-  }, [saveNow]);
-
   const show = useCallback(({ file, years, others, incomplete, deferred }: Awaited<ReturnType<typeof openFile>>) => {
     const y = file.plan.year;
     rememberYear(file.home, y);
@@ -442,8 +434,12 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
    * tab's would; with nothing pending, take the real copy instead.
    */
   useEffect(() => {
-    if (!incomplete || mode !== "drive") return;
-    const back = () => void (active.current?.dirty ? saveNow() : refresh());
+    if (mode !== "drive") return;
+    const back = async () => {
+      const file = active.current;
+      if (!file || (file.dirty && !await saveNow())) return;
+      if (incomplete && active.current === file && !file.dirty) await refresh();
+    };
     window.addEventListener("online", back);
     return () => window.removeEventListener("online", back);
   }, [incomplete, mode, refresh, saveNow]);
@@ -541,9 +537,11 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
      * It goes up as incomplete, which is what it is, and the real copy
      * replaces it below.
      */
+    let displayed: YearPlan | undefined;
     if (fast) {
       const quick = await openCached(home, selected).catch(() => null);
       if (quick && request === opening.current) {
+        displayed = quick.file.plan;
         show(quick);
         setAccount(profile);
         setMode(home.mode);
@@ -557,7 +555,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
      * edit is the newer thing, so it stays, and the save that follows
      * reconciles it the same way a second tab's would.
      */
-    if (fast && active.current?.dirty) return;
+    if (displayed && active.current?.plan !== displayed) return;
     if (home.mode === "drive") localStorage.removeItem(LOCAL_MODE);
     else localStorage.setItem(LOCAL_MODE, home.mode === "local" ? "1" : "device");
     show(target);

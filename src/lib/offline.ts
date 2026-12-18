@@ -40,14 +40,22 @@ export function cachedYears(prefix: string): number[] {
   return [...new Set(years)].sort((a, b) => a - b);
 }
 
-/** Put the saved state of a year aside. Never throws: a cache miss costs less than a failed save. */
+// A slower seal must not replace a newer revision or recreate a signed-out cache.
+const pending = new Map<string, symbol>();
+
 export async function cacheYear(prefix: string, plan: YearPlan, version: string | null): Promise<void> {
   if (!cryptoAvailable()) return;
+  const slot = key(prefix, plan.year);
+  const token = Symbol();
+  pending.set(slot, token);
   try {
     const body: Cached = { plan, version, savedAt: Date.now() };
-    localStorage.setItem(key(prefix, plan.year), JSON.stringify(await seal(JSON.stringify(body))));
+    const sealed = await seal(JSON.stringify(body));
+    if (pending.get(slot) === token) localStorage.setItem(slot, JSON.stringify(sealed));
   } catch {
     /* A full or refused localStorage simply means no offline copy of this year. */
+  } finally {
+    if (pending.get(slot) === token) pending.delete(slot);
   }
 }
 
@@ -79,6 +87,9 @@ export async function cachedYear(prefix: string, year: number): Promise<{ plan: 
 }
 
 export function forgetCache(prefix: string): void {
+  for (const slot of pending.keys()) {
+    if (slot.startsWith(prefix + ".")) pending.delete(slot);
+  }
   for (const year of cachedYears(prefix)) {
     try {
       localStorage.removeItem(key(prefix, year));

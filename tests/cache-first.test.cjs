@@ -69,6 +69,67 @@ test("with nothing cached there is nothing to show first", async () => {
   assert.equal(await storage_.openCached(anna, 2027), null);
 });
 
+test("offline restart keeps a draft ahead of the saved copy and restores the surrounding years", async () => {
+  const store = load("lib/year-storage", { "./drive": { listYears: async () => { throw new Error("Drive unavailable"); } } });
+  const base = year(2027, [{ id: "trip", title: "Old title", date: "2027-01-02" }]);
+  await offline_.cacheYear(PREFIX, base, "file:7");
+  await offline_.cacheYear(PREFIX, year(2026), "previous:2");
+  const draft = year(2027, [{ ...base.items[0], title: "Changed on the train" }]);
+  store.keepDraft({ home: anna, plan: draft, base, version: "file:7" });
+  store.keepDraft({ home: anna, plan: year(2028), version: null });
+  assert.equal(await store.openCached(anna, 2027), null);
+  await assert.rejects(store.openFile(anna, 2027, true), /Drive unavailable/);
+  const result = await store.openFile(anna, 2027);
+  assert.equal(result.file.plan.items[0].title, "Changed on the train");
+  assert.equal(result.file.base.items[0].title, "Old title");
+  assert.equal(result.file.dirty, true);
+  assert.equal(result.incomplete, true);
+  assert.deepEqual(result.others.map(p => p.year), [2026, 2028]);
+});
+
+test("an offline edit merges on reconnect and leaves no draft after a fresh read", async () => {
+  const { seedYear } = load("lib/seed");
+  const plan = seedYear(2027);
+  const trip = plan.items.find(i => i.kind === "trip");
+  plan.items = [trip];
+  await offline_.cacheYear(PREFIX, plan, "file:1");
+  let online = false;
+  let remote = { ...plan, items: [{ ...trip, note: "Other device" }] };
+  let version = "file:2";
+  class YearConflict extends Error {}
+  const drive = {
+    YearConflict,
+    listYears: async () => {
+      if (!online) throw new Error("Offline");
+      return new Map([[2027, []]]);
+    },
+    readYear: async () => ({ plan: remote, version }),
+    readCurrent: async () => ({ plan: remote, version }),
+    writeYear: async (owner, next, expected) => {
+      if (!online) throw new Error("Offline");
+      if (expected !== version) throw new YearConflict();
+      remote = next;
+      version = "file:3";
+      return version;
+    },
+  };
+  const store = load("lib/year-storage", { "./drive": drive });
+  const { file } = await store.openFile(anna, 2027);
+  file.plan = { ...file.plan, items: [{ ...file.plan.items[0], setAside: 90 }] };
+  file.dirty = true;
+  store.keepDraft(file);
+  await assert.rejects(store.saveFile(file), /Offline/);
+  const reopened = (await store.openFile(anna, 2027)).file;
+  online = true;
+  await store.saveFile(reopened);
+  const refreshed = await store.openFile(anna, 2027);
+  assert.equal(refreshed.file.plan.items[0].note, "Other device");
+  assert.equal(refreshed.file.plan.items[0].setAside, 90);
+  assert.equal(refreshed.file.dirty, false);
+  assert.equal(refreshed.incomplete, false);
+  assert.equal(localStorage.getItem(PREFIX + ".2027.draft"), null);
+});
+
 test("a cached year opens in the shape openFile returns", async () => {
   await offline_.cacheYear(PREFIX, year(2027, [{ id: "a", title: "Cape Town" }]), "file:7");
   const opened = await storage_.openCached(anna, 2027);

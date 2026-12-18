@@ -94,20 +94,23 @@ export function clearDraft(file: YearFile) {
  * Drive has not confirmed it, and every panel that reports on incomplete
  * data already knows what to do with that.
  */
-export async function openCached(home: Home, y: number) {
+export async function openCached(home: Home, y: number, offline = false) {
   if (home.mode !== "drive") return null;
   const p = prefix(home);
-  const copy = await cachedYear(p, y);
-  if (!copy?.plan) return null;
-  const years = [...new Set([...cachedYears(p), y])].sort((a, b) => a - b);
+  const draft = readDraft(home, y);
+  // Opening a saved copy over a draft would let the first edit replace unsaved work.
+  if (draft && !offline) return null;
+  const copy = draft ?? await cachedYear(p, y);
+  if (copy?.plan.year !== y) return null;
+  const years = [...new Set([...cachedYears(p), ...storedYears(home), y])].sort((a, b) => a - b);
   const others: YearPlan[] = [];
   for (const other of years) {
     if (other === y) continue;
-    const found = await cachedYear(p, other);
-    if (found?.plan) others.push(hydrate(found.plan));
+    const found = readDraft(home, other) ?? await cachedYear(p, other);
+    if (found?.plan.year === other) others.push(hydrate(found.plan));
   }
   const plan = hydrate(copy.plan);
-  const file: YearFile = { home, plan, base: plan, version: copy.version, dirty: false, snapshots: new Map() };
+  const file: YearFile = { home, plan, base: draft ? draft.base : plan, version: copy.version, dirty: !!draft, snapshots: new Map() };
   return { file, years, others, incomplete: true, deferred: false };
 }
 
@@ -116,7 +119,6 @@ export async function openFile(home: Home, y: number, ignoreDraft = false, previ
   const draft = !ignoreDraft && readDraft(home, y);
   const snapshots = new Map<number, Snapshot>();
   let index: drive.YearIndex = new Map();
-  let offlineCopy: Snapshot | null = null;
   let incomplete = false;
   if (home.mode === "drive") {
     try {
@@ -128,10 +130,11 @@ export async function openFile(home: Home, y: number, ignoreDraft = false, previ
        * has touched opens from the copy Drive last confirmed, which is the
        * only thing that lets the installed app start on a train.
        */
-      offlineCopy = draft ? null : await cachedYear(prefix(home), y);
-      if (!draft && !offlineCopy) throw error;
-      if (offlineCopy) years.push(...cachedYears(prefix(home)));
-      incomplete = true;
+      // Discarding a draft requires a fresh Drive read. Never clear it against a cache.
+      if (ignoreDraft) throw error;
+      const saved = await openCached(home, y, true);
+      if (!saved) throw error;
+      return saved;
     }
   }
 
@@ -141,8 +144,6 @@ export async function openFile(home: Home, y: number, ignoreDraft = false, previ
     previous.plan.year !== y && !ignoreDraft ? previous : undefined;
   async function read(year: number) {
     if (home.mode !== "drive") return readLocal(home, year);
-    // Offline the cache is the only source, and a year it does not hold is simply absent.
-    if (offlineCopy) return (await cachedYear(prefix(home), year)) ?? { plan: null, version: null };
     const cached = reuse?.plan.year === year && !reuse.dirty ? reuse : reuse?.snapshots?.get(year);
     const result = await drive.readYear(home.owner, year, index, year === y ? undefined : cached);
     if (year !== y && result.plan) snapshots.set(year, { plan: result.plan, version: result.version });

@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "test": "node --test tests/*.test.cjs",
-    "test:workflows": "node --test tests/workflows.test.cjs tests/undo.test.cjs tests/import-currency.test.cjs tests/reminder-sync.test.cjs",
+    "test:workflows": "node --test tests/workflows.test.cjs tests/undo.test.cjs tests/import-currency.test.cjs tests/reminder-sync.test.cjs tests/cache-first.test.cjs tests/offline.test.cjs tests/connections.test.cjs",
     "start": "next start",
     "lint": "oxlint --deny-warnings src tests scripts public/sw.js next.config.ts",
     "typecheck": "tsc --noEmit",
