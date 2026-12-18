@@ -103,6 +103,8 @@ export function Assistant() {
   const [passphrase, setPassphrase] = useState("");
   const [needsPass, setNeedsPass] = useState(false);
   const [passError, setPassError] = useState<string | null>(null);
+  // A message the lock interrupted, put back once the key opens.
+  const stranded = useRef<string | null>(null);
   const confirm = useConfirm();
   const { aloud, setAloud } = useContext(Voice);
   const dictation = useRef<Dictation | null>(null);
@@ -312,12 +314,25 @@ export function Assistant() {
     return () => clearInterval(id);
   }, [thinking]);
 
+  /*
+   * Ask for the passphrase when the panel opens rather than letting the first
+   * send run into it. It used to be demanded on the way out: you typed a
+   * message, pressed send, were asked to unlock, and the message you had
+   * already written was never answered - you had to type it again.
+   */
+  useEffect(() => {
+    if (!open || !vault.present || !vault.locked) return;
+    if (recallFromSession(sub, "gemini")) return;
+    setNeedsPass(true);
+  }, [open, vault.present, vault.locked, sub]);
+
   /* ---- sending ---- */
 
   const send = useCallback(
     async (text: string) => {
       const message = text.trim();
       if (!message || thinking) return;
+      const said_ = message;
 
       setDraft("");
       setHeard("");
@@ -358,8 +373,10 @@ export function Assistant() {
         if (aloud) say(out.say);
       } catch (e) {
         const message = e instanceof Error ? e.message : "That did not work.";
-        if (message === "locked") setNeedsPass(true);
-        else if (message.startsWith("That passphrase")) {
+        if (message === "locked") {
+          stranded.current = said_;
+          setNeedsPass(true);
+        } else if (message.startsWith("That passphrase")) {
           /*
            * The remembered passphrase is wrong, so asking again is the only
            * way out. Without this it stays in the session map and every
@@ -367,6 +384,7 @@ export function Assistant() {
            * having died.
            */
           forgetForSession(sub, "gemini");
+          stranded.current = said_;
           setPassError(message);
           setNeedsPass(true);
         } else {
@@ -549,6 +567,20 @@ export function Assistant() {
                   setPassphrase("");
                   setPassError(null);
                   setNeedsPass(false);
+                  /*
+                   * A message the lock interrupted is already in the
+                   * transcript with no reply under it. Answer it rather than
+                   * making somebody type the same thing twice.
+                   */
+                  const waiting = stranded.current;
+                  stranded.current = null;
+                  if (waiting) {
+                    setSaid((all) => {
+                      const last = all[all.length - 1];
+                      return last?.who === "you" && last.text === waiting ? all.slice(0, -1) : all;
+                    });
+                    void send(waiting);
+                  }
                 }}
               >
                 <Input
