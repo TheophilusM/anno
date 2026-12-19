@@ -168,7 +168,11 @@ export function GeminiCard() {
                 <Input
                   id="gm-pass"
                   type="password"
-                  autoComplete="new-password"
+                  autoComplete="off"
+                  name="anno-passphrase"
+                  data-1p-ignore
+                  data-lpignore="true"
+                  data-form-type="other"
                   value={passphrase}
                   onChange={(e) => setPassphrase(e.target.value)}
                   placeholder="At least eight characters"

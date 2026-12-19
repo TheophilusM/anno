@@ -586,6 +586,11 @@ export function Assistant() {
                 <Input
                   type="password"
                   autoFocus
+                  autoComplete="off"
+                  name="anno-unlock"
+                  data-1p-ignore
+                  data-lpignore="true"
+                  data-form-type="other"
                   value={passphrase}
                   onChange={(e) => setPassphrase(e.target.value)}
                   placeholder="Passphrase"
