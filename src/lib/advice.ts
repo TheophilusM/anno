@@ -55,7 +55,12 @@ const dated = (plan: YearPlan) => plan.items.filter((i) => !isSomeday(i) && !i.c
  * balance is exactly the thing somebody needs telling about, so the funding
  * notes count completed plans where the scheduling notes do not.
  */
-const owing = (plan: YearPlan) => plan.items.filter((i) => !isSomeday(i));
+/*
+ * Money in scope. An undated intention still counts when a payment date was
+ * put on it: "sometime next year" with a deposit due in March is a
+ * commitment, and leaving it out meant Forecast saw it and Review did not.
+ */
+const owing = (plan: YearPlan) => plan.items.filter((i) => !isSomeday(i) || !!i.paymentDue);
 const monthOf = (i: Item) => Number(i.date.slice(5, 7)) - 1;
 /*
  * Where a plan sits in THIS year. One that began before it is carried in,
@@ -149,7 +154,9 @@ function unfunded(plan: YearPlan, today: string): Note[] {
           ? `You have ${put.join(" and ")} of ${money(i.budget, false, cash)}.`
           : `Nothing has been paid or set aside against ${money(i.budget, false, cash)} yet.`,
         items: [i.id],
-        month: monthOf(i),
+        // The deadline the note is about, not the activity - a trip in March
+        // paid for in January belongs to January here.
+        month: monthIn({ ...i, date: paymentDate(i) }, plan.year),
         at: ahead,
         amount: needed / 100,
       };

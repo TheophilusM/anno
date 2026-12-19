@@ -257,3 +257,22 @@ test("a visiting plan's money stays in its own year", () => {
     "its budget belongs to the year it starts in, so this year says nothing about it",
   );
 });
+
+test("an undated plan with a payment deadline is still warned about", () => {
+  // Forecast counted this one; Review used to say nothing.
+  const notes = adviseYear(year([
+    item({ id: "someday", title: "Japan trip", date: "", paymentDue: "2027-02-01", budget: 600, weight: "major" }),
+  ]), "2027-01-20");
+  assert.ok(
+    notes.some((n) => n.id === "unfunded-someday"),
+    "a deposit due in February is a commitment whether or not the trip has a date",
+  );
+});
+
+test("a funding note points at the month the money is due, not the activity", () => {
+  const notes = adviseYear(year([
+    item({ id: "trip", title: "Cape Town", date: "2027-03-10", paymentDue: "2027-01-28", budget: 900, weight: "major" }),
+  ]), "2027-01-20");
+  const note = notes.find((n) => n.id === "unfunded-trip");
+  assert.equal(note.month, 0, "January, where the deadline falls - not March");
+});
