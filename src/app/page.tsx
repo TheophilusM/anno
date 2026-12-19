@@ -9,9 +9,9 @@
 
 import Link from "next/link";
 import { PlanLink, useOpenPlan, useViewState } from "@/components/layout/PlanNavigation";
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { format } from "date-fns";
-import { ArrowUpRight, ChevronRight, Plus, Search, Wallet, X } from "lucide-react";
+import { ArrowUpRight, ChevronDown, ChevronRight, Plus, Search, Wallet, X } from "lucide-react";
 import { usePlan } from "@/lib/plan-store";
 import { KINDS, KIND_KEYS, type Item } from "@/lib/types";
 import { day, itemStatus, money, MONTHS_LONG, MONTHS_SHORT, whenLabel } from "@/lib/format";
@@ -51,6 +51,7 @@ function Year({ scope }: { scope: string }) {
   const [addUndated, setAddUndated] = useState(false);
   const [search, setSearch] = useViewState("search", false);
   const [span, setSpan] = useViewState<Window>("span", 30);
+  const [facet, setFacet] = useViewState("facet", "");
   const [query, setQuery] = useViewState("query", "");
   const [kind, setKind] = useViewState("kind", "all");
 
@@ -302,6 +303,58 @@ function Year({ scope }: { scope: string }) {
                */
               const ahead = lookingAhead(plan, otherYears, today, span);
               const nothing = !ahead.plans.length && !ahead.tasks.length && !ahead.owed.length;
+              /*
+               * A total invites "which ones", so each figure opens what it is
+               * made of. The plans behind it may sit in a neighbouring year,
+               * which is why each row carries the year it came from.
+               */
+              const facets = [
+                {
+                  key: "plans",
+                  label: "Plans",
+                  value: ahead.plans.length,
+                  danger: false,
+                  rows: ahead.plans.map((i) => ({ item: i, when: whenLabel(i), title: i.title, sub: "", amount: money(i.budget) })),
+                },
+                {
+                  key: "tasks",
+                  label: "Tasks",
+                  value: ahead.tasks.length,
+                  danger: false,
+                  rows: ahead.tasks.map((t) => ({
+                    item: t.item,
+                    when: format(day(t.due), "d MMM"),
+                    title: t.item.checklist.find((c) => c.due === t.due && !c.done)?.text ?? t.item.title,
+                    sub: t.item.title,
+                    amount: "",
+                  })),
+                },
+                ...ahead.owed.flatMap((owed) => [
+                  {
+                    key: "due-" + owed.currency,
+                    label: "Due" + (ahead.owed.length > 1 ? " " + owed.currency : ""),
+                    value: money(owed.due, true, owed.currency),
+                    danger: false,
+                    rows: owed.items.map((i) => ({
+                      item: i, when: format(day(paymentDate(i)), "d MMM"), title: i.title, sub: "",
+                      amount: money(unpaid(i) / 100, true, owed.currency),
+                    })),
+                  },
+                  {
+                    key: "short-" + owed.currency,
+                    label: owed.shortfall > 0 ? "To find" : "Set aside",
+                    value: money(owed.shortfall > 0 ? owed.shortfall : owed.saved, true, owed.currency),
+                    danger: owed.shortfall > 0,
+                    rows: owed.items
+                      .filter((i) => (owed.shortfall > 0 ? funding(i).needed > 0 : funding(i).saved > 0))
+                      .map((i) => ({
+                        item: i, when: format(day(paymentDate(i)), "d MMM"), title: i.title, sub: "",
+                        amount: money((owed.shortfall > 0 ? funding(i).needed : funding(i).saved) / 100, true, owed.currency),
+                      })),
+                  },
+                ]),
+              ];
+              const shownFacet = facets.find((f) => f.key === facet && f.rows.length);
               return (
                 <div className="py-3">
                   <div className="mb-2 flex items-center gap-1">
@@ -323,26 +376,62 @@ function Year({ scope }: { scope: string }) {
                   ) : (
                     <>
                       <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[13px]">
-                        <div className="flex gap-1.5"><dt className="text-muted-foreground">Plans</dt><dd className="font-semibold tabular-nums">{ahead.plans.length}</dd></div>
-                        <div className="flex gap-1.5"><dt className="text-muted-foreground">Tasks</dt><dd className="font-semibold tabular-nums">{ahead.tasks.length}</dd></div>
-                        {ahead.owed.map((owed) => (
-                          <Fragment key={owed.currency}>
-                            <div className="flex gap-1.5">
-                              <dt className="text-muted-foreground">Due{ahead.owed.length > 1 ? " " + owed.currency : ""}</dt>
-                              <dd className="font-semibold tabular-nums">{money(owed.due, true, owed.currency)}</dd>
-                            </div>
-                            <div className="flex gap-1.5">
-                              <dt className="text-muted-foreground">{owed.shortfall > 0 ? "To find" : "Set aside"}</dt>
-                              <dd className={cn("font-semibold tabular-nums", owed.shortfall > 0 && "text-destructive")}>
-                                {money(owed.shortfall > 0 ? owed.shortfall : owed.saved, true, owed.currency)}
-                              </dd>
-                            </div>
-                          </Fragment>
-                        ))}
+                        {facets.map((f) => {
+                          const open = facet === f.key;
+                          const body = (
+                            <>
+                              <dt className="text-muted-foreground">{f.label}</dt>
+                              <dd className={cn("font-semibold tabular-nums", f.danger && "text-destructive")}>{f.value}</dd>
+                            </>
+                          );
+                          // Nothing behind a zero, so it stays plain text.
+                          if (!f.rows.length) return <div key={f.key} className="flex gap-1.5">{body}</div>;
+                          return (
+                            <button
+                              key={f.key}
+                              type="button"
+                              onClick={() => setFacet(open ? "" : f.key)}
+                              aria-expanded={open}
+                              aria-controls="ahead-detail"
+                              /* Roomier to tap on a phone, unchanged on a desktop. */
+                              className={cn("-mx-1 flex items-center gap-1.5 rounded-lg px-1 py-2 text-left hover:bg-muted/60 sm:py-0.5",
+                                open && "bg-muted/60")}
+                            >
+                              {body}
+                              <ChevronDown aria-hidden className={cn("size-3 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
+                            </button>
+                          );
+                        })}
                       </dl>
                       {filtered && (
                         <p className="mt-1.5 text-xs text-muted-foreground">The whole of the next {span} days, not only what matches the filters.</p>
                       )}
+                      <div id="ahead-detail">
+                        {shownFacet && (
+                          <ul className="mt-2 border-t border-border/60">
+                            {shownFacet.rows.map((row, n) => (
+                              <li key={row.item.id + n}>
+                                <button
+                                  type="button"
+                                  onClick={() => void openPlan(itemHref(row.item), ahead.yearOf.get(row.item))}
+                                  className="flex w-full items-center gap-2 py-2 text-left hover:text-primary"
+                                >
+                                  <span className="min-w-0 flex-1">
+                                    <span className="block text-xs text-muted-foreground">{row.when}</span>
+                                    <span className="block break-words">{row.title}</span>
+                                    {row.sub && <span className="block truncate text-xs text-muted-foreground">{row.sub}</span>}
+                                  </span>
+                                  {row.amount && (
+                                    <span className={cn("shrink-0 text-xs font-medium tabular-nums", shownFacet.danger && "text-destructive")}>
+                                      {row.amount}
+                                    </span>
+                                  )}
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
                     </>
                   )}
                 </div>
