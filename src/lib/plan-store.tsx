@@ -22,6 +22,7 @@ import {
 import * as auth from "./google-auth";
 import * as drive from "./drive";
 import * as ops from "./budget-ops";
+import * as tasks from "./checklist-ops";
 import { useConflictDialog } from "@/components/patterns/ConflictDialog";
 import { useCurrencyDialog } from "@/components/patterns/CurrencyDialog";
 import { destinationCosts } from "./currency";
@@ -783,61 +784,31 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
 
   const setTaskDue = useCallback(
     (itemId: string, entryId: string, due: string | null) =>
-      mutate((items) => items.map((i) => i.id !== itemId ? i : {
-        ...i,
-        updatedAt: new Date().toISOString(),
-        checklist: i.checklist.map((c) => c.id === entryId ? { ...c, due } : c),
-      }), undefined, undefined, "Task deadline changed"),
+      mutate(tasks.setTaskDue(itemId, entryId, due), undefined, undefined, "Task deadline changed"),
     [mutate],
   );
 
   const toggleCheck = useCallback(
     (itemId: string, entryId: string) =>
-      mutate((items) =>
-        items.map((i) =>
-          i.id !== itemId
-            ? i
-            : {
-                ...i,
-                updatedAt: new Date().toISOString(),
-                checklist: i.checklist.map((c) =>
-                  c.id === entryId ? { ...c, done: !c.done } : c,
-                ),
-              },
-        ),
-      undefined, undefined, "Task status changed"),
+      mutate(tasks.toggleTask(itemId, entryId), undefined, undefined, "Task status changed"),
     [mutate],
   );
 
   const addCheck = useCallback(
     (itemId: string, text: string) =>
-      mutate((items) =>
-        items.map((i) =>
-          i.id !== itemId
-            ? i
-            : { ...i, updatedAt: new Date().toISOString(), checklist: [...i.checklist, { id: newId("c"), text, done: false }] },
-        ),
-      undefined, undefined, "Task added"),
+      mutate(tasks.addTask(itemId, text), undefined, undefined, "Task added"),
     [mutate],
   );
 
   const renameCheck = useCallback(
     (itemId: string, entryId: string, text: string) =>
-      mutate((items) => items.map((i) => i.id !== itemId ? i : {
-        ...i,
-        updatedAt: new Date().toISOString(),
-        checklist: i.checklist.map((c) => c.id === entryId ? { ...c, text } : c),
-      }), undefined, undefined, "Task renamed"),
+      mutate(tasks.renameTask(itemId, entryId, text), undefined, undefined, "Task renamed"),
     [mutate],
   );
 
   const removeCheck = useCallback(
     (itemId: string, entryId: string) =>
-      mutate((items) =>
-        items.map((i) =>
-          i.id !== itemId ? i : { ...i, updatedAt: new Date().toISOString(), checklist: i.checklist.filter((c) => c.id !== entryId) },
-        ), undefined, undefined, "Task removed",
-      ),
+      mutate(tasks.dropTask(itemId, entryId), undefined, undefined, "Task removed"),
     [mutate],
   );
 
