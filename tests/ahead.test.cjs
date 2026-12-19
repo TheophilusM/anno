@@ -19,12 +19,16 @@ const item = (over) => ({
 });
 
 const year = (items) => ({ year: 2027, items, budgets: [], skipped: [], currency: "USD", updatedAt: TODAY });
+const other = (y, items, currency) => ({ year: y, items, budgets: [], skipped: [], currency: currency ?? "USD", updatedAt: TODAY });
+
+/* Totals are per currency now, so the tests ask for the one they mean. */
+const owed = (out, currency) => out.owed.find((o) => o.currency === (currency ?? "USD")) ?? { due: 0, saved: 0, shortfall: 0 };
 
 test("an empty year has nothing ahead of it", () => {
   const out = lookingAhead(year([]), [], TODAY, 30);
   assert.deepEqual(out.plans, []);
   assert.deepEqual(out.tasks, []);
-  assert.equal(out.due, 0);
+  assert.deepEqual(out.owed, []);
 });
 
 test("a plan inside the window counts and one beyond it does not", () => {
@@ -52,8 +56,8 @@ test("a plan already running is still something the window has to hold", () => {
 });
 
 test("commitments carried in from the year before are included", () => {
-  const visiting = [item({ id: "trip", date: "2026-12-29", end: "2027-01-04" })];
-  const out = lookingAhead(year([item({ id: "here", date: "2027-01-10" })]), visiting, TODAY, 30);
+  const before = other(2026, [item({ id: "trip", date: "2026-12-29", end: "2027-01-04" })]);
+  const out = lookingAhead(year([item({ id: "here", date: "2027-01-10" })]), [before], TODAY, 30);
   assert.deepEqual(out.plans.map((i) => i.id), ["trip", "here"], "in date order, whatever file they are in");
 });
 
@@ -82,29 +86,91 @@ test("money counts what is owed, not what the plan is worth", () => {
   const out = lookingAhead(year([
     item({ id: "a", date: "2027-01-20", budget: 1000, spent: 400, setAside: 200 }),
   ]), [], TODAY, 30);
-  assert.equal(out.due, 600, "1000 less the 400 already paid");
-  assert.equal(out.saved, 200);
-  assert.equal(out.shortfall, 400, "what still has to be found");
+  assert.equal(owed(out).due, 600, "1000 less the 400 already paid");
+  assert.equal(owed(out).saved, 200);
+  assert.equal(owed(out).shortfall, 400, "what still has to be found");
 });
 
 test("a fully funded payment leaves no shortfall", () => {
   const out = lookingAhead(year([
     item({ id: "a", date: "2027-01-20", budget: 1000, setAside: 1000 }),
   ]), [], TODAY, 30);
-  assert.equal(out.due, 1000);
-  assert.equal(out.shortfall, 0);
+  assert.equal(owed(out).due, 1000);
+  assert.equal(owed(out).shortfall, 0);
 });
 
 test("a settled plan owes nothing even inside the window", () => {
   const out = lookingAhead(year([
     item({ id: "a", date: "2027-01-20", budget: 1000, settled: true }),
   ]), [], TODAY, 30);
-  assert.equal(out.due, 0);
+  assert.deepEqual(out.owed, []);
 });
 
 test("a payment due separately from the activity is counted on its own date", () => {
   const out = lookingAhead(year([
     item({ id: "a", date: "2027-06-01", paymentDue: "2027-01-10", budget: 500 }),
   ]), [], TODAY, 30);
-  assert.equal(out.due, 500, "the activity is months off but the money is not");
+  assert.equal(owed(out).due, 500, "the activity is months off but the money is not");
+});
+
+/*
+ * The four below are the ones the outside review found. Each was counted
+ * correctly by Forecast and silently dropped here, because this module wrote
+ * its own eligibility rule instead of reusing that one.
+ */
+
+test("a payment in the next year counts when the window reaches it", () => {
+  const next = other(2028, [item({ id: "fees", date: "2028-01-05", budget: 600 })]);
+  const out = lookingAhead(other(2027, []), [next], "2027-12-20", 30);
+  assert.equal(owed(out).due, 600, "sixteen days away, and in the next year's file");
+});
+
+test("a finished activity still owes what was never paid", () => {
+  const out = lookingAhead(year([
+    item({ id: "trip", date: "2027-01-10", completedAt: "2027-01-11", budget: 600 }),
+  ]), [], TODAY, 30);
+  assert.equal(owed(out).due, 600, "the trip being over does not settle the bill");
+  assert.deepEqual(out.plans, [], "but it is no longer something to prepare for");
+});
+
+test("an undated plan with a payment deadline owes money", () => {
+  const out = lookingAhead(year([
+    item({ id: "someday", date: "", paymentDue: "2027-01-15", budget: 600 }),
+  ]), [], TODAY, 30);
+  assert.equal(owed(out).due, 600);
+  assert.deepEqual(out.plans, [], "it has no date, so there is nothing to attend");
+});
+
+test("two currencies are never added together", () => {
+  const rand = other(2028, [item({ id: "rent", date: "2028-01-05", budget: 400 })], "ZAR");
+  const out = lookingAhead(
+    other(2027, [item({ id: "fees", date: "2027-12-28", budget: 600 })]),
+    [rand],
+    "2027-12-20",
+    30,
+  );
+  assert.deepEqual(out.owed.map((o) => [o.currency, o.due]), [["USD", 600], ["ZAR", 400]]);
+});
+
+test("Looking ahead and Forecast agree on what is owed in a period", () => {
+  const { forecast } = load("lib/forecast");
+  /* One of each awkward shape: part paid, paid early, finished, undated. */
+  const items = [
+    item({ id: "a", date: "2027-01-20", budget: 1000, spent: 400, setAside: 200 }),
+    item({ id: "b", date: "2027-01-25", paymentDue: "2027-01-10", budget: 500 }),
+    item({ id: "c", date: "2027-01-12", completedAt: "2027-01-13", budget: 300 }),
+    item({ id: "d", date: "", paymentDue: "2027-01-18", budget: 250 }),
+  ];
+  const plan = year(items);
+  const out = lookingAhead(plan, [], TODAY, 30);
+
+  // Forecast's own rows, narrowed to the same window rather than re-filtered.
+  const { lines } = forecast([plan], "USD", TODAY, TODAY, "monthly");
+  const inWindow = lines.filter((r) => r.due >= TODAY && r.due <= "2027-01-31");
+  const due = inWindow.reduce((sum, r) => sum + r.unpaid, 0) / 100;
+  const shortfall = inWindow.reduce((sum, r) => sum + r.cents, 0) / 100;
+
+  assert.equal(inWindow.length, 4, "all four are money Forecast counts");
+  assert.equal(owed(out).due, due, "the same money, counted the same way");
+  assert.equal(owed(out).shortfall, shortfall, "and the same shortfall");
 });

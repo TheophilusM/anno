@@ -9,7 +9,7 @@
 
 import Link from "next/link";
 import { PlanLink, useOpenPlan, useViewState } from "@/components/layout/PlanNavigation";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { format } from "date-fns";
 import { ArrowUpRight, ChevronRight, Plus, Search, Wallet, X } from "lucide-react";
 import { usePlan } from "@/lib/plan-store";
@@ -300,8 +300,8 @@ function Year({ scope }: { scope: string }) {
                * what is actually coming, and is any of it unfunded. Counted
                * from the plans themselves, so it needs no key and no network.
                */
-              const ahead = lookingAhead(plan, [...sources.keys()], today, span);
-              const nothing = !ahead.plans.length && !ahead.tasks.length && !ahead.due;
+              const ahead = lookingAhead(plan, otherYears, today, span);
+              const nothing = !ahead.plans.length && !ahead.tasks.length && !ahead.owed.length;
               return (
                 <div className="py-3">
                   <div className="mb-2 flex items-center gap-1">
@@ -321,17 +321,29 @@ function Year({ scope }: { scope: string }) {
                   {nothing ? (
                     <p className="text-sm text-muted-foreground">Nothing due in the next {span} days.</p>
                   ) : (
-                    <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[13px]">
-                      <div className="flex gap-1.5"><dt className="text-muted-foreground">Plans</dt><dd className="font-semibold tabular-nums">{ahead.plans.length}</dd></div>
-                      <div className="flex gap-1.5"><dt className="text-muted-foreground">Tasks</dt><dd className="font-semibold tabular-nums">{ahead.tasks.length}</dd></div>
-                      <div className="flex gap-1.5"><dt className="text-muted-foreground">Due</dt><dd className="font-semibold tabular-nums">{money(ahead.due, true)}</dd></div>
-                      <div className="flex gap-1.5">
-                        <dt className="text-muted-foreground">{ahead.shortfall > 0 ? "To find" : "Set aside"}</dt>
-                        <dd className={cn("font-semibold tabular-nums", ahead.shortfall > 0 && "text-destructive")}>
-                          {money(ahead.shortfall > 0 ? ahead.shortfall : ahead.saved, true)}
-                        </dd>
-                      </div>
-                    </dl>
+                    <>
+                      <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[13px]">
+                        <div className="flex gap-1.5"><dt className="text-muted-foreground">Plans</dt><dd className="font-semibold tabular-nums">{ahead.plans.length}</dd></div>
+                        <div className="flex gap-1.5"><dt className="text-muted-foreground">Tasks</dt><dd className="font-semibold tabular-nums">{ahead.tasks.length}</dd></div>
+                        {ahead.owed.map((owed) => (
+                          <Fragment key={owed.currency}>
+                            <div className="flex gap-1.5">
+                              <dt className="text-muted-foreground">Due{ahead.owed.length > 1 ? " " + owed.currency : ""}</dt>
+                              <dd className="font-semibold tabular-nums">{money(owed.due, true, owed.currency)}</dd>
+                            </div>
+                            <div className="flex gap-1.5">
+                              <dt className="text-muted-foreground">{owed.shortfall > 0 ? "To find" : "Set aside"}</dt>
+                              <dd className={cn("font-semibold tabular-nums", owed.shortfall > 0 && "text-destructive")}>
+                                {money(owed.shortfall > 0 ? owed.shortfall : owed.saved, true, owed.currency)}
+                              </dd>
+                            </div>
+                          </Fragment>
+                        ))}
+                      </dl>
+                      {filtered && (
+                        <p className="mt-1.5 text-xs text-muted-foreground">The whole of the next {span} days, not only what matches the filters.</p>
+                      )}
+                    </>
                   )}
                 </div>
               );

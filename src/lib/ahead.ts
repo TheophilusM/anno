@@ -9,6 +9,10 @@
  * here is counted from plans, their deadlines and their payments, so it needs
  * no key, no network and no model - the figures are the same ones the rest of
  * the app shows, which is the point.
+ *
+ * The window does not respect the year boundary, so this reads every year
+ * file rather than only the open one. On 20 December a payment due on 5
+ * January is nineteen days away and lives in the next year's file.
  */
 
 import type { Item, YearPlan } from "./types";
@@ -18,14 +22,20 @@ import { funding, paymentDate, unpaid } from "./payment";
 export const WINDOWS = [30, 60, 90] as const;
 export type Window = (typeof WINDOWS)[number];
 
+/** Money owed in one currency. Two currencies never share a total. */
+export type Owed = {
+  currency: string;
+  due: number;
+  saved: number;
+  shortfall: number;
+};
+
 export type Ahead = {
   plans: Item[];
   /** Open checklist deadlines falling inside the window. */
   tasks: { item: Item; due: string }[];
-  /** Money owed inside the window, and what is already behind it. */
-  due: number;
-  saved: number;
-  shortfall: number;
+  /** What is owed, kept apart by currency, the open year's first. */
+  owed: Owed[];
 };
 
 const within = (day: string, from: string, to: string) => day >= from && day <= to;
@@ -35,34 +45,57 @@ function horizon(today: string, days: number): string {
   return end.toISOString().slice(0, 10);
 }
 
-/**
- * Everything landing between today and `days` ahead, across the years given.
- * Plans already finished are left out: the point is what is still to come.
+/*
+ * The same rule Review and Forecast go by. An undated intention counts once a
+ * payment date is on it, and a finished activity still counts while it owes
+ * money - the trip being over does not settle the balance.
  */
-export function lookingAhead(plan: YearPlan, visiting: Item[], today: string, days: Window): Ahead {
+const owes = (i: Item) => (!isSomeday(i) || !!i.paymentDue) && unpaid(i) > 0;
+
+const currencyOf = (plan: YearPlan) => plan.currency ?? "USD";
+
+/**
+ * Everything landing between today and `days` ahead, across every year held.
+ * Plans already finished are left out of the activity counts: the point there
+ * is what is still to come. Money is counted whether or not the plan is done.
+ */
+export function lookingAhead(plan: YearPlan, others: YearPlan[], today: string, days: Window): Ahead {
   const to = horizon(today, days);
-  const all = [...plan.items, ...visiting].filter((i) => !isSomeday(i) && !i.completedAt);
+  const years = [plan, ...others.filter((p) => p.year !== plan.year)];
+  const all = years.flatMap((p) => p.items);
+  const coming = all.filter((i) => !isSomeday(i) && !i.completedAt);
 
   /*
    * A plan counts if it starts in the window or is already running through
    * it. A trip that began last week is still something the next fortnight
    * has to accommodate.
    */
-  const plans = all
+  const plans = coming
     .filter((i) => i.date && i.date <= to && (i.end ?? i.date) >= today)
     .sort((a, b) => a.date.localeCompare(b.date));
 
-  const tasks = all
+  const tasks = coming
     .flatMap((i) => i.checklist
       .filter((t) => !t.done && t.due && within(t.due, today, to))
       .map((t) => ({ item: i, due: t.due! })))
     .sort((a, b) => a.due.localeCompare(b.due));
 
-  // Money is counted on what is owed, not on what a plan is worth.
-  const owing = all.filter((i) => unpaid(i) > 0 && within(paymentDate(i), today, to));
-  const due = owing.reduce((sum, i) => sum + unpaid(i), 0) / 100;
-  const saved = owing.reduce((sum, i) => sum + funding(i).saved, 0) / 100;
-  const shortfall = owing.reduce((sum, i) => sum + funding(i).needed, 0) / 100;
+  const totals = new Map<string, Owed>();
+  for (const year of years) {
+    const currency = currencyOf(year);
+    for (const item of year.items) {
+      if (!owes(item) || !within(paymentDate(item), today, to)) continue;
+      const row = totals.get(currency) ?? { currency, due: 0, saved: 0, shortfall: 0 };
+      row.due += unpaid(item);
+      row.saved += funding(item).saved;
+      row.shortfall += funding(item).needed;
+      totals.set(currency, row);
+    }
+  }
 
-  return { plans, tasks, due, saved, shortfall };
+  const owed = [...totals.values()]
+    .map((row) => ({ ...row, due: row.due / 100, saved: row.saved / 100, shortfall: row.shortfall / 100 }))
+    .sort((a, b) => (a.currency === currencyOf(plan) ? -1 : b.currency === currencyOf(plan) ? 1 : a.currency.localeCompare(b.currency)));
+
+  return { plans, tasks, owed };
 }
