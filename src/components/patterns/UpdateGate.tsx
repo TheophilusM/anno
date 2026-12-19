@@ -22,16 +22,23 @@ export function UpdateGate() {
   const [ready, setReady] = useState(false);
   const [left, setLeft] = useState(SECONDS);
   const [going, setGoing] = useState(false);
+  const [held, setHeld] = useState(false);
   const fired = useRef(false);
 
-  const apply = useCallback(async () => {
-    if (fired.current || blocked || document.querySelector("[data-modal-open]")) return;
+  /*
+   * Asking is an instruction, so Now reloads even over an open panel - it is
+   * the one case where the person has already decided. The countdown still
+   * waits, because nobody asked it to interrupt them.
+   */
+  const apply = useCallback(async (force = false) => {
+    if (fired.current || blocked) return;
+    if (!force && document.querySelector("[data-modal-open]")) return;
     fired.current = true;
     setGoing(true);
     if (await saveNow()) {
       await dropCaches();
       // A user can still type while the service worker checks for updates.
-      if (await saveNow() && !document.querySelector("[data-modal-open]")) {
+      if (await saveNow() && (force || !document.querySelector("[data-modal-open]"))) {
         window.location.reload();
         return;
       }
@@ -50,7 +57,16 @@ export function UpdateGate() {
     if (!ready || blocked || going) return;
 
     const tick = setInterval(() => {
-      if (document.querySelector("[data-modal-open]")) return;
+      /*
+       * Something with typing in it is open - the assistant, a dialog. The
+       * countdown used to stall here saying "loading in 5s" forever, which
+       * read as the banner being broken. Say what is actually happening.
+       */
+      if (document.querySelector("[data-modal-open]")) {
+        setHeld(true);
+        return;
+      }
+      setHeld(false);
       if (left <= 1) void apply();
       else setLeft(left - 1);
     }, 1000);
@@ -73,12 +89,14 @@ export function UpdateGate() {
       <span>
         {going
           ? "Saving your year, then loading the new version"
-          : `A newer version of Anno is out. Loading it in ${left}s.`}
+          : held
+            ? "A newer version of Anno is out. It will load when you are done here."
+            : `A newer version of Anno is out. Loading it in ${left}s.`}
       </span>
       {!going && (
         <button
           type="button"
-          onClick={() => void apply()}
+          onClick={() => void apply(true)}
           className="rounded-md bg-white/15 px-2.5 py-1 text-[12px] font-semibold transition-colors hover:bg-white/25"
         >
           Now
