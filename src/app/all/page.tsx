@@ -25,6 +25,8 @@ import {
   Search,
   Users,
   Wallet,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { useViewState } from "@/components/layout/PlanNavigation";
 import { usePlan } from "@/lib/plan-store";
@@ -243,16 +245,39 @@ function EverythingPage() {
           />
         </Filter>
         <Filter label="Month" htmlFor="all-month" active={month !== "all"}>
-          <Select
-            id="all-month"
-            value={month}
-            onChange={setMonth}
-            className="w-full sm:w-36"
-            options={[
-              { value: "all", label: "Any month" },
-              ...MONTHS_LONG.map((m, i) => ({ value: String(i), label: m })),
-            ]}
-          />
+          {/* Stepping to the next month meant going back to the year grid. */}
+          <div className="flex w-full items-center gap-1 sm:w-auto">
+            {month !== "all" && (
+              <Button
+                variant="ghost"
+                className="h-10 shrink-0 px-2"
+                aria-label={`Show ${MONTHS_LONG[(Number(month) + 11) % 12]}`}
+                onClick={() => setMonth(String((Number(month) + 11) % 12))}
+              >
+                <ChevronLeft size={16} />
+              </Button>
+            )}
+            <Select
+              id="all-month"
+              value={month}
+              onChange={setMonth}
+              className="w-full sm:w-36"
+              options={[
+                { value: "all", label: "Any month" },
+                ...MONTHS_LONG.map((m, i) => ({ value: String(i), label: m })),
+              ]}
+            />
+            {month !== "all" && (
+              <Button
+                variant="ghost"
+                className="h-10 shrink-0 px-2"
+                aria-label={`Show ${MONTHS_LONG[(Number(month) + 1) % 12]}`}
+                onClick={() => setMonth(String((Number(month) + 1) % 12))}
+              >
+                <ChevronRight size={16} />
+              </Button>
+            )}
+          </div>
         </Filter>
         <Filter label="Kind" htmlFor="all-kind" active={kind !== "all"}>
           <Select
