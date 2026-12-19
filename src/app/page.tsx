@@ -192,7 +192,7 @@ function Year({ scope }: { scope: string }) {
             const hint = count === 0 ? (due ? deadlineLabel : payments.length ? paymentLabel : filtered ? "No match" : "Open")
               : continuing === count ? count + " ongoing" : count === 1 ? "1 plan" : count + " plans";
             return (
-              <PlanLink key={key} href={`/all?month=${index}${term ? `&q=${encodeURIComponent(query)}` : ""}`} aria-current={current ? "date" : undefined}
+              <PlanLink key={key} href={`/all?month=${index}`} aria-current={current ? "date" : undefined}
                 aria-label={`Open ${MONTHS_LONG[index]}, ${hint}${count && due ? ", " + deadlineLabel : ""}${payments.length && (count || due) ? ", " + paymentLabel : ""}${budget ? ", " + money(budget) + " planned" : ""}`}
                 onClick={() => select(index)}
                 className={cn(

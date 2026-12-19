@@ -29,6 +29,23 @@ export function PlanNavigation({ children }: { children: ReactNode }) {
   );
 }
 
+/*
+ * Filters that follow you from one screen to the next. They travel on the
+ * visit entry, which is held in memory and named in the address only by an
+ * opaque id - a search can be somebody's name, a diagnosis or a debt, and
+ * putting it in the query string would write it into browser history and
+ * into any link that got copied. Anno is not that kind of application.
+ */
+const CARRIED = ["query", "kind", "category", "weight"];
+
+/*
+ * Handed from the screen being left to the one opening. The address is not
+ * reliable here: the next view can mount before the new URL has committed,
+ * and we would read the old one's via. This is set and consumed in the same
+ * navigation, so it never outlives it.
+ */
+let handoff: Map<string, unknown> | null = null;
+
 function PlanView({ path, children }: { path: string; children: ReactNode }) {
   const { year, visitYear } = usePlan();
   const visits = useContext(Visits);
@@ -36,8 +53,13 @@ function PlanView({ path, children }: { path: string; children: ReactNode }) {
     const saved = visits.get(window.history.state?.annoView);
     if (saved?.path === path) return saved;
     const via = new URLSearchParams(window.location.search).get("via");
-    const target = path === "/item" && via ? visits.get(via)?.target : undefined;
-    return { path, year: target ?? year, target: year, values: new Map(), top: 0, panel: 0 };
+    const from = via ? visits.get(via) : undefined;
+    const target = path === "/item" ? from?.target : undefined;
+    const carried = handoff ?? from?.values;
+    handoff = null;
+    const values = new Map();
+    for (const name of CARRIED) if (carried?.has(name)) values.set(name, carried.get(name));
+    return { path, year: target ?? year, target: year, values, top: 0, panel: 0 };
   });
   const [opening, setOpening] = useState(view.year !== year);
   const [failed, setFailed] = useState(false);
@@ -91,6 +113,7 @@ export function useOpenPlan() {
     // A new visit from this entry replaces its forward history.
     visits.delete(window.history.state?.annoView);
     visits.set(via, saved);
+    handoff = saved.values;
     window.history.replaceState({ annoView: via }, "");
     router.push(href + "&via=" + via + "&returnYear=" + year);
   };

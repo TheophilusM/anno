@@ -99,8 +99,7 @@ function EverythingPage() {
     const asked = params.get("month");
     return asked && /^(1[01]|[0-9])$/.test(asked) ? asked : "all";
   });
-  // Carried from the year grid, so opening a month does not throw the search away.
-  const [query, setQuery] = useViewState("query", () => params.get("q") ?? "");
+  const [query, setQuery] = useViewState("query", "");
   const [kind, setKind] = useViewState("kind", "all");
   const [category, setCategory] = useViewState("category", "all");
   const [weight, setWeight] = useViewState("weight", "all");
