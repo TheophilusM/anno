@@ -6,7 +6,7 @@
  */
 
 import * as drive from "./drive";
-import { destinationCosts, type AskAmounts } from "./currency";
+import { costFields, destinationCosts, type AskAmounts } from "./currency";
 import { mergePlans, type ResolveConflict } from "./merge";
 import { cacheYear, cachedYear, cachedYears } from "./offline";
 import { expandMonthly, latest, missingIn, reconcileSeries, seriesOf } from "./repeat";
@@ -270,6 +270,10 @@ export async function openFile(home: Home, y: number, ignoreDraft = false, previ
  * opens seed what carries no money question and leave the rest, rather than
  * writing last year's number under this year's symbol - R400 is not $400.
  * The deferred flag tells the caller a decision is still owed.
+ *
+ * What counts as a money question is costFields, the same list the prompt
+ * builds its fields from. Checking the budget alone let a plan through whose
+ * only amount was an itemised estimate.
  */
 function withoutCurrencyDecisions(fresh: Item[], earlier: Item[], priorYears: YearPlan[], to: string) {
   const sources = latest(earlier);
@@ -278,7 +282,7 @@ function withoutCurrencyDecisions(fresh: Item[], earlier: Item[], priorYears: Ye
   for (const item of fresh) {
     const source = sources.get(seriesOf(item));
     const from = source ? priorYears.find((p) => p.items.includes(source))?.currency ?? "USD" : to;
-    if (from === to || !item.budget) safe.push(item);
+    if (from === to || !costFields(item).length) safe.push(item);
     else deferred = true;
   }
   return { safe, deferred };

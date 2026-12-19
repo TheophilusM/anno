@@ -102,3 +102,35 @@ test("an unsaved draft does not seed a repeat across currencies either", async (
   assert.equal(opened.file.plan.items.length, 0, "no R400 written into the draft");
   assert.equal(opened.deferred, true);
 });
+
+/*
+ * The guard first asked only about the budget, so a plan whose money sat in
+ * an itemised estimate looked free and was copied across unchanged.
+ */
+test("a plan with no budget but an estimate still waits for a decision", async () => {
+  const estimated = rent({
+    budget: 0,
+    estimates: [{ id: "e1", label: "Deposit", amount: 400 }],
+  });
+  await offline_.cacheYear(PREFIX, year(2026, [estimated], "USD"), "prev:1");
+  await offline_.cacheYear(PREFIX, year(2027, [], "ZAR"), "file:1");
+  const opened = await storage_.openCached(anna, 2027);
+  assert.equal(opened.file.plan.items.length, 0, "no R400 estimate written into the rand year");
+  assert.equal(opened.deferred, true);
+});
+
+/*
+ * The other half of the same rule. A new occurrence starts with nothing set
+ * aside and nothing spent, so those carry no question across a currency -
+ * only the amounts copyFor actually copies do, which is why the estimate
+ * above is the one that got through.
+ */
+test("savings against last year's copy raise no question in the new one", async () => {
+  const saving = rent({ budget: 0, setAside: 250, spent: 0 });
+  await offline_.cacheYear(PREFIX, year(2026, [saving], "USD"), "prev:1");
+  await offline_.cacheYear(PREFIX, year(2027, [], "ZAR"), "file:1");
+  const opened = await storage_.openCached(anna, 2027);
+  assert.equal(opened.file.plan.items.length, 12, "each copy starts at nothing set aside");
+  assert.equal(opened.deferred, false);
+  assert.ok(opened.file.plan.items.every((i) => !i.setAside), "and none inherits the 250");
+});
