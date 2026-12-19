@@ -23,6 +23,8 @@ import * as auth from "./google-auth";
 import * as drive from "./drive";
 import * as ops from "./budget-ops";
 import * as tasks from "./checklist-ops";
+import { useCalendarSync } from "./calendar-sync";
+import { useSharing } from "./sharing";
 import { useConflictDialog } from "@/components/patterns/ConflictDialog";
 import { useCurrencyDialog } from "@/components/patterns/CurrencyDialog";
 import { destinationCosts } from "./currency";
@@ -49,7 +51,6 @@ import {
   type Budget,
   type BudgetLine,
   type IncomeLine,
-  KIND_CATEGORY,
   newId,
   type Account,
   type Item,
@@ -172,12 +173,6 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   const [sync, setSync] = useState<Sync>("idle");
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [calendarBusy, setCalendarBusy] = useState(false);
-  const [calendarNote, setCalendarNote] = useState<string | null>(null);
-  const [people, setPeople] = useState<share.Person[]>([]);
-  const [sharedWithMe, setSharedWithMe] = useState<share.SharedIn[]>([]);
-  const [shareBusy, setShareBusy] = useState(false);
-  const [shareNote, setShareNote] = useState<string | null>(null);
 
   /*
    * The years somebody actually has, plus the one they are in. This used to
@@ -202,7 +197,6 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const writing = useRef<Promise<boolean> | null>(null);
   const busy = useRef(false);
-  busy.current = calendarBusy || shareBusy;
 
   // A calendar or assistant callback may finish after the user left its year.
   const currentFile = useCallback(() => {
@@ -647,35 +641,6 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     void enter({ mode: "device" }).catch(failed);
   }, [enter, failed]);
 
-  const signOut = useCallback(async () => {
-    const file = currentFile();
-    const request = ++opening.current;
-    if (!file || (file.dirty && !(await saveNow())) || request !== opening.current) return;
-    if (busy.current) {
-      setError("Wait for Calendar to finish before signing out.");
-      return;
-    }
-    if (timer.current) clearTimeout(timer.current);
-    active.current = null;
-    writing.current = null;
-    if (file.home.mode === "drive") {
-      auth.signOut();
-      // Signing out takes the offline copies with it, or the next person here keeps them.
-      forgetCache(prefix(file.home));
-    }
-    localStorage.removeItem(LOCAL_MODE);
-    setAccount(null);
-    setHistory([]);
-    setPlan(emptyYear(defaultYear));
-    setOtherYears([]);
-    setDeferred(false);
-    setPeople([]);
-    setSharedWithMe([]);
-    setCalendarNote(null);
-    setShareNote(null);
-    setError(null);
-    setStatus("signed-out");
-  }, [currentFile, saveNow]);
 
   const addItem = useCallback(
     (draft: Omit<Item, "id" | "createdAt" | "updatedAt">) => {
@@ -824,86 +789,11 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   );
 
   // The source belongs to the user's calendar. A published copy has its own id.
-  const adoptFromCalendar = useCallback(
-    (picked: calendar.Candidate[]) => {
-      const now = new Date().toISOString();
-      mutate((items) => [
-        ...items,
-        ...picked.map((c) => ({
-          id: newId(),
-          kind: c.kind,
-          title: c.title,
-          date: c.date,
-          end: c.end,
-          where: c.where,
-          time: c.time,
-          minutes: c.minutes,
-          category: c.time ? "appointment" as const : KIND_CATEGORY[c.kind],
-          weight: "normal" as const,
-          budget: 0,
-          spent: 0,
-          people: [],
-          note: c.note,
-          checklist: [],
-          links: [],
-          remind: "none",
-          sourceCalendarId: c.calendarId,
-          sourceEventId: c.eventId,
-          createdAt: now,
-          updatedAt: now,
-        })),
-      ]);
-      return picked.length;
-    },
-    [mutate],
-  );
-
-  /* ---- calendar ---- */
-
-  const pushToCalendar = useCallback(
-    async (itemId: string) => {
-      const item = plan.items.find((i) => i.id === itemId);
-      if (!item) return;
-      if (!item.date) {
-        setCalendarNote("Give this plan a date before putting it on a calendar.");
-        return;
-      }
-      setCalendarBusy(true);
-      setCalendarNote(null);
-      try {
-        const eventId = await calendar.pushItem(item);
-        mutate((items) =>
-          items.map((i) => (i.id === itemId ? { ...i, calendarEventId: eventId } : i)),
-        );
-        setCalendarNote(`${item.title} is in your Anno calendar.`);
-      } catch (e) {
-        setCalendarNote(e instanceof Error ? e.message : "Could not reach Calendar.");
-      } finally {
-        setCalendarBusy(false);
-      }
-    },
-    [mutate, plan.items],
-  );
-
-  const syncYearToCalendar = useCallback(async () => {
-    setCalendarBusy(true);
-    setCalendarNote(null);
-    try {
-      const written = await calendar.pushYear(plan.items.filter(calendar.canSync), (done, total, saved) => {
-        setCalendarNote(`Writing ${done} of ${total}`);
-        mutate((items) => items.map((i) =>
-          i.id === saved.id ? { ...i, calendarEventId: saved.eventId } : i,
-        ));
-      });
-      setCalendarNote(
-        `${written.length} item${written.length === 1 ? "" : "s"} written to your Anno calendar.`,
-      );
-    } catch (e) {
-      setCalendarNote(e instanceof Error ? e.message : "Could not reach Calendar.");
-    } finally {
-      setCalendarBusy(false);
-    }
-  }, [mutate, plan.items]);
+  const {
+    calendarBusy, calendarNote, clearCalendarNote,
+    adoptFromCalendar, pushToCalendar, syncYearToCalendar,
+  } = useCalendarSync(mutate, plan.items);
+  // Read by callbacks that may land after the user has moved on.
 
   /* ---- budgets ---- */
 
@@ -996,112 +886,40 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
 
   /* ---- sharing ---- */
 
-  const loadSharing = useCallback(async () => {
-    if (mode !== "drive") return false;
-    setShareBusy(true);
-    setShareNote(null);
-    try {
-      const [who, theirs] = await Promise.all([
-        share.listPeople(),
-        share.readSharedWithMe(year),
-      ]);
-      setPeople(who);
-      setSharedWithMe(share.hydrateShared(theirs, year));
-      return true;
-    } catch (e) {
-      setShareNote(e instanceof Error ? e.message : "Could not reach Calendar.");
-      return false;
-    } finally {
-      setShareBusy(false);
+  const {
+    people, sharedWithMe, shareBusy, shareNote,
+    loadSharing, addPerson, removePerson, setShared, copyShared, forgetSharing,
+  } = useSharing({ mode, year, plan, mutate, addItem, askAmounts, currentFile });
+  // Read by callbacks that may land after the user has moved on.
+  busy.current = calendarBusy || shareBusy;
+
+  const signOut = useCallback(async () => {
+    const file = currentFile();
+    const request = ++opening.current;
+    if (!file || (file.dirty && !(await saveNow())) || request !== opening.current) return;
+    if (busy.current) {
+      setError("Wait for Calendar to finish before signing out.");
+      return;
     }
-  }, [mode, year]);
-
-  const addPerson = useCallback(async (email: string, reviewed: share.Invitation) => {
-    setShareBusy(true);
-    setShareNote(null);
-    try {
-      const made = await share.addPerson(email, reviewed);
-      setPeople((p) => [...p.filter((x) => x.email !== made.email), made]);
-      setShareNote(`${made.email} can now see the shared calendar.`);
-      return true;
-    } catch (e) {
-      setShareNote(e instanceof Error ? e.message : "Could not add them.");
-      return false;
-    } finally {
-      setShareBusy(false);
+    if (timer.current) clearTimeout(timer.current);
+    active.current = null;
+    writing.current = null;
+    if (file.home.mode === "drive") {
+      auth.signOut();
+      // Signing out takes the offline copies with it, or the next person here keeps them.
+      forgetCache(prefix(file.home));
     }
-  }, []);
-
-  const removePerson = useCallback(async (ruleId: string) => {
-    setShareBusy(true);
-    setShareNote(null);
-    try {
-      await share.removePerson(ruleId);
-      setPeople((p) => p.filter((x) => x.ruleId !== ruleId));
-      setShareNote("Access removed. Copies already made stay with them.");
-    } catch (e) {
-      setShareNote(e instanceof Error ? e.message : "Could not remove them.");
-    } finally {
-      setShareBusy(false);
-    }
-  }, []);
-
-  const setShared = useCallback(
-    async (ids: string[], shared: boolean, hides: ("money" | "note")[] = []) => {
-      // Sharing rides on a calendar, and a calendar needs a day.
-      if (shared && plan.items.some((i) => ids.includes(i.id) && !i.date)) {
-        setShareNote("A plan with no date cannot be shared, because sharing works through a calendar. Give it a date first.");
-        return;
-      }
-      setShareBusy(true);
-      setShareNote(null);
-      try {
-        const picked = plan.items.filter((i) => ids.includes(i.id));
-        // Only worth a listing when something actually lost its event id.
-        const orphans = shared && picked.some((i) => !i.sharedEventId);
-        const index = orphans ? await share.sharedIndex() : null;
-        for (const raw of picked) {
-          if (shared) {
-            const resolved = index ? index.get(raw.id) ?? null : null;
-            const eventId = await share.shareItem({ ...raw, shareHides: hides }, year, resolved, plan.currency);
-            mutate((items) => items.map((i) =>
-              i.id === raw.id ? { ...i, sharedEventId: eventId, shareHides: hides } : i,
-            ));
-          } else {
-            await share.unshareItem(raw);
-            mutate((items) => items.map((i) =>
-              i.id === raw.id ? { ...i, sharedEventId: undefined } : i,
-            ));
-          }
-        }
-        const count = `${picked.length} item${picked.length === 1 ? "" : "s"}`;
-        setShareNote(shared
-          ? count + " shared." + (people.length ? "" : " Add someone to give them access.")
-          : count + " removed from the shared calendar. Existing copies are unaffected.");
-      } catch (e) {
-        setShareNote(e instanceof Error ? e.message : "Could not reach Calendar.");
-      } finally {
-        setShareBusy(false);
-      }
-    },
-    [mutate, plan.items, year, people.length, plan.currency],
-  );
-
-  const copyShared = useCallback(
-    async (incoming: share.SharedIn) => {
-      setShareNote(null);
-      try {
-        const copy = await destinationCosts(share.asMyOwn(incoming), incoming.currency ?? "", plan.currency ?? "USD", year, askAmounts);
-        if (!copy) return;
-        if (currentFile()?.plan !== plan) throw new Error("The year changed. Check it before copying this plan.");
-        addItem(copy);
-        setShareNote(`${incoming.item.title} is now yours as well, and theirs is untouched.`);
-      } catch (e) {
-        setShareNote(e instanceof Error ? e.message : "Could not copy this plan.");
-      }
-    },
-    [addItem, askAmounts, currentFile, plan, year],
-  );
+    localStorage.removeItem(LOCAL_MODE);
+    setAccount(null);
+    setHistory([]);
+    setPlan(emptyYear(defaultYear));
+    setOtherYears([]);
+    setDeferred(false);
+    forgetSharing();
+    clearCalendarNote();
+    setError(null);
+    setStatus("signed-out");
+  }, [currentFile, saveNow, forgetSharing, clearCalendarNote]);
 
   const loadExamples = useCallback(() => {
     const next = seedYear(year);
