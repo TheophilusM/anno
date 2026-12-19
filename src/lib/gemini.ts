@@ -294,7 +294,19 @@ export async function ask(
       parts: [{ text: systemInstruction(opts.year, opts.items, today) }],
     },
     tools: TOOLS,
-    generationConfig: { temperature: 0.2, maxOutputTokens: 900 },
+    /*
+     * Flash thinks by default from 2.5 on, and the thinking is spent out of
+     * maxOutputTokens. At 900 a plain question could burn the whole budget
+     * deciding how to answer and then return nothing, or sit there long
+     * enough to trip the timeout. This app asks small, well-shaped questions
+     * over a tool list, so it buys no thinking and leaves room to answer.
+     * A model that will not take the setting is retried without it.
+     */
+    generationConfig: {
+      temperature: 0.2,
+      maxOutputTokens: 2048,
+      thinkingConfig: { thinkingBudget: 0 },
+    },
   };
 
   let body = await send(opts.apiKey, { ...base, contents }, opts.model);
@@ -390,11 +402,27 @@ export async function models(apiKey: string): Promise<string[]> {
 }
 
 /** post, but surviving the day the model name goes away. */
+/* Not every model accepts a thinking budget; the ones that refuse say so. */
+function rejectsThinking(e: unknown) {
+  return e instanceof GeminiError && e.status === 400 && /thinking/i.test(e.message);
+}
+
+function withoutThinking(payload: unknown) {
+  const body = payload as { generationConfig?: Record<string, unknown> };
+  if (!body?.generationConfig?.thinkingConfig) return null;
+  const { thinkingConfig: _drop, ...rest } = body.generationConfig;
+  return { ...body, generationConfig: rest };
+}
+
 async function send(apiKey: string, payload: unknown, explicit?: string) {
   const model = explicit ?? resolved ?? DEFAULT_MODEL;
   try {
     return await post(apiKey, model, payload);
   } catch (e) {
+    if (rejectsThinking(e)) {
+      const plain = withoutThinking(payload);
+      if (plain) return post(apiKey, model, plain);
+    }
     if (explicit || !retired(e)) throw e;
     const found = (await available(apiKey))[0];
     if (!found || found === model) throw e;
