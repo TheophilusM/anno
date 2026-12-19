@@ -28,6 +28,8 @@ export type Owed = {
   due: number;
   saved: number;
   shortfall: number;
+  /** The plans the total is made of, soonest payment first. */
+  items: Item[];
 };
 
 export type Ahead = {
@@ -36,6 +38,12 @@ export type Ahead = {
   tasks: { item: Item; due: string }[];
   /** What is owed, kept apart by currency, the open year's first. */
   owed: Owed[];
+  /*
+   * Which file each plan came from. A plan reached from here may live in a
+   * neighbouring year, and opening it without saying which year would look
+   * in the wrong file and find nothing.
+   */
+  yearOf: Map<Item, number>;
 };
 
 const within = (day: string, from: string, to: string) => day >= from && day <= to;
@@ -62,8 +70,9 @@ const currencyOf = (plan: YearPlan) => plan.currency ?? "USD";
 export function lookingAhead(plan: YearPlan, others: YearPlan[], today: string, days: Window): Ahead {
   const to = horizon(today, days);
   const years = [plan, ...others.filter((p) => p.year !== plan.year)];
-  const all = years.flatMap((p) => p.items);
-  const coming = all.filter((i) => !isSomeday(i) && !i.completedAt);
+  const yearOf = new Map<Item, number>();
+  for (const p of years) for (const i of p.items) yearOf.set(i, p.year);
+  const coming = years.flatMap((p) => p.items).filter((i) => !isSomeday(i) && !i.completedAt);
 
   /*
    * A plan counts if it starts in the window or is already running through
@@ -85,17 +94,24 @@ export function lookingAhead(plan: YearPlan, others: YearPlan[], today: string, 
     const currency = currencyOf(year);
     for (const item of year.items) {
       if (!owes(item) || !within(paymentDate(item), today, to)) continue;
-      const row = totals.get(currency) ?? { currency, due: 0, saved: 0, shortfall: 0 };
+      const row = totals.get(currency) ?? { currency, due: 0, saved: 0, shortfall: 0, items: [] };
       row.due += unpaid(item);
       row.saved += funding(item).saved;
       row.shortfall += funding(item).needed;
+      row.items.push(item);
       totals.set(currency, row);
     }
   }
 
   const owed = [...totals.values()]
-    .map((row) => ({ ...row, due: row.due / 100, saved: row.saved / 100, shortfall: row.shortfall / 100 }))
+    .map((row) => ({
+      ...row,
+      due: row.due / 100,
+      saved: row.saved / 100,
+      shortfall: row.shortfall / 100,
+      items: row.items.sort((a, b) => paymentDate(a).localeCompare(paymentDate(b))),
+    }))
     .sort((a, b) => (a.currency === currencyOf(plan) ? -1 : b.currency === currencyOf(plan) ? 1 : a.currency.localeCompare(b.currency)));
 
-  return { plans, tasks, owed };
+  return { plans, tasks, owed, yearOf };
 }

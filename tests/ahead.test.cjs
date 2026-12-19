@@ -174,3 +174,39 @@ test("Looking ahead and Forecast agree on what is owed in a period", () => {
   assert.equal(owed(out).due, due, "the same money, counted the same way");
   assert.equal(owed(out).shortfall, shortfall, "and the same shortfall");
 });
+
+/*
+ * The figures open into what they are made of, so each one has to carry its
+ * own items and the file they came from - a plan reached from the panel may
+ * live in a neighbouring year.
+ */
+
+test("each total carries the plans it is made of, soonest payment first", () => {
+  const out = lookingAhead(year([
+    item({ id: "late", date: "2027-01-28", budget: 300 }),
+    item({ id: "early", date: "2027-01-05", budget: 200 }),
+    item({ id: "free", date: "2027-01-10" }),
+  ]), [], TODAY, 30);
+  assert.deepEqual(owed(out).items.map((i) => i.id), ["early", "late"], "and only the ones that owe");
+});
+
+test("a plan from another year says which year it came from", () => {
+  const next = other(2028, [item({ id: "fees", date: "2028-01-05", budget: 600 })]);
+  const here = other(2027, [item({ id: "mine", date: "2027-12-28", budget: 100 })]);
+  const out = lookingAhead(here, [next], "2027-12-20", 30);
+  const fees = owed(out).items.find((i) => i.id === "fees");
+  assert.equal(out.yearOf.get(fees), 2028, "opening it has to look in the 2028 file");
+  assert.equal(out.yearOf.get(owed(out).items.find((i) => i.id === "mine")), 2027);
+});
+
+test("each currency keeps its own plans apart", () => {
+  const rand = other(2028, [item({ id: "rent", date: "2028-01-05", budget: 400 })], "ZAR");
+  const out = lookingAhead(
+    other(2027, [item({ id: "fees", date: "2027-12-28", budget: 600 })]),
+    [rand],
+    "2027-12-20",
+    30,
+  );
+  assert.deepEqual(owed(out, "USD").items.map((i) => i.id), ["fees"]);
+  assert.deepEqual(owed(out, "ZAR").items.map((i) => i.id), ["rent"]);
+});
