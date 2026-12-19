@@ -12,6 +12,7 @@
  */
 
 import type { LucideIcon } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 export type Tab = { id: string; label: string; icon: LucideIcon; count?: number };
@@ -27,10 +28,40 @@ export function TabNavigation({
   onTabChange: (id: string) => void;
   className?: string;
 }) {
+  /*
+   * On a phone this bar is wider than the screen - five tabs in 341px of 756
+   * - and the scrollbar is hidden, so there was nothing at all to say the
+   * rest existed. The edge fades only on the side there is more to see.
+   */
+  const strip = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ start: false, end: false });
+  const measure = useCallback(() => {
+    const el = strip.current;
+    if (!el) return;
+    const max = el.scrollWidth - el.clientWidth;
+    setEdges({ start: el.scrollLeft > 4, end: el.scrollLeft < max - 4 });
+  }, []);
+  useEffect(() => {
+    measure();
+    const el = strip.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [measure, tabs]);
+
   return (
     <div
+      ref={strip}
+      onScroll={measure}
+      data-overflow-start={edges.start || undefined}
+      data-overflow-end={edges.end || undefined}
       className={cn(
         "no-scrollbar flex gap-1 overflow-x-auto rounded-3xl border border-border bg-muted/50 p-1",
+        "[mask-image:none]",
+        edges.start && edges.end && "[mask-image:linear-gradient(to_right,transparent,black_2rem,black_calc(100%-2rem),transparent)]",
+        edges.start && !edges.end && "[mask-image:linear-gradient(to_right,transparent,black_2rem)]",
+        !edges.start && edges.end && "[mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)]",
         className,
       )}
     >
