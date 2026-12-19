@@ -21,6 +21,7 @@ import {
 } from "react";
 import * as auth from "./google-auth";
 import * as drive from "./drive";
+import * as ops from "./budget-ops";
 import { useConflictDialog } from "@/components/patterns/ConflictDialog";
 import { useCurrencyDialog } from "@/components/patterns/CurrencyDialog";
 import { destinationCosts } from "./currency";
@@ -935,12 +936,10 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
 
   /* ---- budgets ---- */
 
-  const touch = (b: Budget): Budget => ({ ...b, updatedAt: new Date().toISOString() });
-
   const addBudget = useCallback(
     (month: number | null) => {
       const made = budgetLib.newBudget(month, year);
-      mutateBudgets((bs) => [...bs, made]);
+      mutateBudgets(ops.addBudget(made));
       return made;
     },
     [mutateBudgets, year],
@@ -948,78 +947,46 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
 
   const patchBudget = useCallback(
     (id: string, patch: Partial<Budget>) =>
-      mutateBudgets((bs) => bs.map((b) => (b.id === id ? touch({ ...b, ...patch }) : b)), "Budget updated", `budget:${id}:${Object.keys(patch)}`),
+      mutateBudgets(ops.editBudget(id, patch), "Budget updated", `budget:${id}:${Object.keys(patch)}`),
     [mutateBudgets],
   );
 
   const removeBudget = useCallback(
-    (id: string) => mutateBudgets((bs) => bs.filter((b) => b.id !== id), "Budget removed"),
+    (id: string) => mutateBudgets(ops.dropBudget(id), "Budget removed"),
     [mutateBudgets],
   );
 
   const addLine = useCallback(
-    (budgetId: string, line: BudgetLine) =>
-      mutateBudgets((bs) =>
-        bs.map((b) => (b.id === budgetId ? touch({ ...b, lines: [...b.lines, line] }) : b)),
-      ),
+    (budgetId: string, line: BudgetLine) => mutateBudgets(ops.addLine(budgetId, line)),
     [mutateBudgets],
   );
 
   const patchLine = useCallback(
     (budgetId: string, lineId: string, patch: Partial<BudgetLine>) =>
-      mutateBudgets((bs) =>
-        bs.map((b) =>
-          b.id === budgetId
-            ? touch({
-                ...b,
-                lines: b.lines.map((l) => (l.id === lineId ? { ...l, ...patch } : l)),
-              })
-            : b,
-        ),
-      "Budget line updated", `line:${lineId}:${Object.keys(patch)}`),
+      mutateBudgets(ops.editLine(budgetId, lineId, patch), "Budget line updated", `line:${lineId}:${Object.keys(patch)}`),
     [mutateBudgets],
   );
 
   const removeLine = useCallback(
     (budgetId: string, lineId: string) =>
-      mutateBudgets((bs) =>
-        bs.map((b) =>
-          b.id === budgetId ? touch({ ...b, lines: b.lines.filter((l) => l.id !== lineId) }) : b,
-        ), "Budget line removed",
-      ),
+      mutateBudgets(ops.dropLine(budgetId, lineId), "Budget line removed"),
     [mutateBudgets],
   );
 
   const addIncome = useCallback(
-    (budgetId: string, line: IncomeLine) =>
-      mutateBudgets((bs) =>
-        bs.map((b) => (b.id === budgetId ? touch({ ...b, income: [...b.income, line] }) : b)),
-      ),
+    (budgetId: string, line: IncomeLine) => mutateBudgets(ops.addIncome(budgetId, line)),
     [mutateBudgets],
   );
 
   const patchIncome = useCallback(
     (budgetId: string, lineId: string, patch: Partial<IncomeLine>) =>
-      mutateBudgets((bs) =>
-        bs.map((b) =>
-          b.id === budgetId
-            ? touch({
-                ...b,
-                income: b.income.map((l) => (l.id === lineId ? { ...l, ...patch } : l)),
-              })
-            : b,
-        ),
-      "Income updated", `income:${lineId}:${Object.keys(patch)}`),
+      mutateBudgets(ops.editIncome(budgetId, lineId, patch), "Income updated", `income:${lineId}:${Object.keys(patch)}`),
     [mutateBudgets],
   );
 
   const removeIncome = useCallback(
     (budgetId: string, lineId: string) =>
-      mutateBudgets((bs) =>
-        bs.map((b) =>
-          b.id === budgetId ? touch({ ...b, income: b.income.filter((l) => l.id !== lineId) }) : b,
-        ), "Income line removed",
-      ),
+      mutateBudgets(ops.dropIncome(budgetId, lineId), "Income line removed"),
     [mutateBudgets],
   );
 
