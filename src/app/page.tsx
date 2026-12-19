@@ -212,11 +212,11 @@ function Year({ scope }: { scope: string }) {
                   <span className="my-1 flex w-full gap-1 sm:flex-col">
                     {active.slice(0, 2).map((i) => (
                       <span key={(sources.get(i) ?? year) + i.id} className="flex min-w-0 items-center gap-1.5 text-xs">
-                        <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: KIND_COLOR[i.kind] }} />
+                        <span title={`${KINDS[i.kind].label}: ${i.title}`} className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: KIND_COLOR[i.kind] }} />
                         <span className={cn("hidden truncate sm:block", i.completedAt ? "text-muted-foreground line-through" : "text-foreground/90")}>{i.title}</span>
                       </span>
                     ))}
-                    {count > 2 && <span className="size-1.5 rounded-full sm:hidden" style={{ backgroundColor: KIND_COLOR[active[2]!.kind] }} />}
+                    {count > 2 && <span title={`${KINDS[active[2]!.kind].label}: ${active[2]!.title}`} className="size-1.5 rounded-full sm:hidden" style={{ backgroundColor: KIND_COLOR[active[2]!.kind] }} />}
                   </span>
                 )}
                 <span className={cn("mt-auto flex w-full items-center gap-1 text-xs tabular-nums", budget ? "font-semibold text-foreground" : "text-muted-foreground")}>

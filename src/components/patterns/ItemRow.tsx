@@ -44,7 +44,7 @@ export function WeightMark({ weight }: { weight: Item["weight"] }) {
       className={
         major
           ? "inline-flex items-center rounded-md border border-[var(--warning)]/30 bg-[var(--warning)]/10 px-1.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-[var(--warning)]"
-          : "inline-flex items-center rounded-md border border-border bg-muted px-1.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground/75"
+          : "hidden sm:inline-flex items-center rounded-md border border-border bg-muted px-1.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground/75"
       }
     >
       {WEIGHTS[weight].label}
