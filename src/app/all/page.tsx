@@ -11,7 +11,7 @@
  * everything fits.
  */
 
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   Braces,
@@ -97,10 +97,23 @@ function EverythingPage() {
    * previewing in a side panel. It is only a starting value: changing the
    * filter afterwards should not fight with the address bar.
    */
-  const [month, setMonth] = useViewState("month", () => {
+  const [month, setMonthState] = useViewState("month", () => {
     const asked = params.get("month");
     return asked && /^(1[01]|[0-9])$/.test(asked) ? asked : "all";
   });
+  /*
+   * Once the filter has been touched the address has had its say, so the
+   * month comes out of it. Leaving it there meant a reload went back to
+   * whichever month the year grid had linked to, including after Clear.
+   */
+  const setMonth = useCallback((next: string) => {
+    setMonthState(next);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("month")) {
+      url.searchParams.delete("month");
+      window.history.replaceState(window.history.state, "", url.pathname + url.search);
+    }
+  }, [setMonthState]);
   const [query, setQuery] = useViewState("query", "");
   const [kind, setKind] = useViewState("kind", "all");
   const [category, setCategory] = useViewState("category", "all");
