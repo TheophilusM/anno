@@ -15,12 +15,12 @@
     "predev": "node scripts/stamp.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/geist": "^5.2.5",
+    "@fontsource-variable/geist": "^6.0.1",
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.1.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
-    "lucide-react": "^1.94.0",
+    "lucide-react": "^1.96.0",
     "next": "^16.5.3",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
@@ -32,8 +32,8 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
-    "oxlint": "^1.98.0",
+    "oxlint": "^1.100.0",
     "tailwindcss": "^4.1.0",
-    "typescript": "^5.9.3"
+    "typescript": "^7.1.2"
   }
 }
